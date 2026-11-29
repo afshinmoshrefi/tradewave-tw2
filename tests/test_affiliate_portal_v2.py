@@ -901,8 +901,12 @@ class TestUxReview:
             "Jul, Sep and Oct 2026"
         assert dash._month_span([dt.date(2025, 12, 1), dt.date(2026, 1, 1)]) == "Dec 2025 and Jan 2026"
 
-    def test_tax_form_copy_never_invites_emailing_it(self, portal):
+    def test_tax_form_copy_never_invites_emailing_it(self, portal, monkeypatch):
+        # Pin the "upload not configured" branch: dev boxes have TW2_TAX_FORM_KEY set,
+        # which would otherwise switch the page to the self-serve upload wording.
+        import affiliate_ops
         from affiliate_portal import dashboard as dash
+        monkeypatch.setattr(affiliate_ops, "tax_upload_enabled", lambda: False)
         aff, user = h.seed_empty(portal.db)
         login(portal, user)
         pay = get(portal, "/payouts")[1]
