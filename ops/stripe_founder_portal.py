@@ -69,24 +69,37 @@ def founder_portal_params(return_url: str) -> dict:
     }
 
 
+def _d(obj) -> dict:
+    """Plain dict for a Stripe object (stripe>=15 StripeObject has no .get)."""
+    if obj is None:
+        return {}
+    if isinstance(obj, dict) and not hasattr(obj, "to_dict"):
+        return obj
+    if hasattr(obj, "to_dict"):
+        return obj.to_dict()
+    return {"id": obj} if isinstance(obj, str) else dict(obj)
+
+
 def find_existing():
-    for cfg in stripe.billing_portal.Configuration.list(limit=100).auto_paging_iter():
-        if (cfg.get("metadata") or {}).get("tw2_purpose") == PURPOSE and cfg.get("active"):
+    for raw in stripe.billing_portal.Configuration.list(limit=100).auto_paging_iter():
+        cfg = _d(raw)
+        if (_d(cfg.get("metadata"))).get("tw2_purpose") == PURPOSE and cfg.get("active"):
             return cfg
     return None
 
 
 def founder_price_candidates():
     out = []
-    for price in stripe.Price.list(limit=100, expand=["data.product"]).auto_paging_iter():
-        product = price.get("product") or {}
-        meta = dict(price.get("metadata") or {})
-        pmeta = dict(product.get("metadata") or {}) if isinstance(product, dict) or hasattr(product, "get") else {}
+    for raw in stripe.Price.list(limit=100, expand=["data.product"]).auto_paging_iter():
+        price = _d(raw)
+        product = _d(price.get("product"))
+        meta = _d(price.get("metadata"))
+        pmeta = _d(product.get("metadata"))
         flagged = meta.get("tw2_founder") == "true" or pmeta.get("tw2_founder") == "true"
         if flagged or price.get("unit_amount") == FOUNDER_AMOUNT_CENTS:
-            out.append((price["id"], price.get("unit_amount"), (price.get("recurring") or {}).get("interval"),
+            out.append((price["id"], price.get("unit_amount"), _d(price.get("recurring")).get("interval"),
                         price.get("active"), "metadata" if flagged else "amount $189",
-                        product.get("name") if hasattr(product, "get") else ""))
+                        product.get("name") or ""))
     return out
 
 
@@ -121,7 +134,7 @@ def main(argv=None) -> int:
     if existing:
         print(f"\nFounder portal configuration exists: {existing['id']}")
     elif args.create:
-        cfg = stripe.billing_portal.Configuration.create(**founder_portal_params(args.return_url))
+        cfg = _d(stripe.billing_portal.Configuration.create(**founder_portal_params(args.return_url)))
         print(f"\nCreated founder portal configuration: {cfg['id']}")
         existing = cfg
     else:

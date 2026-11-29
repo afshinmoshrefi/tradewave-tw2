@@ -35,3 +35,35 @@ def test_create_is_idempotent(monkeypatch, capsys):
     monkeypatch.setattr(mod.stripe.billing_portal.Configuration, "create", lambda **k: created.append(k))
     assert mod.main(["--create"]) == 0
     assert not created and "bpc_existing" in capsys.readouterr().out
+
+
+class _Listing:
+    def __init__(self, items):
+        self._items = items
+
+    def auto_paging_iter(self):
+        return iter(self._items)
+
+
+def _obj(d):
+    return mod.stripe.StripeObject.construct_from(d, "sk_test_x")
+
+
+def test_real_stripe_objects_are_read_without_dict_methods(monkeypatch):
+    # stripe>=15 StripeObject has no .get; the dev run crashed on it.
+    prices = [
+        _obj({"id": "price_f", "unit_amount": 18900, "active": True, "recurring": {"interval": "year"},
+              "metadata": {}, "product": {"id": "prod_1", "name": "Founder", "metadata": {}}}),
+        _obj({"id": "price_m", "unit_amount": 2900, "active": True, "recurring": {"interval": "month"},
+              "metadata": {}, "product": {"id": "prod_2", "name": "Nav", "metadata": {"tw2_founder": "true"}}}),
+        _obj({"id": "price_x", "unit_amount": 16800, "active": True, "recurring": None,
+              "metadata": {}, "product": "prod_3"}),
+    ]
+    monkeypatch.setattr(mod.stripe.Price, "list", lambda **k: _Listing(prices))
+    got = mod.founder_price_candidates()
+    assert [(g[0], g[4]) for g in got] == [("price_f", "amount $189"), ("price_m", "metadata")]
+
+    cfgs = [_obj({"id": "bpc_other", "active": True, "metadata": {}}),
+            _obj({"id": "bpc_f", "active": True, "metadata": {"tw2_purpose": "founder_cancel_only"}})]
+    monkeypatch.setattr(mod.stripe.billing_portal.Configuration, "list", lambda **k: _Listing(cfgs))
+    assert mod.find_existing()["id"] == "bpc_f"
