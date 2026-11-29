@@ -99,3 +99,41 @@ def resolve_opportunity_table_date(
             "The route month/day must match target_date.",
         )
     return target
+
+
+def opportunity_window_dates(table_date: dt.date) -> list[str]:
+    """Every calendar date whose rows OppList4 shows for ``table_date``.
+
+    Weekends and Mondays consolidate Sat + Sun + Mon; Jan 1 and Dec 25 on a
+    weekday consolidate through the next weekday. This is the single source of
+    the window: OppList4 reads these dates, and the free-tier chart date-lock
+    (``locked_chart_start_date``) must accept every one of them, or a free user
+    clicking a row dated Monday on a Sunday gets a blank chart (TW-BUG-0038).
+    """
+    filter_date = table_date
+    day_of_week = filter_date.weekday()  # 0 = Monday, 5/6 = weekend
+    offsets = [0]
+    if day_of_week == 5:
+        offsets = [0, 1, 2]       # Sat: Sat, Sun, Mon
+    elif day_of_week == 6:
+        offsets = [0, -1, 1]      # Sun: Sat, Sun, Mon
+    elif day_of_week == 0:
+        offsets = [0, -1, -2]     # Mon: Sat, Sun, Mon
+    if offsets == [0] and filter_date.strftime("%m-%d") in ("01-01", "12-25"):
+        offsets = [0, 1, 2, 3] if day_of_week == 4 else [0, 1]
+    dates = sorted((filter_date + dt.timedelta(days=o)).isoformat() for o in offsets)
+    # OppList4 never reads a previous calendar year (historical behaviour).
+    return [d for d in dates if int(d[:4]) >= filter_date.year]
+
+
+def locked_chart_start_date(requested: str, market_today: dt.date) -> str:
+    """Start date a date-locked (free-tier) chart request may use.
+
+    The lock stops free users exploring arbitrary dates, but it must still
+    allow every date the opportunity table itself is showing them today, or
+    the chart echoes a different date than the row asked for and the viewer
+    discards it. Anything outside today's table window is forced to today.
+    """
+    if requested in opportunity_window_dates(market_today):
+        return requested
+    return market_today.isoformat()

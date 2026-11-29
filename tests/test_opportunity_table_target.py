@@ -125,3 +125,56 @@ def test_opplist_route_uses_resolved_year_phase_and_isolated_override_cache():
     assert "current_year = table_date.year" in source
     assert "pe_phase = current_year % 4" in source
     assert 'redis_suffix += f"_TARGET{current_year}"' in source
+
+
+# TW-BUG-0038: the free-tier chart date-lock must accept every date the
+# opportunity table shows, pinned to weekends and holidays (weekday-only checks
+# hid this: on a weekday the window is just today).
+
+SAT, SUN, MON, TUE = (dt.date(2026, 11, 28), dt.date(2026, 11, 29),
+                      dt.date(2026, 11, 30), dt.date(2026, 12, 1))
+
+
+@pytest.mark.parametrize("today", [SAT, SUN, MON])
+def test_weekend_window_is_sat_sun_mon(today):
+    assert target_helper.opportunity_window_dates(today) == [
+        "2026-11-28", "2026-11-29", "2026-11-30"]
+
+
+def test_weekday_window_is_just_today():
+    assert target_helper.opportunity_window_dates(TUE) == ["2026-12-01"]
+
+
+def test_holiday_windows():
+    # Fri 2026-12-25 -> through Mon; Thu 2025-12-25 -> Thu + Fri.
+    assert target_helper.opportunity_window_dates(dt.date(2026, 12, 25)) == [
+        "2026-12-25", "2026-12-26", "2026-12-27", "2026-12-28"]
+    assert target_helper.opportunity_window_dates(dt.date(2025, 12, 25)) == [
+        "2025-12-25", "2025-12-26"]
+
+
+def test_window_never_reaches_into_previous_year():
+    # Mon 2029-01-01 would otherwise include Dec 30 and Dec 31 2028.
+    assert target_helper.opportunity_window_dates(dt.date(2029, 1, 1)) == ["2029-01-01"]
+
+
+@pytest.mark.parametrize("today", [SAT, SUN])
+def test_lock_keeps_mondays_row_on_a_weekend(today):
+    # The staging gate failure on Sun 2026-11-29: top row dated Mon 2026-11-30.
+    assert target_helper.locked_chart_start_date("2026-11-30", today) == "2026-11-30"
+
+
+def test_lock_keeps_every_window_date_and_forces_the_rest_to_today():
+    assert target_helper.locked_chart_start_date("2026-11-28", SUN) == "2026-11-28"
+    assert target_helper.locked_chart_start_date("2026-11-29", SUN) == "2026-11-29"
+    for outside in ("2026-12-01", "2026-11-27", "2026-06-01", "2027-11-30"):
+        assert target_helper.locked_chart_start_date(outside, SUN) == "2026-11-29"
+    assert target_helper.locked_chart_start_date("2026-11-30", TUE) == "2026-12-01"
+
+
+def test_appserver_lock_and_opplist_use_the_shared_window():
+    src = (ROOT / "appserver" / "appserver" / "appserver.py").read_text()
+    assert "datesListDates = opportunity_window_dates(table_date)" in src
+    assert "date = locked_chart_start_date(date, request_today)" in src
+    assert "date      = locked_chart_start_date(date, _market_today())" in src
+    assert "date = todayDate\n" not in src

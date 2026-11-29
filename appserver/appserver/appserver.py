@@ -133,6 +133,8 @@ from ml_checkpoint_context import (
     write_cached_legacy_score,
 )
 from opportunity_table_target import (
+    locked_chart_start_date,
+    opportunity_window_dates,
     OpportunityTableTargetError,
     resolve_opportunity_table_date,
 )
@@ -1212,41 +1214,8 @@ def OppList4(resourceID, month, day, year1, year2,day_range,oppListExpanded, app
     # weekends and mondays consolidate sat sun and mon
     # known holidays consolidate with the next weekday that is not a weekend
     # 0 is monday 5,6 are weekend days
-    day_of_week = datetime.datetime.strptime(filter_date, '%Y-%m-%d').weekday()
-    # days list is a list of positive and negative integers showing which days to add to today.  
-    # by default [0] means just today [0,1,2] means add today tommorow and the next day
-    # mondays should show [0,-1,-2] to add previous sun and sat
-    daysList=[0]
-    if   day_of_week == 5:
-        daysList=[0,1,2]   # sat
-        next_trading_day = inc_date_day(filter_date, 2)
-    elif day_of_week == 6:
-        daysList=[0,-1,1]  # sun
-        next_trading_day = inc_date_day(filter_date, 1)
-    elif day_of_week == 0:
-        daysList=[0,-1,-2] # mon
-        # next trading day is already monday - no need to set it
-
-    # holdiays to support jan1, dec 25
-    if daysList == [0] and (filter_date[5:] == '01-01' or filter_date[5:] == '12-25'):
-        if day_of_week == 4: 
-            daysList=[0,1,2,3] #friday
-            next_trading_day = inc_date_day(filter_date, 3)
-        else: 
-            daysList=[0,1] # mon through thursday
-            next_trading_day = inc_date_day(filter_date, 1)
-    # now create a list of dates based on daysList
-    # print('next trading day=',next_trading_day)
-    datesListDates = [filter_date]
-    if len(daysList)>1:
-        for i in range(1,len(daysList)):
-            datesListDates.append(inc_date_day(filter_date, daysList[i]))
-        datesListDates.sort() 
-
-        
-    for d in datesListDates:
-        if int(d[:4])<current_year:
-            datesListDates.remove(d)
+    # Shared with the free-tier chart date-lock so the two can never disagree (TW-BUG-0038).
+    datesListDates = opportunity_window_dates(table_date)
 
    
 
@@ -3894,8 +3863,10 @@ def getChartData4(resourceID, date, symbol, daysOut, yrs, cut_off_year=0):
         if not public_hundred_year_pattern:
             # Date-lock: free-registered markets are start-date-locked to today for this tier
             # ('any start date' is the paid upgrade); mirrors the React level-1 lock.
+            # It still allows every date today's opportunity table shows (Sat/Sun/Mon on a
+            # weekend, the holiday window), or a weekend row click draws nothing (TW-BUG-0038).
             if _is_date_locked(_ulevel, resourceID):
-                date = todayDate
+                date = locked_chart_start_date(date, request_today)
             # Years cap: clamp the chart lookback to the tier max (same cap as the opp table),
             # before the redis cache key below is built from `yrs`.
             yrs = _clamp_yrs(yrs, _years_cap(_ulevel, False))
@@ -5417,7 +5388,8 @@ def dr_report_publish(resourceID,symbol,date,days_hold,years,dir,sharpe_ratio,se
         if str(resourceID) not in config.level_access_hierarchy.get(user_level, ['0']):
             return jsonify({'publish_dr_report': 'market_not_in_plan'}), 403
         if _is_date_locked(user_level, resourceID):
-            date      = datetime.datetime.now().strftime('%Y-%m-%d')
+            # Same rule as the chart lock: today's table window, New York date (TW-BUG-0038).
+            date      = locked_chart_start_date(date, _market_today())
             base_year = date[0:4]
 
     #--------------------------------------------------------------------------------------------------------
