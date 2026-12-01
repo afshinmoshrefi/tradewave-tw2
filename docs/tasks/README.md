@@ -57,3 +57,4 @@ Features, documentation and other substantive work follow [Shared Work Managemen
 | [TW-TASK-0036](TW-TASK-0036.md) | delivered on branch | Independent audit of the Tara eval: 15 grading rules, 538 rubric changes on 328 questions, judge v3 (agreement with blind hand grades 67% to 88%), re-judged scores (Haiku 5.5 tuned 65.0% to 75.9%, held-out 66.2% to 72.7%) |
 
 | [TW-TASK-0037](TW-TASK-0037.md) | Verified on dev | Explain missing AI scores in the Opportunity Table on dev |
+| [TW-TASK-0038](TW-TASK-0038.md) | in-progress | Study (conditional seasonal question) Version 1: appserver endpoint + wave-viewer study panel |
