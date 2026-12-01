@@ -280,6 +280,18 @@ def default_call_model(system, prompt):
         return turn('anthropic' if provider == 'openai' else 'openai')
 
 
+def _first_word(name):
+    words = re.findall(r'[a-z0-9&]+', str(name or '').lower())
+    return words[0] if words else ''
+
+
+def _one_company(options):
+    """True when every listing of a ticker is the same company (Apple Inc. in the US and
+    the Apple CDR in Toronto), so the first (home) listing is used without asking.  CL
+    (Crude Oil versus Colgate) and SPX (the S&P 500 versus a London stock) still ask."""
+    return len({_first_word(option.get('name')) for option in options}) <= 1
+
+
 def resolve_symbols(result, symbol, resource_id, lookup, find_name):
     """Fill each side's ticker, market, security name and market choices, like a person
     would: the open chart wins for its own ticker, words like "crude" pick the kind, and
@@ -313,7 +325,7 @@ def resolve_symbols(result, symbol, resource_id, lookup, find_name):
             options = info.get('options') or []
             study.update({side + '_symbol': ticker, side + '_resourceID': str(info['resourceID']),
                           side + '_label': info.get('name') or ticker, side + '_options': options})
-            if not preferred and len(options) > 1 and unclear is None:
+            if not preferred and not _one_company(options) and unclear is None:
                 unclear = side
         return None, unclear
 

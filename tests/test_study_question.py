@@ -144,8 +144,9 @@ def _study(**extra):
 
 
 SECURITIES = {('CL', '7'): 'Crude Oil', ('CL', '2'): 'Colgate-Palmolive Company',
-              ('XOM', '2'): 'Exxon Mobil Corp'}
-LABELS = {'7': 'Futures', '2': 'US stocks'}
+              ('XOM', '2'): 'Exxon Mobil Corp', ('AAPL', '2'): 'Apple Inc.',
+              ('AAPL', '13'): 'Apple CDR (CAD Hedged)'}
+LABELS = {'7': 'Futures', '2': 'US stocks', '13': 'Toronto stocks'}
 
 
 def _lookup(asked):
@@ -227,3 +228,10 @@ def test_unnamed_then_follows_the_when_security_not_the_open_chart():
     study = result['study']
     assert (study['when_symbol'], study['when_resourceID']) == ('CL', '2')
     assert (study['then_symbol'], study['then_resourceID'], study['then_label']) == ('CL', '2', 'Colgate-Palmolive Company')
+
+
+def test_same_company_listed_twice_does_not_ask():
+    result = resolve_symbols({'ok': True, 'study': _study(when_symbol='AAPL')}, 'CL', '7',
+                             _lookup([]), _find_name)
+    assert result['ok'] is True and result['study']['when_resourceID'] == '2'
+    assert len(result['study']['when_options']) == 2      # Toronto stays available to pick
