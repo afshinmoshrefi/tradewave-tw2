@@ -53,7 +53,9 @@ December?" gives when_symbol "MSFT" and then_symbol "INTC".  For each side set:
                    of it, else null
   "<side>_name":   the security name as the user wrote it ("Exxon", "Colgate",
                    "Brent crude") when you are not sure of the ticker, else null
-Leave both null when the side is SYMBOL or is not named.
+Leave both null when the side is not named.  An unnamed window A means SYMBOL; an
+unnamed window B means the same security as window A ("when Colgate was up in Q3,
+how did Q4 go?" -> then_symbol null).
 Commodities and futures use TradeWave's futures tickers: crude oil / oil / WTI = CL,
 natural gas = NG, gold = GC, silver = SI, copper = HG, corn = ZC, soybeans = ZS,
 wheat = ZW, S&P futures = ES, Nasdaq futures = NQ.
@@ -62,7 +64,9 @@ Set "<side>_kind" ONLY when the words make the kind of security clear, else null
   "london_stock", "toronto_stock", "stock" (a stock, country unknown), "future"
   (commodities and futures: crude is the future CL), "index", "etf", "forex",
   "bond", "crypto".
-"Colgate" is a us_stock; "crude" is a future; a bare ticker with no hint is null.
+"Colgate" is a us_stock; "crude" is a future.  A bare ticker with no words about its
+kind stays null, even when you think you know it: "CL down in November" -> when_kind
+null (CL is both crude oil and Colgate), "SPX" -> null.
 TradeWave finds the market itself and asks the user when a ticker is truly unclear.
 
 Windows are calendar windows that repeat each year:
@@ -291,6 +295,11 @@ def resolve_symbols(result, symbol, resource_id, lookup, find_name):
             ticker = study.get(side + '_symbol')
             text = study.pop(side + '_name', None)
             preferred = KIND_MARKETS.get(study.pop(side + '_kind', None))
+            if side == 'then' and not ticker and not text:
+                # An unnamed THEN is the same security as WHEN.
+                for key in ('_symbol', '_resourceID', '_label', '_options'):
+                    study['then' + key] = study['when' + key]
+                continue
             if not ticker and text:
                 ticker = find_name(text, preferred, resource_id)
                 if not ticker:

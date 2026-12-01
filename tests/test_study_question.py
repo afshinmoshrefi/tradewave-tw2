@@ -166,7 +166,8 @@ def _find_name(text, preferred, rid):
 
 def test_crude_then_xom_uses_futures_for_crude_while_xom_is_open():
     asked = []
-    result = resolve_symbols({'ok': True, 'study': _study(when_symbol='CL', when_kind='future')},
+    result = resolve_symbols({'ok': True, 'study': _study(when_symbol='CL', when_kind='future',
+                                                          then_symbol='XOM')},
                              'XOM', '2', _lookup(asked), _find_name)
     study = result['study']
     assert (study['when_symbol'], study['when_resourceID'], study['when_label']) == ('CL', '7', 'Crude Oil')
@@ -218,3 +219,11 @@ def test_model_symbols_are_validated():
                                                 'then_kind': 'us_stock', 'when': {'mode': 'month', 'month': 11}}})
     assert good['study']['when_symbol'] == 'MSFT' and good['study']['when_kind'] is None
     assert good['study']['then_name'] == 'Intel' and good['study']['then_kind'] == 'us_stock'
+
+
+def test_unnamed_then_follows_the_when_security_not_the_open_chart():
+    result = resolve_symbols({'ok': True, 'study': _study(when_name='Colgate', when_kind='us_stock')},
+                             'CL', '7', _lookup([]), _find_name)
+    study = result['study']
+    assert (study['when_symbol'], study['when_resourceID']) == ('CL', '2')
+    assert (study['then_symbol'], study['then_resourceID'], study['then_label']) == ('CL', '2', 'Colgate-Palmolive Company')
