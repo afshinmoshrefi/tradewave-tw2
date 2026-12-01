@@ -122,12 +122,39 @@ the PE filter tests the WHEN entry year; years still in progress are never in st
 appear as `live` (when/then state done|running|waiting). The `small_sample` flag means
 fewer than 8 matching years. The response carries no prices.
 
-React: Analysis menu > "Ask a Question..." opens `StudyDialog.js` (starters, WHEN/THEN
-rows with an automatic next-window THEN, lookback and election-cycle selects, verdict
-sentence, comparison table, year-by-year bars with matched years bright and others
-dimmed). Fetch is in `studyService.js`. Open in Wave Viewer is a same-tab `/app/?o=`
-deep link. Not built yet (design doc phases): Tara fill/Challenge, save/remind,
-report/share, MCP `run_study`, size limits, two symbols, path chart, scan.
+Two symbols: `/Study` also takes optional `then_symbol` and `then_resourceID` (default:
+the WHEN symbol and market). THEN engine calls and group statistics use them, and the plan
+and date-lock checks run for both markets.
+
+Typed questions: `POST /StudyQuestion?token=` (`appserver/appserver/study_question.py`,
+10/minute) takes `{text, symbol, resourceID, previous}`. One Tara model call (release
+policy in `tara_runtime_policy.py`, provider fallback) turns the words into JSON; the code
+validates it strictly (windows, years, pe, tickers) and never takes a number from the
+model. Follow-ups send the previous study so "what about election years?" changes only
+that part. Unsupported asks (size limits, advice, baskets) return `{ok:false, message,
+suggestion}` where the suggestion is a validated study.
+
+Security resolution (`resolve_symbols` + `_study_lookup` / `_study_find_name` in
+`appserver.py`), meant to work the way a person reads the question:
+- Tickers or names. Names search TradeWave's own symbol lists (`_symbols_for_market`):
+  exact name, then name start, then whole word, shorter name wins.
+- An unnamed WHEN is the open chart. An unnamed THEN is the same security as WHEN.
+- The open chart wins for its own ticker. Words set a kind (crude = future, Colgate =
+  US stock), which picks the market group (`KIND_MARKETS`).
+- The five US stock markets (0-4) count as one ("US stocks").
+- A bare ticker that is two different securities asks which one (`choices`): CL is Crude
+  Oil (Futures) or Colgate (US stocks); SPX is the S&P 500 or Spirax (London). Listings
+  of one company (Apple Inc. and the Apple CDR) do not ask: names that start with the same
+  word count as one company.
+- The answer returns `<side>_options` so the user can override a market.
+
+React: Analysis menu > "Ask a Question..." opens `StudyDialog.js`: a question box, three
+ready questions (these run without the AI), then the answer: an "I checked:" line with
+each symbol's market (a select when there is a choice), verdict sentence, comparison table,
+and year-by-year bars (matched years bright, others dimmed). Fetch is in `studyService.js`
+(`fetchStudy`, `askStudyQuestion`). Open in Wave Viewer is a same-tab `/app/?o=` deep link
+to the THEN symbol. Not built yet (design doc phases): Tara Challenge, save/remind,
+report/share, MCP `run_study`, size limits, path chart, scan.
 
 ## 2. TW1 (the system being replaced)
 

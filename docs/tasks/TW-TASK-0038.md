@@ -1,9 +1,9 @@
 # TW-TASK-0038: Study (conditional seasonal question) - Version 1
 
-- Status: verified on dev (Version 1)
+- Status: verified on dev (Version 1.1: typed questions, two symbols, auto market)
 - Confidence: n/a (feature)
 - Priority: P2, owner-requested new product feature
-- First observed / last updated: 2026-12-01T03:30Z / 2026-12-01T05:10Z
+- First observed / last updated: 2026-12-01T03:30Z / 2026-12-01T07:40Z
 - Executor/session/claim time: Claude Code (Opus 5.5), session a8199a49, claimed 2026-12-01T03:30Z, branch `claude/study-feature-20261201`, worktree `/home/tradewave-worktrees/study-feature-20261201`
 - Authorization: owner said "build it - I got to see it" for the design doc "TradeWave Study: Feature Design" (https://claude.ai/artifact/WfdjqKv5xpRZWwrCzJV1DK). Fast dev loop authorized. Staging/production NOT authorized.
 
@@ -39,13 +39,20 @@ Acceptance: on dev, a signed-in user opens a symbol, taps Ask a Question, runs "
 - No migrations, config or dependency changes. React rebuilt once via `ops/build_react_release.sh`.
 - Rollback (dev): point `/home/flask/.tw2-app-current` back to `/home/flask/.tw2-releases/fa89a854c31627a74d2a7823ceddefc14b2df433`, `/home/flask/web-react/build` back to `releases/build-fa89a854c31627a74d2a7823ceddefc14b2df433`, restart `tradewave-appserver` and `tradewave-web`.
 - Known follow-ups: on a 390px phone the comparison table's Median column is cut off at the right edge; "Open in Wave Viewer" reloads the app (same-tab deep link) rather than loading in place; the "just closed" card on the Wave Viewer was not built in this version.
+- Version 1.1 (owner feedback "this whole design is hard to understand"): the WHEN/THEN form with Auto/Change is gone. The dialog is a question box plus 3 ready questions. Commits 1f3ae9a2 (POST `/StudyQuestion` + two symbols + market resolution), 3403a4d3 (unnamed THEN follows WHEN; bare ambiguous tickers ask), 405d9217 (phone layout: question box and Median column fixed), 59d0c0f1 (same company listed twice does not ask). New files `appserver/appserver/study_question.py`, `tests/test_study_question.py`.
+- Owner decisions (2026-12-01): ask by typing or by tapping a ready question; THEN may use a different symbol (crude down in November -> XOM in December); securities by ticker or name; the market resolves itself like a person would (open chart wins for its own ticker, words pick the kind, the five US stock markets are one), and only a ticker that is truly two securities (CL, SPX) asks which one; the user can override the market from the answer.
+- Rollback (dev) for 1.1: point `/home/flask/.tw2-app-current` to `/home/flask/.tw2-releases/2eb7a03a0a0cacaa54786826431a86fca22f71ed`, `/home/flask/web-react/build` to `releases/build-2eb7a03a0a0cacaa54786826431a86fca22f71ed`, restart `tradewave-appserver` and `tradewave-web`.
+- The Median-column phone follow-up is fixed in 405d9217. Still open: "Open in Wave Viewer" reloads the app; no "just closed" card.
 - Next action: owner review on dev; then phase 2 (save/remind, MCP `run_study`, report/share) per the design doc.
 
 ## Environment Verification
 
-Dev: verified 2026-12-01T05:05Z, revision 2eb7a03a0a0cacaa54786826431a86fca22f71ed (backend pointer and React build provenance both match origin/main), executor Claude Code session a8199a49, evidence: live `/Study` contract on :5000 plus browser smoke above. Staging: not checked. Production: not checked.
+Dev (1.1): verified 2026-12-01T07:35Z, revision 59d0c0f1149241b0cf3164bef16b7d5fb5e90af9, TREE_MATCH with origin/main, React build provenance 59d0c0f1. Evidence: live `/StudyQuestion` (crude -> Exxon on an XOM chart resolves CL future + XOM; bare CL on AAPL asks Crude Oil vs Colgate; SPX asks S&P 500 vs Spirax; AAPL on a CL chart does not ask), live `/Study` CL -> XOM (13 matched; XOM December rose 7 of 13, avg -1.12%, others 5 of 7), Puppeteer typed-question smoke dark/light 1600x1000 and dark 390x844 with no page errors. Tests: 35 study backend + 11 dialog/menu React + full React 516 + backend unit 1811 passed (1 pre-existing unrelated failure `test_affiliate_portal_v2.py::test_sale_end_has_a_time_and_a_zone`, also failing on 2eb7a03a).
+
+Dev (1.0): verified 2026-12-01T05:05Z, revision 2eb7a03a0a0cacaa54786826431a86fca22f71ed (backend pointer and React build provenance both match origin/main), executor Claude Code session a8199a49, evidence: live `/Study` contract on :5000 plus browser smoke above. Staging: not checked. Production: not checked.
 
 ## History
 
 - 2026-12-01T03:30Z, Claude Code a8199a49: claimed; worktree created from origin/main fa89a854.
 - 2026-12-01T05:05Z, Claude Code a8199a49: activated 2eb7a03a on dev under the dev-activation lock, browser smoke passed, main advanced without force, lock released.
+- 2026-12-01T07:35Z, Claude Code a8199a49: Version 1.1 activated on dev at 59d0c0f1 under the lock (three activations in one lock window: 1f3ae9a2, 3403a4d3 + 405d9217 fixes from the live smoke, 59d0c0f1), main advanced without force, TREE_MATCH, lock released.
