@@ -279,7 +279,7 @@ const studySides = (study) => {
   return sides
 }
 
-const TYPE_HINT = 'For example: if November was weak, how did December do?'
+const typeHint = symbol => `For example: if ${symbol || 'CL'} was weak in November, how did ${symbol || 'CL'} do in December?`
 
 export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel, token, now }) => {
   const tc = useMemo(() => themeColors(UITheme), [UITheme])
@@ -443,7 +443,7 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
                     type="text"
                     maxLength={300}
                     value={text}
-                    placeholder={response ? 'For example: what about election years?' : TYPE_HINT}
+                    placeholder={response ? 'For example: what about election years?' : typeHint(cleanSymbol)}
                     onChange={event => setText(event.target.value)}
                     autoComplete="off"
                   />
