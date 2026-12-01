@@ -183,6 +183,19 @@ export const pairTooltipLine = (pair, query) => (
   `${pair.then_year} - ${query.whenSubject} ${signedPercent(pair.when_return)}, ${query.thenSubject} ${signedPercent(pair.then_return)}`
 )
 
+// "What this means": a fixed rule over the server's own % Up values. No new math:
+// it only compares the two numbers the table already shows.
+export const studyMeaning = (response, query) => {
+  const matching = response?.summary?.matching
+  const others = response?.summary?.others
+  if (!matching?.count || !others?.count || !isNumber(matching.pct_up) || !isNumber(others.pct_up)) return ''
+  const gap = matching.pct_up - others.pct_up
+  const tilt = gap <= -10 ? 'was weaker than usual' : gap >= 10 ? 'was stronger than usual' : 'did about the same as usual'
+  const few = Math.min(matching.count, others.count) < 8
+    ? ` One group has only ${Math.min(matching.count, others.count)} years, so this is a weak signal.` : ''
+  return `When ${query.whenSubject} was ${query.condition}, ${query.thenSubject} ${tilt}: it rose ${wholePercent(matching.pct_up)} of the time, against ${wholePercent(others.pct_up)} in the other years.${few}`
+}
+
 // Theme bar colors are either `rgb(r, g, b)` (dark) or CSS names (light).
 const NAMED_RGB = { green: '0, 128, 0', red: '255, 0, 0' }
 export const dimColor = (color, alpha = 0.28) => {
@@ -400,6 +413,7 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
   const selectedPair = selectedIndex !== null ? pairs[selectedIndex] : null
   const viewerLink = response ? studyViewerLink(resourceID, cleanSymbol, response.request) : ''
   const liveLine = response && ranQuery ? studyLiveLine(response.live, ranQuery) : ''
+  const meaning = response && ranQuery ? studyMeaning(response, ranQuery) : ''
   const yearsLabel = ranQuery ? (STUDY_LOOKBACKS.find(option => option.value === String(ranQuery.years))?.label || `${ranQuery.years} years`) : ''
 
   return ReactDOM.createPortal(
@@ -511,6 +525,9 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
                   <div className="tw-study-verdict">
                     {studyVerdict(response, ranQuery).map(line => <p key={line}>{line}</p>)}
                   </div>
+                  {meaning && (
+                    <p className="tw-study-meaning"><span className="tw-study-checked-tag">What this means:</span> {meaning}</p>
+                  )}
                   {response.small_sample && (
                     <p className="tw-study-notice" role="note">
                       Only {response.matched_count} {yearsWord(response.matched_count)} matched. Treat this with care.
@@ -544,10 +561,14 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
                   {pairs.length > 0 && (
                     <>
                       <h4>{ranQuery.thenSubject} Return, Year by Year</h4>
-                      <div className="tw-study-chart" role="img" aria-label={`${ranQuery.thenSubject} return for each year. Bright bars are years that matched.`}>
+                      <div className="tw-study-legend" aria-hidden="true">
+                        <span><i style={{ background: tc.barGreen }} /><i style={{ background: tc.barRed }} />Bright: years when {ranQuery.whenSubject} was {ranQuery.condition}</span>
+                        <span><i style={{ background: dimColor(tc.barGreen) }} /><i style={{ background: dimColor(tc.barRed) }} />Faded: the other years</span>
+                        <span>Green: {ranQuery.thenSubject} rose. Red: it fell.</span>
+                      </div>
+                      <div className="tw-study-chart" role="img" aria-label={`${ranQuery.thenSubject} return for each year. Bright bars are years when ${ranQuery.whenSubject} was ${ranQuery.condition}. Faded bars are the other years.`}>
                         <Bar data={chartData} options={options} />
                       </div>
-                      <p className="tw-study-legend">Bright bars: years that matched. Dimmed bars: other years.</p>
                       <label className="tw-study-field tw-study-year-pick" htmlFor="tw-study-year">
                         <span>Year detail</span>
                         <select id="tw-study-year" value={selectedIndex === null ? '' : String(selectedIndex)} onChange={event => setSelectedIndex(event.target.value === '' ? null : Number(event.target.value))}>

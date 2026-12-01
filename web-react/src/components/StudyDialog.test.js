@@ -2,7 +2,7 @@ import React from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import {
   StudyDialog, autoThenWindow, buildStudyQuery, customWindow, lastCompletedMonth, lastCompletedQuarter,
-  quarterWindow, resolveWindow, studyChartData, studyLiveLine, studySentence, studyVerdict, studyViewerLink,
+  quarterWindow, resolveWindow, studyChartData, studyLiveLine, studyMeaning, studySentence, studyVerdict, studyViewerLink,
 } from './StudyDialog'
 import { twFetch } from './twFetch'
 
@@ -171,6 +171,8 @@ test('answer renders the verdict, table, live line, chart and detail from server
   fireEvent.click(screen.getByRole('button', { name: 'When CL was down in November, what did CL do in December?' }))
   expect(await screen.findByText('CL November was down in 13 of 20 years. In those 13 years, CL December rose 6 times (46%), average -1.78%.')).toBeInTheDocument()
   expect(screen.getByText('In the other 7 years, CL December rose 5 times (71%).')).toBeInTheDocument()
+  expect(screen.getByText('When CL November was down, CL December was weaker than usual: it rose 46% of the time, against 71% in the other years. One group has only 7 years, so this is a weak signal.')).toBeInTheDocument()
+  expect(screen.getByText('Bright: years when CL November was down')).toBeInTheDocument()
   expect(screen.getByText('Only 13 years matched. Treat this with care.')).toBeInTheDocument()
   expect(screen.getByText('2026: CL November was down (-14.28%). CL December has not started yet.')).toBeInTheDocument()
   const matching = screen.getByRole('row', { name: /Matching years/ })
@@ -194,6 +196,11 @@ test('verdict, live line and viewer link helpers cover the empty, running and PE
   expect(studyVerdict({ ...fixture, summary: { matching: null, others: fixture.summary.all, all: fixture.summary.all }, matched_count: 0 }, query))
     .toEqual(['November was never down in these years.'])
   expect(studyLiveLine(null, query)).toBe('')
+  const group = (count, pct_up) => ({ count, up: 0, pct_up, average: 0, median: 0 })
+  expect(studyMeaning({ summary: { matching: group(10, 70), others: group(10, 50) } }, query))
+    .toBe('When November was down, December was stronger than usual: it rose 70% of the time, against 50% in the other years.')
+  expect(studyMeaning({ summary: { matching: group(10, 55), others: group(10, 50) } }, query)).toMatch(/did about the same as usual/)
+  expect(studyMeaning({ summary: { matching: group(10, 55), others: null } }, query)).toBe('')
   expect(studyLiveLine({ when_year: 2026, when_state: 'running' }, query)).toBe('2026: November is still under way.')
   expect(studyLiveLine({ when_year: 2026, when_state: 'done', when_return: -14.28, condition_met: true, then_state: 'running', then_return: 1.2 }, query))
     .toBe('2026: November was down (-14.28%). December is under way (+1.20% so far).')
