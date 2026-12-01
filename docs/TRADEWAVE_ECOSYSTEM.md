@@ -94,6 +94,41 @@ IBM defect and audit scope. This view discloses the limitation and does not prom
 explicit cash-dividend ledger or dividend-reinvestment-account simulation. Never add
 cash dividends on top of the adjusted series without resolving double counting.
 
+### Study: conditional seasonal question (TW-TASK-0038)
+
+A Study answers "when SYMBOL was down (or up) in window A, what did it do in window B?".
+Appserver route `GET /Study` (`appserver/appserver/study.py`, registered after
+Buy & Hold in `appserver.py`) takes `resourceID, symbol, condition=down|up,
+when_start=MM-DD, when_days, then_start=MM-DD, then_days` (inclusive calendar days),
+`years` 2..100 and `pe=cons|pe0..pe3`. It refuses markets outside the plan and
+date-locked tiers (403), like Buy & Hold.
+
+Calculation authority: Study never computes a return or a statistic. It calls the real
+`getChartData4` in-process (`inspect.unwrap` + `test_request_context`, the
+portfolio-scenarios pattern) with the caller's token, `exact_window=1` and
+`comparison_direction=long`:
+1. WHEN window with `years` (or `pe#-years`) gives each year's engine return.
+2. THEN window with a numeric span covering every completed WHEN year.
+3. Years pair by entry year plus `year_offset` (1 when THEN starts in the next calendar
+   year, for example Dec -> Jan or Q4 -> Q1). Down means a WHEN return below 0, up means
+   above 0; a flat year is neither.
+4. Group statistics (matching, other, all pairs) come from ChartData4's own stats block
+   through the new opt-in query `entry_years=YYYY,...`. It keeps only the listed completed
+   rows, adds no current-year placeholder, and extends the Redis key
+   (`_entry_years_...`). Without the parameter, ChartData4 is unchanged.
+
+Conventions inherited from the engine: in group stats a THEN return >= 0 counts as up;
+the PE filter tests the WHEN entry year; years still in progress are never in stats and
+appear as `live` (when/then state done|running|waiting). The `small_sample` flag means
+fewer than 8 matching years. The response carries no prices.
+
+React: Analysis menu > "Ask a Question..." opens `StudyDialog.js` (starters, WHEN/THEN
+rows with an automatic next-window THEN, lookback and election-cycle selects, verdict
+sentence, comparison table, year-by-year bars with matched years bright and others
+dimmed). Fetch is in `studyService.js`. Open in Wave Viewer is a same-tab `/app/?o=`
+deep link. Not built yet (design doc phases): Tara fill/Challenge, save/remind,
+report/share, MCP `run_study`, size limits, two symbols, path chart, scan.
+
 ## 2. TW1 (the system being replaced)
 
 **Box:** TW1 dev = `192.168.1.151` (Ubuntu 20.04, Python 3.8). TW1 **prod** web =
