@@ -32,11 +32,11 @@ export const STUDY_LOOKBACKS = [
 // Plain-language names first, with the viewer's own cycle codes alongside so
 // the two controls read as the same thing.
 export const STUDY_CYCLES = [
-  { value: 'cons', label: 'All years', note: '' },
-  { value: 'pe0', label: 'Election years (PE)', note: 'election years only' },
-  { value: 'pe1', label: 'Post-election years (PE+1)', note: 'post-election years only' },
-  { value: 'pe2', label: 'Midterm years (PE+2)', note: 'midterm years only' },
-  { value: 'pe3', label: 'Pre-election years (PE+3)', note: 'pre-election years only' },
+  { value: 'cons', label: 'All years', note: '', word: '' },
+  { value: 'pe0', label: 'Election years (PE)', note: 'election years only', word: 'election' },
+  { value: 'pe1', label: 'Post-election years (PE+1)', note: 'post-election years only', word: 'post-election' },
+  { value: 'pe2', label: 'Midterm years (PE+2)', note: 'midterm years only', word: 'midterm' },
+  { value: 'pe3', label: 'Pre-election years (PE+3)', note: 'pre-election years only', word: 'pre-election' },
 ]
 export const STUDY_STARTERS = [
   { id: 'down-month', label: 'After a down month, what did the next month do?', mode: 'month', condition: 'down' },
@@ -98,7 +98,7 @@ export const autoThenWindow = (when) => {
   return customWindow(start.month, start.day, end.month, end.day)
 }
 
-export const buildStudyQuery = ({ condition, when, then, years, pe, whenSymbol = '', whenResourceID, thenSymbol, thenResourceID }) => {
+export const buildStudyQuery = ({ condition, when, then, years, pe, since = null, whenSymbol = '', whenResourceID, thenSymbol, thenResourceID }) => {
   const whenResolved = resolveWindow(when)
   const thenResolved = resolveWindow(then || autoThenWindow(when))
   const cleanWhen = String(whenSymbol || '').toUpperCase()
@@ -120,6 +120,7 @@ export const buildStudyQuery = ({ condition, when, then, years, pe, whenSymbol =
     thenStart: thenResolved.start,
     thenDays: thenResolved.days,
     years: Number(years),
+    since: since ? Number(since) : null,
     pe,
     whenName: whenResolved.name,
     whenPhrase: whenResolved.phrase,
@@ -128,9 +129,10 @@ export const buildStudyQuery = ({ condition, when, then, years, pe, whenSymbol =
   }
 }
 
+const cycleWord = pe => STUDY_CYCLES.find(cycle => cycle.value === pe)?.word || ''
 const cycleNote = pe => STUDY_CYCLES.find(cycle => cycle.value === pe)?.note || ''
 export const studySentence = (symbol, query) => {
-  const note = cycleNote(query.pe)
+  const note = [cycleNote(query.pe), query.since ? `since ${query.since}` : ''].filter(Boolean).join(', ')
   const whenSymbol = query.whenSymbol || symbol
   const thenPart = `what did ${query.thenSymbol || whenSymbol} do`
   return `When ${whenSymbol} was ${query.condition} ${query.whenPhrase}, ${thenPart} ${query.thenPhrase}?${note ? ` (${note})` : ''}`
@@ -288,6 +290,7 @@ export const starterStudy = (starter, now, symbol, resourceID, marketLabel, prev
   when: starter.mode === 'quarter' ? quarterWindow(lastCompletedQuarter(now)) : monthWindow(lastCompletedMonth(now)),
   then: null,
   years: previous?.years || '20',
+  since: previous?.since ?? null,
   pe: previous?.pe || 'cons',
   when_symbol: symbol, when_resourceID: String(resourceID), when_label: '', when_options: marketLabel ? [{ resourceID: String(resourceID), label: marketLabel }] : [],
   then_symbol: symbol, then_resourceID: String(resourceID), then_label: '', then_options: [],
@@ -298,6 +301,7 @@ export const studyToQuery = study => buildStudyQuery({
   when: study.when,
   then: study.then,
   years: study.years,
+  since: study.since,
   pe: study.pe,
   whenSymbol: study.when_symbol,
   whenResourceID: study.when_resourceID,
@@ -329,20 +333,32 @@ export const studyFollowUps = (study, query) => {
     const nextQuery = studyToQuery(next)
     list.push({ id: 'later', text: `One ${study.when.mode} later: ${nextQuery.whenSubject}, then ${nextQuery.thenSubject}`, study: next })
   }
+  // A cycle uses all the history there is; back to all years starts at 20.
   list.push(study.pe === 'cons'
-    ? { id: 'pe', text: 'Election years only', study: { ...study, pe: 'pe0' } }
-    : { id: 'pe', text: 'All years again', study: { ...study, pe: 'cons' } })
-  const years = String(study.years) === '30' ? '20' : '30'
-  list.push({ id: 'years', text: `Look back ${years} years`, study: { ...study, years } })
+    ? { id: 'pe', text: 'Election years only', study: { ...study, pe: 'pe0', years: '100' } }
+    : { id: 'pe', text: 'All years again', study: { ...study, pe: 'cons', years: study.since ? '100' : '20' } })
+  if (study.pe === 'cons') {
+    const years = String(study.years) === '30' ? '20' : '30'
+    list.push({ id: 'years', text: `Look back ${years} years`, study: { ...study, years, since: null } })
+  } else {
+    const word = cycleWord(study.pe)
+    list.push(String(study.years) === '100' && !study.since
+      ? { id: 'years', text: `Only the last 5 ${word} years`, study: { ...study, years: '5' } }
+      : { id: 'years', text: `All ${word} years`, study: { ...study, years: '100', since: null } })
+  }
   return list
 }
 
 export const studyYearsLabel = (response, query) => {
   if (!query) return ''
-  const label = STUDY_LOOKBACKS.find(option => option.value === String(query.years))?.label || `${query.years} years`
   const used = response?.pair_count
-  if (query.pe === 'cons' && isNumber(used) && used < query.years) return `${used} years (all the history there is)`
-  return label
+  if (!isNumber(used)) return STUDY_LOOKBACKS.find(option => option.value === String(query.years))?.label || `${query.years} years`
+  // Say how many years were really used and from when: a cycle or a short
+  // history gives fewer years than asked for.
+  const word = cycleWord(query.pe)
+  const first = response.first_year ? ` since ${response.first_year}` : ''
+  const all = !query.since && used < query.years ? ' (all the history there is)' : ''
+  return `${used} ${word ? `${word} ` : ''}${yearsWord(used)}${first}${all}`
 }
 
 const studySides = (study) => {

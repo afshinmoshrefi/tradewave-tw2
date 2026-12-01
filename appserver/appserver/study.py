@@ -180,8 +180,19 @@ def register_study(app, *, config, check_for_token, limiter, chart_data,
             raise StudyError('Each window must be 1 to 366 days long.')
         if not 2 <= years <= 100:
             raise StudyError('Choose 2 to 100 years.')
-
         today = market_today()
+        # "since": the first WHEN year to use. The lookback then covers every year
+        # from it on, and the years before it are dropped.
+        since = None
+        if args.get('since'):
+            try:
+                since = int(args.get('since'))
+            except ValueError:
+                raise StudyError('The first year must be a whole number.')
+            if not 1900 <= since <= today.year:
+                raise StudyError('Choose a first year from 1900 to %d.' % today.year)
+            years = 100 if pe != 'cons' else max(2, min(100, today.year - since + 1))
+
         when_start, then_start, offset = plan_windows(today, when_mmdd, when_days,
                                                       then_mmdd, then_days)
 
@@ -191,7 +202,7 @@ def register_study(app, *, config, check_for_token, limiter, chart_data,
         when_by_year = {}
         for row in when_rows:
             values = _row_values(row)
-            if values is not None:
+            if values is not None and (since is None or int(row['year']) >= since):
                 when_by_year[int(row['year'])] = values
         completed_when = sorted(y for y, v in when_by_year.items() if v['completed'])
         if not completed_when:
@@ -254,7 +265,7 @@ def register_study(app, *, config, check_for_token, limiter, chart_data,
             'request': {
                 'resourceID': resource_id, 'symbol': symbol, 'condition': condition,
                 'then_resourceID': then_resource_id, 'then_symbol': then_symbol,
-                'pe': pe, 'years': when_echo.get('years'),
+                'pe': pe, 'years': when_echo.get('years'), 'since': since,
                 'when_start': when_start.isoformat(), 'when_days': when_days,
                 'then_start': then_start.isoformat(), 'then_days': then_days,
                 'year_offset': offset,
@@ -264,6 +275,8 @@ def register_study(app, *, config, check_for_token, limiter, chart_data,
             'summary': summary,
             'matched_count': len(matched_years),
             'pair_count': len(pairs),
+            'first_year': pairs[0]['when_year'] if pairs else None,
+            'last_year': pairs[-1]['when_year'] if pairs else None,
             'small_sample': len(matched_years) < SMALL_SAMPLE_YEARS,
             'small_sample_years': SMALL_SAMPLE_YEARS,
             'conventions': (

@@ -170,3 +170,24 @@ def test_then_market_outside_plan_is_refused(client_factory):
     client, _ = client_factory(plan=('7',))
     response = _get(client, then_symbol='XOM', then_resourceID='2')
     assert response.status_code == 403
+
+
+def test_since_keeps_only_years_from_the_first_year_on(client_factory):
+    client, calls = client_factory()
+    data = _get(client, since='2022').get_json()
+    assert [p['when_year'] for p in data['pairs']] == [2022, 2023, 2024, 2025]
+    assert data['first_year'] == 2022 and data['last_year'] == 2025
+    assert data['request']['since'] == 2022
+    assert data['live']['when_year'] == 2026
+
+
+def test_since_with_a_cycle_asks_for_all_cycle_years(client_factory):
+    client, calls = client_factory()
+    _get(client, pe='pe2', since='2000')
+    assert calls[0]['yrs'] == 'pe2-100'
+
+
+@pytest.mark.parametrize('since', ['1899', '2100', 'abc'])
+def test_bad_first_year_is_refused(client_factory, since):
+    client, _ = client_factory()
+    assert _get(client, since=since).status_code == 400

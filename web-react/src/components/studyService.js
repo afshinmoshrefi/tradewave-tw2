@@ -22,8 +22,9 @@ const FALLBACK_MESSAGES = {
 }
 const GENERIC_MESSAGE = 'The answer could not be loaded. Please try again.'
 
-export const studyQueryParams = ({ resourceID, symbol, thenResourceID, thenSymbol, condition, whenStart, whenDays, thenStart, thenDays, years, pe, token }) => (
+export const studyQueryParams = ({ resourceID, symbol, thenResourceID, thenSymbol, condition, whenStart, whenDays, thenStart, thenDays, years, pe, since, token }) => (
   new URLSearchParams({
+    ...(since ? { since: String(since) } : {}),
     resourceID: String(resourceID),
     symbol: String(symbol || '').trim().toUpperCase(),
     then_resourceID: String(thenResourceID ?? resourceID),

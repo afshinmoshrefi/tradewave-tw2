@@ -41,7 +41,7 @@ def test_supported_question_is_returned_in_dialog_shape():
         'when_symbol': None, 'when_name': None, 'when_kind': None,
         'then_symbol': None, 'then_name': None, 'then_kind': None,
         'condition': 'down', 'when': {'mode': 'month', 'month': 11}, 'then': None,
-        'years': '20', 'pe': 'cons'}}
+        'years': '20', 'since': None, 'pe': 'cons'}}
 
 
 def test_follow_up_keeps_previous_lookback_and_cycle_and_sends_context():
@@ -258,3 +258,30 @@ def test_follow_up_keeps_the_market_the_user_already_picked():
     asked = resolve_symbols({'ok': True, 'study': _study(when_symbol='CL', then_name='Exxon')},
                             'AAPL', '2', _lookup([]), _find_name)
     assert asked['ok'] is False and asked['message'].startswith('CL is more than one security')
+
+
+def _study(**fields):
+    return {'condition': 'down', 'when': {'mode': 'month', 'month': 11}, **fields}
+
+
+def test_a_new_cycle_uses_all_the_history_there_is():
+    fresh = _parse({'supported': True, 'study': _study(pe='pe2')})['study']
+    assert fresh['years'] == '100' and fresh['since'] is None
+    previous = {**_study(), 'years': '20', 'pe': 'cons'}
+    follow = _parse({'supported': True, 'study': _study(pe='pe2')}, previous)['study']
+    assert follow['years'] == '100'
+    back = _parse({'supported': True, 'study': _study(pe='cons')}, {**previous, 'years': '100', 'pe': 'pe2'})['study']
+    assert back['years'] == '20'
+
+
+def test_user_can_shorten_a_cycle_by_count_or_first_year():
+    six = _parse({'supported': True, 'study': _study(pe='pe2', years=6)})['study']
+    assert six['years'] == '6' and six['since'] is None
+    since = _parse({'supported': True, 'study': _study(pe='pe2', since=2000)})['study']
+    assert since['years'] == '100' and since['since'] == 2000
+    # A later follow-up keeps the first year until the user changes the lookback.
+    kept = _parse({'supported': True, 'study': _study(condition='up')}, since)['study']
+    assert kept['since'] == 2000
+    counted = _parse({'supported': True, 'study': _study(years=8)}, since)['study']
+    assert counted['years'] == '8' and counted['since'] is None
+    assert _parse({'supported': True, 'study': _study(since=1800)})['ok'] is False

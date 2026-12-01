@@ -16,6 +16,9 @@ logger = logging.getLogger(__name__)
 MAX_QUESTION_CHARS = 300
 # Any whole number of years the engine accepts (study.py: 2 to 100).
 MIN_YEARS, MAX_YEARS = 2, 100
+DEFAULT_YEARS = 20
+# A first year ("since 2000"); the engine checks it against the real calendar.
+MIN_SINCE, MAX_SINCE = 1900, 2100
 CYCLES = ('cons', 'pe0', 'pe1', 'pe2', 'pe3')
 # Which markets hold each kind of security, most common first.  A kind only breaks a
 # tie such as CL (the crude future) versus CL (Colgate); the market lists stay the
@@ -81,11 +84,15 @@ or the next range of the same length).  Use null when the user says "next", "aft
 Words: bad, weak, red, lost, fell, dropped, negative, sold off = "down".
 Good, strong, green, rose, gained, rallied, positive = "up".
 "Last month" and "this past month" = LAST_MONTH.  "Last quarter" = LAST_QUARTER.
-Lookback years: any whole number from 2 to 100 ("all history" = 100).
+Lookback "years": any whole number from 2 to 100 ("all history" = 100).  With an
+election cycle it counts cycle years: "only the last 6 midterm years" -> pe "pe2",
+years 6.
+"since": a first year (a whole number like 2000) when the user says "since 2000",
+"from 2000 on" or "starting in 2000"; then years is null.  Else null.
 Election cycle "pe": "cons" (all years), "pe0" (election years), "pe1" (post-election
 years), "pe2" (midterm years), "pe3" (pre-election years).
-If the user does not change the lookback or cycle, use null and the app keeps the
-current value.
+If the user does not change the lookback, the first year or the cycle, use null and
+the app picks the value (a new election cycle uses all the history there is).
 
 FOLLOW-UPS: when PREVIOUS_STUDY is given and the question only changes part of it
 ("what about election years?", "and in Q4?", "what if it was up?", "and for INTC?"),
@@ -113,7 +120,7 @@ Answer with ONE JSON object and nothing else:
  "study": {"when_symbol": string|null, "when_name": string|null, "when_kind": string|null,
            "then_symbol": string|null, "then_name": string|null, "then_kind": string|null,
            "condition": "down"|"up", "when": WINDOW, "then": WINDOW|null,
-           "years": number|null, "pe": string|null}}
+           "years": number|null, "since": number|null, "pe": string|null}}
 or
 {"supported": false,
  "message": "one short plain sentence for the user",
@@ -156,22 +163,43 @@ def clean_window(value):
     raise ValueError('window mode')
 
 
+def _whole(value):
+    """A whole number from the model or the client (int or digit string), or None."""
+    if value is None or value == '':
+        return None
+    if isinstance(value, str) and value.strip().isdigit():
+        return int(value.strip())
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError('number')
+    return value
+
+
 def clean_study(value, previous=None):
     """Validate the model's study and fill unset lookback/cycle from the previous study."""
     if not isinstance(value, dict) or value.get('condition') not in ('down', 'up'):
         raise ValueError('study')
     previous = previous or {}
     then = value.get('then')
-    years = value.get('years')
-    if years is None:
-        years = previous.get('years', 20)
-    if isinstance(years, str) and years.isdigit():
-        years = int(years)
-    if isinstance(years, bool) or not isinstance(years, int) or not MIN_YEARS <= years <= MAX_YEARS:
-        raise ValueError('years')
     pe = value.get('pe') or previous.get('pe') or 'cons'
     if pe not in CYCLES:
         raise ValueError('pe')
+    years, since = _whole(value.get('years')), _whole(value.get('since'))
+    if since is not None:
+        # "since 2000": every year from 2000 on; the engine cuts the rest.
+        years = MAX_YEARS
+    elif years is None:
+        since = _whole(previous.get('since'))
+        if since is not None:
+            years = MAX_YEARS
+        elif previous and pe == (previous.get('pe') or 'cons'):
+            years = _whole(previous.get('years')) or DEFAULT_YEARS
+        else:
+            # A new election cycle uses all the history there is.
+            years = DEFAULT_YEARS if pe == 'cons' else MAX_YEARS
+    if not MIN_YEARS <= years <= MAX_YEARS:
+        raise ValueError('years')
+    if since is not None and not MIN_SINCE <= since <= MAX_SINCE:
+        raise ValueError('since')
     symbols = {}
     for side in ('when', 'then'):
         raw = value.get(side + '_symbol') or None
@@ -192,6 +220,7 @@ def clean_study(value, previous=None):
         'when': clean_window(value.get('when')),
         'then': None if then is None else clean_window(then),
         'years': str(years),
+        'since': since,
         'pe': pe,
     }
 
