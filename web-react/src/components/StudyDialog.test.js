@@ -2,7 +2,7 @@ import React from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import {
   StudyDialog, autoThenWindow, buildStudyQuery, customWindow, lastCompletedMonth, lastCompletedQuarter,
-  quarterWindow, resolveWindow, studyChartData, studyLiveLine, studyMeaning, studySentence, studyVerdict, studyViewerLink,
+  quarterWindow, resolveWindow, studyChartData, studyChartGroups, studyChartRange, studyLiveLine, studyMeaning, studySentence, studyVerdict, studyViewerLink,
 } from './StudyDialog'
 import { twFetch } from './twFetch'
 
@@ -77,7 +77,7 @@ test('the question box has focus and a ready question runs November -> December 
     then_start: '12-01', then_days: '31', years: '20', pe: 'cons', token: 'test-token',
   })
   expect(await screen.findByText(/When CL was down in November, what did CL do in December\? 20 years\./)).toBeInTheDocument()
-  await screen.findByTestId('study-chart')
+  await screen.findAllByTestId('study-chart')
   expect(screen.getByLabelText('Ask another question')).toBeInTheDocument()
 })
 
@@ -95,7 +95,7 @@ test('a typed two-symbol question is read by /StudyQuestion, then answered by /S
   expect(Object.fromEntries(lastParams())).toMatchObject({ resourceID: '7', symbol: 'CL', then_resourceID: '2', then_symbol: 'XOM' })
   expect(await screen.findByText(/When CL was down in November, what did XOM do in December\?/)).toBeInTheDocument()
   expect(screen.getByText('CL November was down in 13 of 20 years. In those 13 years, XOM December rose 6 times (46%), average -1.78%.')).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'Open in Wave Viewer' })).toHaveAttribute('href', `/app/?o=${window.btoa('2|XOM|2026-12-01|31|20')}`)
+  expect(screen.getByRole('link', { name: 'Open XOM December in Wave Viewer' })).toHaveAttribute('href', `/app/?o=${window.btoa('2|XOM|2026-12-01|31|20')}`)
   expect(screen.getByLabelText('Ask another question').value).toBe('')
 })
 
@@ -105,12 +105,12 @@ test('the market list overrides a market and reruns without the AI; a follow-up 
     : ok(fixture)))
   renderDialog()
   ask('crude down in november, exxon in december?')
-  await screen.findByTestId('study-chart')
+  await screen.findAllByTestId('study-chart')
   fireEvent.change(screen.getByLabelText('CL market'), { target: { value: '2' } })
   await waitFor(() => expect(studyCalls()).toHaveLength(2))
   expect(Object.fromEntries(lastParams())).toMatchObject({ resourceID: '2', symbol: 'CL', then_resourceID: '2', then_symbol: 'XOM', pe: 'pe0' })
   expect(screen.queryByLabelText('XOM market')).not.toBeInTheDocument()   // one market only: no list
-  await screen.findByTestId('study-chart')
+  await screen.findAllByTestId('study-chart')
   fireEvent.change(screen.getByLabelText('Ask another question'), { target: { value: 'what about all years?' } })
   fireEvent.click(screen.getByRole('button', { name: 'Ask' }))
   await waitFor(() => expect(twFetch.mock.calls.filter(call => call[0].includes('/StudyQuestion'))).toHaveLength(2))
@@ -132,7 +132,7 @@ test('an unclear ticker asks which one, and an unsupported question offers the c
   fireEvent.click(screen.getByRole('button', { name: 'Crude Oil (Futures)' }))
   await waitFor(() => expect(studyCalls()).toHaveLength(1))
   expect(lastParams().get('resourceID')).toBe('7')
-  await screen.findByTestId('study-chart')
+  await screen.findAllByTestId('study-chart')
 
   twFetch.mockResolvedValueOnce(ok({ ok: false, message: 'Size limits are coming later.', choices: [],
     suggestion: { text: 'When CL was down in Q3, what did CL do in Q4?', study: typedStudy({ when: { mode: 'quarter', quarter: 3 }, then_symbol: 'CL', then_resourceID: '7' }) } }))
@@ -172,21 +172,27 @@ test('answer renders the verdict, table, live line, chart and detail from server
   expect(await screen.findByText('CL November was down in 13 of 20 years. In those 13 years, CL December rose 6 times (46%), average -1.78%.')).toBeInTheDocument()
   expect(screen.getByText('In the other 7 years, CL December rose 5 times (71%).')).toBeInTheDocument()
   expect(screen.getByText('When CL November was down, CL December was weaker than usual: it rose 46% of the time, against 71% in the other years. One group has only 7 years, so this is a weak signal.')).toBeInTheDocument()
-  expect(screen.getByText('Bright: years when CL November was down')).toBeInTheDocument()
+  expect(screen.getByText('CL November was not down')).toBeInTheDocument()
+  expect(screen.getByText('CL November was down (1 year)')).toBeInTheDocument()
+  expect(screen.getByText('CL November was not down (1 year)')).toBeInTheDocument()
   expect(screen.getByText('Only 13 years matched. Treat this with care.')).toBeInTheDocument()
   expect(screen.getByText('2026: CL November was down (-14.28%). CL December has not started yet.')).toBeInTheDocument()
   const matching = screen.getByRole('row', { name: /Matching years/ })
   expect(matching).toHaveTextContent('Matching years13646.15%-1.78%-0.85%')
   expect(screen.getByRole('row', { name: /Other years/ })).toHaveTextContent('Other years7571.43%+2.31%+1.90%')
   expect(screen.getByRole('row', { name: /All years/ })).toHaveTextContent('All years201155.00%-0.35%+0.42%')
-  const chart = screen.getByTestId('study-chart')
-  expect(chart).toHaveAttribute('data-labels', '2007,2008')
-  expect(chart).toHaveAttribute('data-colors', 'rgb(0, 140, 0)|rgba(200, 0, 0, 0.28)')
-  expect(chart).toHaveAttribute('data-tooltip', '2007 - CL November -5.11%, CL December +7.47%')
-  expect(chart).toHaveAttribute('data-tick', '5%')
-  fireEvent.click(chart)
+  const [matchingChart, otherChart] = screen.getAllByTestId('study-chart')
+  expect(matchingChart).toHaveAttribute('data-labels', '2007')
+  expect(matchingChart).toHaveAttribute('data-colors', 'rgb(232, 137, 40)')
+  expect(otherChart).toHaveAttribute('data-labels', '2008')
+  expect(otherChart).toHaveAttribute('data-colors', 'rgba(150, 150, 150, 0.75)')
+  expect(otherChart).toHaveAttribute('data-tooltip', '2008 - CL November +3.20%, CL December -2.50%')
+  expect(matchingChart).toHaveAttribute('data-tick', '5%')
+  fireEvent.click(otherChart)
+  expect(screen.getByText(/^2008: CL November \+3\.20%\. CL December -2\.50%/)).toBeInTheDocument()
+  fireEvent.click(matchingChart)
   expect(screen.getByText('2007: CL November -5.11%. CL December +7.47%, best point +9.64%, worst point -3.91%.')).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'Open in Wave Viewer' })).toHaveAttribute('href', `/app/?o=${window.btoa('7|CL|2026-12-01|31|20')}`)
+  expect(screen.getByRole('link', { name: 'Open CL December in Wave Viewer' })).toHaveAttribute('href', `/app/?o=${window.btoa('7|CL|2026-12-01|31|20')}`)
   expect(screen.getByText(fixture.conventions)).toBeInTheDocument()
   expect(document.body.textContent).not.toMatch(/—/)
 })
@@ -206,8 +212,13 @@ test('verdict, live line and viewer link helpers cover the empty, running and PE
     .toBe('2026: November was down (-14.28%). December is under way (+1.20% so far).')
   expect(studyViewerLink('7', 'cl', { ...fixture.request, pe: 'pe2' })).toBe(`/app/?o=${window.btoa('7|CL|2026-12-01|31|pe2-20')}`)
   const light = studyChartData(fixture.pairs, { barGreen: 'green', barRed: 'red', text: 'black' }, 1)
-  expect(light.datasets[0].backgroundColor).toEqual(['green', 'rgba(255, 0, 0, 0.28)'])
-  expect(light.datasets[0].borderWidth).toEqual([0, 2])
+  expect(light.datasets[0].data).toEqual([-5.11, 3.2])
+  expect(light.datasets[0].backgroundColor).toEqual(['rgb(232, 137, 40)', 'rgba(150, 150, 150, 0.75)'])
+  expect(light.datasets[1].backgroundColor).toEqual(['green', 'red'])
+  expect(light.datasets[1].borderWidth).toEqual([0, 2])
+  expect(studyChartGroups(fixture.pairs)).toEqual([{ key: 'matching', indexes: [0] }, { key: 'others', indexes: [1] }])
+  expect(studyChartGroups([fixture.pairs[0]])).toEqual([{ key: 'matching', indexes: [0] }])
+  expect(studyChartRange(fixture.pairs)).toEqual({ min: -10, max: 10 })
 })
 
 test('server errors are shown, a missing token never requests, and Escape closes', async () => {

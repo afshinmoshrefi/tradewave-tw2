@@ -206,17 +206,39 @@ export const dimColor = (color, alpha = 0.28) => {
   return text
 }
 
-export const studyChartData = (pairs, tc, selectedIndex) => {
-  const tone = pair => (pair.then_return >= 0 ? tc.barGreen : tc.barRed)
+// The WHEN bar: orange when the condition held (a matching year), grey when not.
+// The THEN bar: green when it rose, red when it fell. One meaning per color.
+export const WHEN_MATCH_COLOR = 'rgb(232, 137, 40)'
+export const WHEN_OTHER_COLOR = 'rgba(150, 150, 150, 0.75)'
+
+// One group of years. `indexes` are positions in `pairs`, so a click maps back.
+export const studyChartData = (pairs, tc, selectedIndex, indexes = pairs.map((_, index) => index)) => {
+  const rows = indexes.map(index => pairs[index])
+  const outline = indexes.map(index => (index === selectedIndex ? 2 : 0))
+  const bar = { borderColor: tc.text, borderWidth: outline, barPercentage: 0.9, categoryPercentage: 0.75 }
   return {
-    labels: pairs.map(pair => String(pair.then_year)),
-    datasets: [{
-      label: 'Return',
-      data: pairs.map(pair => pair.then_return),
-      backgroundColor: pairs.map(pair => (pair.matched ? tone(pair) : dimColor(tone(pair)))),
-      borderColor: pairs.map(() => tc.text),
-      borderWidth: pairs.map((_, index) => (index === selectedIndex ? 2 : 0)),
-    }],
+    labels: rows.map(pair => String(pair.then_year)),
+    datasets: [
+      { ...bar, label: 'when', data: rows.map(pair => pair.when_return), backgroundColor: rows.map(pair => (pair.matched ? WHEN_MATCH_COLOR : WHEN_OTHER_COLOR)) },
+      { ...bar, label: 'then', data: rows.map(pair => pair.then_return), backgroundColor: rows.map(pair => (pair.then_return >= 0 ? tc.barGreen : tc.barRed)) },
+    ],
+  }
+}
+
+// Matching years first, then the other years. Empty groups are left out.
+export const studyChartGroups = (pairs) => {
+  const matching = []
+  const others = []
+  pairs.forEach((pair, index) => (pair.matched ? matching : others).push(index))
+  return [{ key: 'matching', indexes: matching }, { key: 'others', indexes: others }].filter(group => group.indexes.length)
+}
+
+// One y range for both groups, so their zero lines and scales line up. Display only.
+export const studyChartRange = (pairs) => {
+  const values = pairs.flatMap(pair => [pair.when_return, pair.then_return]).filter(isNumber)
+  return {
+    min: Math.floor(Math.min(0, ...values) / 5) * 5,
+    max: Math.ceil(Math.max(0, ...values) / 5) * 5,
   }
 }
 
@@ -236,24 +258,24 @@ const SUMMARY_ROWS = [
   { key: 'all', label: 'All years' },
 ]
 
-const chartOptions = (pairs, query, tc, onSelect) => ({
+const chartOptions = (pairs, query, tc, onSelect, indexes, range) => ({
   responsive: true,
   maintainAspectRatio: false,
   animation: false,
-  onClick: (_event, elements) => { if (elements?.length) onSelect(elements[0].index) },
+  onClick: (_event, elements) => { if (elements?.length) onSelect(indexes[elements[0].index]) },
   plugins: {
     legend: { display: false },
     tooltip: {
       displayColors: false,
       callbacks: {
         title: () => '',
-        label: context => (pairs[context.dataIndex] ? pairTooltipLine(pairs[context.dataIndex], query) : ''),
+        label: context => (pairs[indexes[context.dataIndex]] ? pairTooltipLine(pairs[indexes[context.dataIndex]], query) : ''),
       },
     },
   },
   scales: {
     x: { grid: { display: false }, ticks: { color: tc.tickColor, maxRotation: 90, autoSkip: true } },
-    y: { grid: { color: tc.gridColor }, ticks: { color: tc.tickColor, callback: value => `${value}%` } },
+    y: { min: range.min, max: range.max, grid: { color: tc.gridColor }, ticks: { color: tc.tickColor, callback: value => `${value}%` } },
   },
 })
 
@@ -408,8 +430,18 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
   const response = answer?.response
   const ranQuery = answer?.query
   const pairs = useMemo(() => (Array.isArray(response?.pairs) ? response.pairs : []), [response])
-  const chartData = useMemo(() => studyChartData(pairs, tc, selectedIndex), [pairs, tc, selectedIndex])
-  const options = useMemo(() => (ranQuery ? chartOptions(pairs, ranQuery, tc, setSelectedIndex) : null), [pairs, ranQuery, tc])
+  const chartGroups = useMemo(() => {
+    if (!ranQuery) return []
+    const range = studyChartRange(pairs)
+    return studyChartGroups(pairs).map(group => ({
+      ...group,
+      title: group.key === 'matching'
+        ? `${ranQuery.whenSubject} was ${ranQuery.condition} (${group.indexes.length} ${yearsWord(group.indexes.length)})`
+        : `${ranQuery.whenSubject} was not ${ranQuery.condition} (${group.indexes.length} ${yearsWord(group.indexes.length)})`,
+      data: studyChartData(pairs, tc, selectedIndex, group.indexes),
+      options: chartOptions(pairs, ranQuery, tc, setSelectedIndex, group.indexes, range),
+    }))
+  }, [pairs, ranQuery, tc, selectedIndex])
   const selectedPair = selectedIndex !== null ? pairs[selectedIndex] : null
   const viewerLink = response ? studyViewerLink(resourceID, cleanSymbol, response.request) : ''
   const liveLine = response && ranQuery ? studyLiveLine(response.live, ranQuery) : ''
@@ -560,14 +592,22 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
 
                   {pairs.length > 0 && (
                     <>
-                      <h4>{ranQuery.thenSubject} Return, Year by Year</h4>
+                      <h4>{ranQuery.whenSubject} and {ranQuery.thenSubject}, Year by Year</h4>
                       <div className="tw-study-legend" aria-hidden="true">
-                        <span><i style={{ background: tc.barGreen }} /><i style={{ background: tc.barRed }} />Bright: years when {ranQuery.whenSubject} was {ranQuery.condition}</span>
-                        <span><i style={{ background: dimColor(tc.barGreen) }} /><i style={{ background: dimColor(tc.barRed) }} />Faded: the other years</span>
-                        <span>Green: {ranQuery.thenSubject} rose. Red: it fell.</span>
+                        <span><i style={{ background: WHEN_MATCH_COLOR }} />{ranQuery.whenSubject} was {ranQuery.condition}</span>
+                        <span><i style={{ background: WHEN_OTHER_COLOR }} />{ranQuery.whenSubject} was not {ranQuery.condition}</span>
+                        <span><i style={{ background: tc.barGreen }} />{ranQuery.thenSubject} rose</span>
+                        <span><i style={{ background: tc.barRed }} />{ranQuery.thenSubject} fell</span>
                       </div>
-                      <div className="tw-study-chart" role="img" aria-label={`${ranQuery.thenSubject} return for each year. Bright bars are years when ${ranQuery.whenSubject} was ${ranQuery.condition}. Faded bars are the other years.`}>
-                        <Bar data={chartData} options={options} />
+                      <div className="tw-study-groups">
+                        {chartGroups.map(group => (
+                          <div className="tw-study-group" key={group.key} style={{ flexGrow: group.indexes.length }}>
+                            <p className="tw-study-group-title">{group.title}</p>
+                            <div className="tw-study-chart" role="img" aria-label={`${group.title}. For each year, the left bar is ${ranQuery.whenSubject} and the right bar is ${ranQuery.thenSubject}.`}>
+                              <Bar data={group.data} options={group.options} />
+                            </div>
+                          </div>
+                        ))}
                       </div>
                       <label className="tw-study-field tw-study-year-pick" htmlFor="tw-study-year">
                         <span>Year detail</span>
@@ -581,7 +621,7 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
                   )}
 
                   <div className="tw-study-actions">
-                    {viewerLink && <a className="tw-study-primary" href={viewerLink}>Open in Wave Viewer</a>}
+                    {viewerLink && ranQuery && <a className="tw-study-primary" href={viewerLink}>Open {ranQuery.thenSubject} in Wave Viewer</a>}
                   </div>
                   {response.conventions && <p className="tw-study-footnote">{response.conventions}</p>}
                 </div>
