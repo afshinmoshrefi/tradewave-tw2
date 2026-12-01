@@ -358,6 +358,7 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
   const cleanSymbol = String(symbol || '').trim().toUpperCase()
   const [text, setText] = useState('')
   const [study, setStudy] = useState(null)
+  const [askedCount, setAskedCount] = useState(0)
   const [asking, setAsking] = useState(false)
   const [notice, setNotice] = useState(null) // { message, suggestion }
   const [loading, setLoading] = useState(false)
@@ -399,6 +400,7 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
       .then((response) => {
         if (controller.signal.aborted) return
         setAnswer({ response, query })
+        setAskedCount(count => count + 1)
       })
       .catch((err) => { if (!controller.signal.aborted) setAnswer(null); showError(controller, err) })
       .finally(() => finishRequest(controller))
@@ -582,8 +584,12 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
 
               {response && ranQuery && study && (
                 <div className="tw-study-answer">
+                  <div className="tw-study-question" key={`${askedCount}-${studySentence(cleanSymbol, ranQuery)}`}>
+                    <p className="tw-study-question-tag">{askedCount > 1 ? 'Your new question' : 'Your question'}</p>
+                    <p className="tw-study-question-text">{studySentence(cleanSymbol, ranQuery)}</p>
+                    <p className="tw-study-question-meta">Looking back {yearsLabel}</p>
+                  </div>
                   <div className="tw-study-checked">
-                    <p><span className="tw-study-checked-tag">I checked:</span> {studySentence(cleanSymbol, ranQuery)} {yearsLabel}.</p>
                     <div className="tw-study-markets">
                       {studySides(study).map(({ side, symbol: sideSymbol }) => {
                         const sideOptions = study[`${side}_options`] || []

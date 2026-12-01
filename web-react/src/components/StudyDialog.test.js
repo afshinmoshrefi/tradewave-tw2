@@ -76,16 +76,19 @@ test('the question box has focus and a ready question runs November -> December 
     ...STUDY_KEYS, condition: 'down', when_start: '11-01', when_days: '30',
     then_start: '12-01', then_days: '31', years: '20', pe: 'cons', token: 'test-token',
   })
-  expect(await screen.findByText(/When CL was down in November, what did CL do in December\? 20 years\./)).toBeInTheDocument()
+  expect(await screen.findByText('When CL was down in November, what did CL do in December?')).toBeInTheDocument()
+  expect(screen.getByText('Your question')).toBeInTheDocument()
+  expect(screen.getByText('Looking back 20 years')).toBeInTheDocument()
   await screen.findAllByTestId('study-chart')
   expect(screen.getByLabelText('Ask a follow-up')).toBeInTheDocument()
   // Quick follow-ups change one thing and run without the AI.
   const chips = within(screen.getByRole('group', { name: 'Quick follow-ups' })).getAllByRole('button').map(b => b.textContent)
   expect(chips).toEqual(['What if CL November was up?', 'One month later: CL December, then CL January', 'Election years only', 'Look back 30 years'])
   fireEvent.click(screen.getByRole('button', { name: 'One month later: CL December, then CL January' }))
-  expect(await screen.findByText(/When CL was down in December, what did CL do in January\? 20 years\./)).toBeInTheDocument()
+  expect(await screen.findByText('When CL was down in December, what did CL do in January?')).toBeInTheDocument()
+  expect(screen.getByText('Your new question')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Election years only' }))
-  expect(await screen.findByText(/When CL was down in December, what did CL do in January\? \(election years only\) 20 years\./)).toBeInTheDocument()
+  expect(await screen.findByText('When CL was down in December, what did CL do in January? (election years only)')).toBeInTheDocument()
   expect(twFetch.mock.calls.filter(call => call[0].includes('/StudyQuestion'))).toHaveLength(0)
 })
 
