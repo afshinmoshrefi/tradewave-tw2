@@ -90,6 +90,12 @@ test('the question box has focus and a ready question runs November -> December 
   fireEvent.click(screen.getByRole('button', { name: 'Election years only' }))
   expect(await screen.findByText('When CL was down in December, what did CL do in January? (election years only)')).toBeInTheDocument()
   expect(twFetch.mock.calls.filter(call => call[0].includes('/StudyQuestion'))).toHaveLength(0)
+  // Start over goes back to the first screen.
+  fireEvent.click(screen.getByRole('button', { name: 'Start over' }))
+  expect(screen.getByLabelText('Type your question')).toHaveValue('')
+  expect(screen.getByRole('button', { name: 'When CL was down in November, what did CL do in December?' })).toBeInTheDocument()
+  expect(screen.queryByTestId('study-chart')).not.toBeInTheDocument()
+  expect(screen.queryByText('Your new question')).not.toBeInTheDocument()
 })
 
 test('a typed two-symbol question is read by /StudyQuestion, then answered by /Study', async () => {

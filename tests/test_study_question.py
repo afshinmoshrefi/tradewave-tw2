@@ -15,7 +15,8 @@ from flask import Flask
 sys.path.insert(0, str(Path(__file__).parents[1] / 'appserver/appserver'))
 
 from study_question import (  # noqa: E402
-    QuestionError, clean_window, parse_study_question, register_study_question, resolve_symbols,
+    QuestionError, clean_window, parse_study_question, register_study_question, remembered_markets,
+    resolve_symbols,
 )
 
 pytestmark = pytest.mark.unit
@@ -243,3 +244,17 @@ def test_same_company_listed_twice_does_not_ask():
                              _lookup([]), _find_name)
     assert result['ok'] is True and result['study']['when_resourceID'] == '2'
     assert len(result['study']['when_options']) == 2      # Toronto stays available to pick
+
+
+def test_follow_up_keeps_the_market_the_user_already_picked():
+    # CL is two securities; the user picked the future earlier while a stock chart is open.
+    remembered = remembered_markets({'when_symbol': 'cl', 'when_resourceID': '7',
+                                     'then_symbol': 'XOM', 'then_resourceID': 'x'})
+    assert remembered == {'CL': '7'}
+    result = resolve_symbols({'ok': True, 'study': _study(when_symbol='CL', then_name='Exxon')},
+                             'AAPL', '2', _lookup([]), _find_name, remembered)
+    assert result['ok'] is True
+    assert (result['study']['when_resourceID'], result['study']['then_symbol']) == ('7', 'XOM')
+    asked = resolve_symbols({'ok': True, 'study': _study(when_symbol='CL', then_name='Exxon')},
+                            'AAPL', '2', _lookup([]), _find_name)
+    assert asked['ok'] is False and asked['message'].startswith('CL is more than one security')

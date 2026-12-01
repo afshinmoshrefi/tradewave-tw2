@@ -422,6 +422,22 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
       .catch((err) => { showError(controller, err); finishRequest(controller) })
   }
 
+  // Start over: drop the answer and the follow-up chain, back to the first screen.
+  const startOver = () => {
+    if (abortRef.current) abortRef.current.abort()
+    abortRef.current = null
+    setLoading(false)
+    setAsking(false)
+    setAnswer(null)
+    setStudy(null)
+    setNotice(null)
+    setError('')
+    setText('')
+    setSelectedIndex(null)
+    setAskedCount(0)
+    window.setTimeout(() => inputRef.current?.focus(), 0)
+  }
+
   const chooseStarter = (starter) => {
     if (ready) runStudy(starterStudy(starter, now, cleanSymbol, resourceID, marketLabel, study))
   }
@@ -585,7 +601,10 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
               {response && ranQuery && study && (
                 <div className="tw-study-answer">
                   <div className="tw-study-question" key={`${askedCount}-${studySentence(cleanSymbol, ranQuery)}`}>
-                    <p className="tw-study-question-tag">{askedCount > 1 ? 'Your new question' : 'Your question'}</p>
+                    <div className="tw-study-question-top">
+                      <p className="tw-study-question-tag">{askedCount > 1 ? 'Your new question' : 'Your question'}</p>
+                      <button type="button" className="tw-study-start-over" onClick={startOver}>Start over</button>
+                    </div>
                     <p className="tw-study-question-text">{studySentence(cleanSymbol, ranQuery)}</p>
                     <p className="tw-study-question-meta">Looking back {yearsLabel}</p>
                   </div>

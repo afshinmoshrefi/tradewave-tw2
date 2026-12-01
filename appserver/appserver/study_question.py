@@ -89,7 +89,15 @@ current value.
 
 FOLLOW-UPS: when PREVIOUS_STUDY is given and the question only changes part of it
 ("what about election years?", "and in Q4?", "what if it was up?", "and for INTC?"),
-copy the rest from PREVIOUS_STUDY, including its symbols.
+copy the rest from PREVIOUS_STUDY, including both of its symbols.  In a follow-up,
+always fill both sides' symbols; never leave a side null.  Change a symbol only on
+the side the user points to:
+- a security named with window B's time changes ONLY window B: PREVIOUS_STUDY is SPX
+  November -> SPX December, and the user asks "how about Exxon in December?" ->
+  when_symbol "SPX" (kept), then_name "Exxon", then window December.
+- a security named with window A's time or with "was down/up" changes ONLY window A:
+  "what if XOM was down in November?" -> when_symbol "XOM", then_symbol kept.
+- a security named with no time ("what about XOM?", "and for INTC?") changes both.
 
 NOT SUPPORTED YET (set "supported": false):
 - a size limit ("down more than 5%", "a big drop"): say size limits are coming later,
@@ -293,7 +301,20 @@ def _one_company(options):
     return len({_first_word(option.get('name')) for option in options}) <= 1
 
 
-def resolve_symbols(result, symbol, resource_id, lookup, find_name):
+def remembered_markets(previous):
+    """{ticker: market} the user already settled in the previous study, so a follow-up
+    does not ask "which SPX?" again."""
+    out = {}
+    if isinstance(previous, dict):
+        for side in ('when', 'then'):
+            ticker = str(previous.get(side + '_symbol') or '').strip().upper()
+            market = str(previous.get(side + '_resourceID') or '').strip()
+            if SYMBOL.fullmatch(ticker) and market.isdigit():
+                out.setdefault(ticker, market)
+    return out
+
+
+def resolve_symbols(result, symbol, resource_id, lookup, find_name, remembered=None):
     """Fill each side's ticker, market, security name and market choices, like a person
     would: the open chart wins for its own ticker, words like "crude" pick the kind, and
     only a ticker that is truly two securities (CL, SPX) turns into a short question.
@@ -318,7 +339,10 @@ def resolve_symbols(result, symbol, resource_id, lookup, find_name):
                 if not ticker:
                     return text, None
             ticker = ticker or symbol
-            if ticker == symbol and (not preferred or resource_id in preferred):
+            settled = (remembered or {}).get(ticker)
+            if settled and (not preferred or settled in preferred):
+                preferred = (settled,)
+            elif ticker == symbol and (not preferred or resource_id in preferred):
                 preferred = (resource_id,)
             info = lookup(ticker, resource_id, preferred)
             if not info:
@@ -383,7 +407,8 @@ def register_study_question(app, *, check_for_token, limiter, market_today, look
                                           call_model, last_month, last_quarter)
         except QuestionError as err:
             return jsonify({'ok': False, 'error': err.message}), err.status
-        result = resolve_symbols(result, symbol, resource_id, lookup, find_name)
+        result = resolve_symbols(result, symbol, resource_id, lookup, find_name,
+                                 remembered_markets(body.get('previous')))
         response = jsonify(result)
         response.headers['Cache-Control'] = 'private, no-store'
         return response
