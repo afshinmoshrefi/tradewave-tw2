@@ -104,4 +104,8 @@
   .tw-study-actions { flex-direction: column; }
   .tw-study-primary, .tw-study-secondary { width: 100%; box-sizing: border-box; }
   .tw-study-chart { padding: 4px; }
+  .tw-study-ask-row { flex-direction: column; }
+  .tw-study-ask-row input { width: 100%; box-sizing: border-box; }
+  .tw-study-table { font-size: 12px; }
+  .tw-study-table th, .tw-study-table td { padding: 6px 4px; }
 }
