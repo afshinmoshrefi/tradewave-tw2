@@ -337,6 +337,14 @@ export const studyFollowUps = (study, query) => {
   return list
 }
 
+export const studyYearsLabel = (response, query) => {
+  if (!query) return ''
+  const label = STUDY_LOOKBACKS.find(option => option.value === String(query.years))?.label || `${query.years} years`
+  const used = response?.pair_count
+  if (query.pe === 'cons' && isNumber(used) && used < query.years) return `${used} years (all the history there is)`
+  return label
+}
+
 const studySides = (study) => {
   const sides = [{ side: 'when', symbol: study.when_symbol }]
   if (study.then_symbol && study.then_symbol !== study.when_symbol) sides.push({ side: 'then', symbol: study.then_symbol })
@@ -479,7 +487,8 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
   const viewerLink = response ? studyViewerLink(resourceID, cleanSymbol, response.request) : ''
   const liveLine = response && ranQuery ? studyLiveLine(response.live, ranQuery) : ''
   const meaning = response && ranQuery ? studyMeaning(response, ranQuery) : ''
-  const yearsLabel = ranQuery ? (STUDY_LOOKBACKS.find(option => option.value === String(ranQuery.years))?.label || `${ranQuery.years} years`) : ''
+  // Say the years really used: a symbol with shorter history gives fewer years.
+  const yearsLabel = studyYearsLabel(response, ranQuery)
 
   // After an answer the question box moves to a footer that always stays on
   // screen, with quick follow-ups. A follow-up only says what changes.

@@ -2,7 +2,7 @@ import React from 'react'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import {
   StudyDialog, autoThenWindow, buildStudyQuery, customWindow, lastCompletedMonth, lastCompletedQuarter,
-  quarterWindow, resolveWindow, studyChartData, studyChartGroups, studyChartRange, studyLiveLine, studyMeaning, studySentence, studyVerdict, studyViewerLink,
+  quarterWindow, resolveWindow, studyChartData, studyChartGroups, studyChartRange, studyLiveLine, studyMeaning, studySentence, studyVerdict, studyViewerLink, studyYearsLabel,
 } from './StudyDialog'
 import { twFetch } from './twFetch'
 
@@ -210,6 +210,10 @@ test('verdict, live line and viewer link helpers cover the empty, running and PE
   expect(studyVerdict({ ...fixture, summary: { matching: null, others: fixture.summary.all, all: fixture.summary.all }, matched_count: 0 }, query))
     .toEqual(['November was never down in these years.'])
   expect(studyLiveLine(null, query)).toBe('')
+  const cons = buildStudyQuery({ condition: 'down', when: { mode: 'month', month: 11 }, then: null, years: '50', pe: 'cons' })
+  expect(studyYearsLabel({ pair_count: 42 }, cons)).toBe('42 years (all the history there is)')
+  expect(studyYearsLabel({ pair_count: 50 }, cons)).toBe('50 years')
+  expect(studyYearsLabel({ pair_count: 11 }, query)).toBe('20 years')
   const group = (count, pct_up) => ({ count, up: 0, pct_up, average: 0, median: 0 })
   expect(studyMeaning({ summary: { matching: group(10, 70), others: group(10, 50) } }, query))
     .toBe('When November was down, December was stronger than usual: it rose 70% of the time, against 50% in the other years.')

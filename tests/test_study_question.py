@@ -88,6 +88,14 @@ def test_clean_window_rejects_bad_windows(window):
         clean_window(window)
 
 
+def test_any_lookback_from_2_to_100_years_is_allowed():
+    def years(value):
+        return _parse({'supported': True, 'study': {'condition': 'down', 'years': value,
+                                                    'when': {'mode': 'month', 'month': 11}}})
+    assert years(35)['study']['years'] == '35' and years('50')['study']['years'] == '50'
+    assert years(1)['ok'] is False and years(101)['ok'] is False and years(True)['ok'] is False
+
+
 def test_unreadable_model_reply_and_bad_text():
     with pytest.raises(QuestionError) as err:
         _parse('I think December is usually fine.')

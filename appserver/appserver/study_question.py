@@ -14,7 +14,8 @@ import re
 logger = logging.getLogger(__name__)
 
 MAX_QUESTION_CHARS = 300
-LOOKBACKS = (10, 15, 20, 25, 30, 100)
+# Any whole number of years the engine accepts (study.py: 2 to 100).
+MIN_YEARS, MAX_YEARS = 2, 100
 CYCLES = ('cons', 'pe0', 'pe1', 'pe2', 'pe3')
 # Which markets hold each kind of security, most common first.  A kind only breaks a
 # tie such as CL (the crude future) versus CL (Colgate); the market lists stay the
@@ -80,7 +81,7 @@ or the next range of the same length).  Use null when the user says "next", "aft
 Words: bad, weak, red, lost, fell, dropped, negative, sold off = "down".
 Good, strong, green, rose, gained, rallied, positive = "up".
 "Last month" and "this past month" = LAST_MONTH.  "Last quarter" = LAST_QUARTER.
-Lookback years: one of 10, 15, 20, 25, 30, 100 ("all history" = 100).
+Lookback years: any whole number from 2 to 100 ("all history" = 100).
 Election cycle "pe": "cons" (all years), "pe0" (election years), "pe1" (post-election
 years), "pe2" (midterm years), "pe3" (pre-election years).
 If the user does not change the lookback or cycle, use null and the app keeps the
@@ -158,7 +159,7 @@ def clean_study(value, previous=None):
         years = previous.get('years', 20)
     if isinstance(years, str) and years.isdigit():
         years = int(years)
-    if years not in LOOKBACKS:
+    if isinstance(years, bool) or not isinstance(years, int) or not MIN_YEARS <= years <= MAX_YEARS:
         raise ValueError('years')
     pe = value.get('pe') or previous.get('pe') or 'cons'
     if pe not in CYCLES:
