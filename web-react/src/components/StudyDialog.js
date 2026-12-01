@@ -103,7 +103,7 @@ export const buildStudyQuery = ({ condition, when, then, years, pe, whenSymbol =
   const thenResolved = resolveWindow(then || autoThenWindow(when))
   const cleanWhen = String(whenSymbol || '').toUpperCase()
   const cleanThen = String(thenSymbol || cleanWhen).toUpperCase()
-  // Two symbols: name each window with its symbol ("CL November", "XOM December").
+  // Two symbols: the sentence names the THEN symbol separately.
   const twoSymbols = Boolean(cleanWhen && cleanThen && cleanWhen !== cleanThen)
   return {
     whenSymbol: cleanWhen,
@@ -111,8 +111,9 @@ export const buildStudyQuery = ({ condition, when, then, years, pe, whenSymbol =
     thenSymbol: cleanThen,
     thenResourceID: thenResourceID ?? whenResourceID,
     twoSymbols,
-    whenSubject: twoSymbols ? `${cleanWhen} ${whenResolved.name}` : whenResolved.name,
-    thenSubject: twoSymbols ? `${cleanThen} ${thenResolved.name}` : thenResolved.name,
+    // Every line names the symbol ("CL November"), so no window stands alone.
+    whenSubject: cleanWhen ? `${cleanWhen} ${whenResolved.name}` : whenResolved.name,
+    thenSubject: cleanThen ? `${cleanThen} ${thenResolved.name}` : thenResolved.name,
     condition,
     whenStart: whenResolved.start,
     whenDays: whenResolved.days,
@@ -131,7 +132,7 @@ const cycleNote = pe => STUDY_CYCLES.find(cycle => cycle.value === pe)?.note || 
 export const studySentence = (symbol, query) => {
   const note = cycleNote(query.pe)
   const whenSymbol = query.whenSymbol || symbol
-  const thenPart = query.twoSymbols ? `what did ${query.thenSymbol} do` : 'what did it do'
+  const thenPart = `what did ${query.thenSymbol || whenSymbol} do`
   return `When ${whenSymbol} was ${query.condition} ${query.whenPhrase}, ${thenPart} ${query.thenPhrase}?${note ? ` (${note})` : ''}`
 }
 
@@ -267,6 +268,10 @@ export const studyToQuery = study => buildStudyQuery({
   thenSymbol: study.then_symbol,
   thenResourceID: study.then_resourceID,
 })
+
+// The ready question as a full sentence: symbol and windows named on both sides.
+export const starterQuestion = (starter, now, symbol, resourceID) =>
+  studySentence(symbol, studyToQuery(starterStudy(starter, now, symbol, resourceID)))
 
 const studySides = (study) => {
   const sides = [{ side: 'when', symbol: study.when_symbol }]
@@ -451,10 +456,10 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
 
               {!response && (
                 <div className="tw-study-starters">
-                  <p className="tw-study-lead">Or tap a ready question about {cleanSymbol}:</p>
+                  <p className="tw-study-lead">Or tap a ready question about {cleanSymbol}{marketLabel ? ` (${marketLabel})` : ''}:</p>
                   <ul>
                     {STUDY_STARTERS.map(starter => (
-                      <li key={starter.id}><button type="button" className="tw-study-starter" disabled={busy} onClick={() => chooseStarter(starter)}>{starter.label}</button></li>
+                      <li key={starter.id}><button type="button" className="tw-study-starter" disabled={busy} onClick={() => chooseStarter(starter)}>{starterQuestion(starter, now, cleanSymbol, resourceID)}</button></li>
                     ))}
                   </ul>
                 </div>

@@ -108,7 +108,7 @@ Answer with ONE JSON object and nothing else:
 or
 {"supported": false,
  "message": "one short plain sentence for the user",
- "suggestion": {"text": "the suggested question in plain words",
+ "suggestion": {"text": "the suggested question in plain words; name the symbol on both sides and the exact months or quarters, like: When CL was down in November, what did CL do in December?",
                 "study": {same shape as above}} | null}
 """
 
@@ -240,7 +240,7 @@ def parse_study_question(text, symbol, previous, call_model, last_month, last_qu
 
     message = _plain(data.get('message')) or (
         'I can answer questions like "When ' + symbol + ' was down in November, '
-        'what did it do in December?"')
+        'what did ' + symbol + ' do in December?"')
     suggestion = None
     raw = data.get('suggestion')
     if isinstance(raw, dict) and _plain(raw.get('text')):
