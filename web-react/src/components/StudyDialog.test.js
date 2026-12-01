@@ -218,7 +218,8 @@ test('verdict, live line and viewer link helpers cover the empty, running and PE
   expect(light.datasets[1].borderWidth).toEqual([0, 2])
   expect(studyChartGroups(fixture.pairs)).toEqual([{ key: 'matching', indexes: [0] }, { key: 'others', indexes: [1] }])
   expect(studyChartGroups([fixture.pairs[0]])).toEqual([{ key: 'matching', indexes: [0] }])
-  expect(studyChartRange(fixture.pairs)).toEqual({ min: -10, max: 10 })
+  expect(studyChartRange(fixture.pairs)).toEqual({ min: -10, max: 10, step: 5 })
+  expect(studyChartRange([{ when_return: -22.9, then_return: 14.1 }])).toEqual({ min: -30, max: 20, step: 10 })
 })
 
 test('server errors are shown, a missing token never requests, and Escape closes', async () => {

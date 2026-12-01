@@ -236,10 +236,11 @@ export const studyChartGroups = (pairs) => {
 // One y range for both groups, so their zero lines and scales line up. Display only.
 export const studyChartRange = (pairs) => {
   const values = pairs.flatMap(pair => [pair.when_return, pair.then_return]).filter(isNumber)
-  return {
-    min: Math.floor(Math.min(0, ...values) / 5) * 5,
-    max: Math.ceil(Math.max(0, ...values) / 5) * 5,
-  }
+  const low = Math.min(0, ...values)
+  const high = Math.max(0, ...values)
+  // Steps of 10 (5 for a small range) so 0% is always a labelled line.
+  const step = high - low > 20 ? 10 : 5
+  return { min: Math.floor(low / step) * step, max: Math.ceil(high / step) * step, step }
 }
 
 // The THEN window as an ordinary Wave Viewer pattern for the THEN symbol.
@@ -275,7 +276,7 @@ const chartOptions = (pairs, query, tc, onSelect, indexes, range) => ({
   },
   scales: {
     x: { grid: { display: false }, ticks: { color: tc.tickColor, maxRotation: 90, autoSkip: true } },
-    y: { min: range.min, max: range.max, grid: { color: tc.gridColor }, ticks: { color: tc.tickColor, callback: value => `${value}%` } },
+    y: { min: range.min, max: range.max, grid: { color: tc.gridColor }, ticks: { stepSize: range.step, color: tc.tickColor, callback: value => `${value}%` } },
   },
 })
 
