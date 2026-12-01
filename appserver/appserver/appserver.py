@@ -3919,6 +3919,18 @@ def getChartData4(resourceID, date, symbol, daysOut, yrs, cut_off_year=0):
     else:
         _report_completed_years = min(_report_completed_years, _effective_years)
 
+    # Study mode (TW-TASK-0038): keep only the completed rows whose entry year is
+    # listed, then run the unchanged statistics block on them. Normal Wave Viewer
+    # calls omit the parameter and keep the legacy behavior and cache key.
+    _entry_years = None
+    _entry_years_text = str(request.args.get('entry_years', '') or '').strip()
+    if _entry_years_text:
+        _entry_years_parts = _entry_years_text.split(',')
+        if (len(_entry_years_parts) > 200
+                or not all(part.isdigit() and len(part) == 4 for part in _entry_years_parts)):
+            return jsonify({'ChartData4': [], 'stats': {}, 'error': 'invalid entry_years'}), 400
+        _entry_years = sorted(set(int(part) for part in _entry_years_parts))
+
     _effective_request = {
         'market': str(resourceID),
         'symbol': str(symbol).upper(),
@@ -3932,6 +3944,8 @@ def getChartData4(resourceID, date, symbol, daysOut, yrs, cut_off_year=0):
         _effective_request['comparison_direction'] = _comparison_direction
     if _report_completed_years:
         _effective_request['report_completed_years'] = _report_completed_years
+    if _entry_years is not None:
+        _effective_request['entry_years'] = _entry_years
 
     # ----------------------------------------------
     # Redis cache key
@@ -3941,6 +3955,8 @@ def getChartData4(resourceID, date, symbol, daysOut, yrs, cut_off_year=0):
         redis_key_chartdata += f'_comparison_{_comparison_direction}'
     if _report_completed_years:
         redis_key_chartdata += f'_report_completed_{_report_completed_years}'
+    if _entry_years is not None:
+        redis_key_chartdata += '_entry_years_' + '.'.join(str(year) for year in _entry_years)
     # Opt-in report mode (TW-TASK-0030): also return the DATE of each year's high and
     # low - the same extremes the MFE/MAE percentages below are measured from. Normal
     # Wave Viewer calls omit the parameter and keep the legacy row shape and cache key.
@@ -4204,7 +4220,18 @@ def getChartData4(resourceID, date, symbol, daysOut, yrs, cut_off_year=0):
     # The loop processes oldest to newest, so chartData is in chronological order
     # We want the LAST (most recent) max_filtered_years entries
     # ----------------------------------------------
-    if _report_completed_years:
+    if _entry_years is not None:
+        _entry_year_set = set(_entry_years)
+        completed_indices = [
+            index for index, is_completed in enumerate(completed_flags)
+            if is_completed and chartData[index]['year'] in _entry_year_set
+        ]
+        chartData = [chartData[index] for index in completed_indices]
+        pctArray = [pctArray[index] for index in completed_indices]
+        pctArray_low = [pctArray_low[index] for index in completed_indices]
+        pctArray_high = [pctArray_high[index] for index in completed_indices]
+        completed_flags = [True] * len(completed_indices)
+    elif _report_completed_years:
         completed_indices = [
             index for index, is_completed in enumerate(completed_flags) if is_completed
         ][-_report_completed_years:]
@@ -4249,6 +4276,7 @@ def getChartData4(resourceID, date, symbol, daysOut, yrs, cut_off_year=0):
 
     if (
         not _report_completed_years
+        and _entry_years is None
         and current_year_filter_valid
         and len(chartData) > 0
         and currentYear > chartData[-1]['year']
@@ -9134,6 +9162,7 @@ def risk_profile():
 from holding_returns import long_return_pct
 from buy_hold_across_time import register_buy_hold_across_time
 from portfolio_scenarios import register_portfolio_scenarios
+from study import register_study
 
 def _scenario_symbol_in_resource(resource_id, symbol):
     if resource_id in ('0', '1', '2', '3', '4'):
@@ -9151,6 +9180,11 @@ register_buy_hold_across_time(
     app, config=config, check_for_token=check_for_token, limiter=limiter,
     load_prices=get_symbol_csv, symbol_in_resource=_scenario_symbol_in_resource,
     market_today=_market_today, years_cap=_years_cap, is_date_locked=_is_date_locked,
+)
+
+register_study(
+    app, config=config, check_for_token=check_for_token, limiter=limiter,
+    chart_data=getChartData4, market_today=_market_today, is_date_locked=_is_date_locked,
 )
 
 if __name__ == '__main__':

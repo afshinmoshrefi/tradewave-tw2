@@ -61,9 +61,11 @@ def engine():
     fn = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == 'getChartData4')
     fn.decorator_list = []
     exec(compile(ast.Module(body=[fn], type_ignores=[]), str(path), 'exec'), namespace)
-    def run(date='2026-09-01', days=30, years='10', direction='long'):
-        with app.test_request_context('/?token=fake&exact_window=1&comparison_direction=' + direction):
+    def run(date='2026-09-01', days=30, years='10', direction='long', extra=''):
+        with app.test_request_context('/?token=fake&exact_window=1&comparison_direction=' + direction + extra):
             response = namespace['getChartData4']('2', date, 'TEST', str(days-1), years)
+            if isinstance(response, tuple):
+                return {**response[0].get_json(), '_status': response[1]}
             return response.get_json()
     return df, run
 
@@ -132,3 +134,30 @@ def test_average_and_cumulative_keep_fractional_percentage_points(engine):
     data = run()
     assert data['stats']['Avg Profit - All'] == '0.2%'
     assert data['stats']['Cumulative Return'] == '1.23%'
+
+
+def test_entry_years_keeps_only_listed_completed_years_for_statistics(engine):
+    df, run = engine
+    df.loc[df.date == '2023-10-02', ['close', 'low']] = [90, 88]
+    df.loc[df.date == '2024-09-30', ['close', 'high']] = [110, 112]
+    data = run(extra='&entry_years=2023,2024,2026')
+    assert [row['year'] for row in data['ChartData4']] == [2023, 2024]
+    assert all(row['completed'] for row in data['ChartData4'])
+    assert data['stats']['Num Winners'] == '1'
+    assert data['stats']['Num Losers'] == '1'
+    assert data['stats']['Avg Profit - All'] == '0.0%'
+    assert data['request']['entry_years'] == [2023, 2024, 2026]
+
+
+def test_entry_years_rejects_malformed_values(engine):
+    _, run = engine
+    data = run(extra='&entry_years=2023,abc')
+    assert data['_status'] == 400
+    assert data['error'] == 'invalid entry_years'
+
+
+def test_entry_years_with_no_completed_match_returns_empty_statistics(engine):
+    _, run = engine
+    data = run(extra='&entry_years=1999')
+    assert data['ChartData4'] == []
+    assert data['stats'] == {}
