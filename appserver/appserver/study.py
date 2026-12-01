@@ -196,7 +196,9 @@ def register_study(app, *, config, check_for_token, limiter, chart_data,
         when_start, then_start, offset = plan_windows(today, when_mmdd, when_days,
                                                       then_mmdd, then_days)
 
-        when_years_value = str(years) if pe == 'cons' else '%s-%d' % (pe, years)
+        # A cycle count includes this year when it is a cycle year, and this year is
+        # not finished; ask for one more and keep the last `years` finished ones.
+        when_years_value = str(years) if pe == 'cons' else '%s-%d' % (pe, min(100, years + 1))
         when_rows, _, when_echo = engine(token, resource_id, when_start, symbol,
                                          when_days, when_years_value)
         when_by_year = {}
@@ -246,6 +248,9 @@ def register_study(app, *, config, check_for_token, limiter, chart_data,
                     'then_return': (then_v['return'] if then_v and then_state == 'running'
                                     else None),
                 }
+
+        if since is None:
+            pairs = pairs[-years:]
 
         def group_stats(then_years):
             if not then_years:

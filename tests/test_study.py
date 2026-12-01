@@ -112,7 +112,7 @@ def test_up_condition_and_pe_years_value(client_factory):
     client, calls = client_factory()
     data = _get(client, condition='up', pe='pe2').get_json()
     assert [p['when_year'] for p in data['pairs'] if p['matched']] == [2021, 2025]
-    assert calls[0]['yrs'] == 'pe2-10'
+    assert calls[0]['yrs'] == 'pe2-11'
 
 
 def test_date_locked_plan_is_refused(client_factory):
@@ -191,3 +191,9 @@ def test_since_with_a_cycle_asks_for_all_cycle_years(client_factory):
 def test_bad_first_year_is_refused(client_factory, since):
     client, _ = client_factory()
     assert _get(client, since=since).status_code == 400
+
+
+def test_lookback_keeps_only_the_last_finished_years(client_factory):
+    client, _ = client_factory()
+    data = _get(client, years='3').get_json()
+    assert [p['when_year'] for p in data['pairs']] == [2023, 2024, 2025]

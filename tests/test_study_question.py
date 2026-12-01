@@ -285,3 +285,9 @@ def test_user_can_shorten_a_cycle_by_count_or_first_year():
     counted = _parse({'supported': True, 'study': _study(years=8)}, since)['study']
     assert counted['years'] == '8' and counted['since'] is None
     assert _parse({'supported': True, 'study': _study(since=1800)})['ok'] is False
+
+
+def test_a_cycle_follow_up_ignores_the_copied_old_count():
+    previous = {**_study(), 'years': '20', 'pe': 'cons'}
+    follow = _parse({'supported': True, 'study': _study(pe='pe2', years=20)}, previous)['study']
+    assert follow['years'] == '100'

@@ -184,6 +184,9 @@ def clean_study(value, previous=None):
     if pe not in CYCLES:
         raise ValueError('pe')
     years, since = _whole(value.get('years')), _whole(value.get('since'))
+    if previous and pe != (previous.get('pe') or 'cons') and years == _whole(previous.get('years')):
+        # A new cycle with the old count copied over: the user did not set a count.
+        years = None
     if since is not None:
         # "since 2000": every year from 2000 on; the engine cuts the rest.
         years = MAX_YEARS
