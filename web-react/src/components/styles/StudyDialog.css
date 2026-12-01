@@ -3,7 +3,14 @@
 .tw-study-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 22px; border-bottom: 1px solid var(--study-border); }
 .tw-study-header h2 { margin: 0; font-size: 21px; font-weight: 750; }
 .tw-study-close { flex: none; width: 34px; height: 34px; border: 1px solid var(--study-border); border-radius: 50%; color: var(--study-text); background: var(--study-card); font-size: 23px; line-height: 1; cursor: pointer; }
-.tw-study-body { padding: 18px 22px 24px; overflow-y: auto; }
+.tw-study-body { flex: 1 1 auto; min-height: 0; padding: 18px 22px 24px; overflow-y: auto; }
+.tw-study-footer { flex: none; padding: 10px 22px 14px; border-top: 1px solid var(--study-border); border-radius: 0 0 12px 12px; background: var(--study-bg); }
+.tw-study-footer .tw-study-alerts:empty { display: none; }
+.tw-study-footer .tw-study-alerts { margin: 0 0 8px; }
+.tw-study-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.tw-study-chip { padding: 6px 11px; border: 1px solid var(--study-border); border-radius: 999px; color: var(--study-text); background: var(--study-card); font-size: 12.5px; cursor: pointer; }
+.tw-study-chip:hover:not(:disabled) { border-color: #4a7dff; }
+.tw-study-chip:disabled { opacity: 0.55; cursor: default; }
 .tw-study-dialog p { margin: 0; }
 .tw-study-dialog button, .tw-study-dialog select { font: inherit; }
 .tw-study-dialog button:focus-visible, .tw-study-dialog select:focus-visible, .tw-study-dialog a:focus-visible { outline: 3px solid #e7a53a; outline-offset: 1px; }
@@ -111,6 +118,9 @@
   .tw-study-primary, .tw-study-secondary { width: 100%; box-sizing: border-box; }
   .tw-study-chart { padding: 4px; }
   .tw-study-groups { flex-direction: column; }
+  .tw-study-footer { padding: 8px 12px 10px; }
+  .tw-study-chips { flex-wrap: nowrap; overflow-x: auto; }
+  .tw-study-chip { flex: none; white-space: nowrap; }
   .tw-study-group { flex-basis: auto; }
   .tw-study-ask-row { flex-direction: column; }
   .tw-study-ask-row input { width: 100%; box-sizing: border-box; }

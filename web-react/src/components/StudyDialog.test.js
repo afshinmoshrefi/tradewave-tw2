@@ -1,5 +1,5 @@
 import React from 'react'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import {
   StudyDialog, autoThenWindow, buildStudyQuery, customWindow, lastCompletedMonth, lastCompletedQuarter,
   quarterWindow, resolveWindow, studyChartData, studyChartGroups, studyChartRange, studyLiveLine, studyMeaning, studySentence, studyVerdict, studyViewerLink,
@@ -78,7 +78,15 @@ test('the question box has focus and a ready question runs November -> December 
   })
   expect(await screen.findByText(/When CL was down in November, what did CL do in December\? 20 years\./)).toBeInTheDocument()
   await screen.findAllByTestId('study-chart')
-  expect(screen.getByLabelText('Ask another question')).toBeInTheDocument()
+  expect(screen.getByLabelText('Ask a follow-up')).toBeInTheDocument()
+  // Quick follow-ups change one thing and run without the AI.
+  const chips = within(screen.getByRole('group', { name: 'Quick follow-ups' })).getAllByRole('button').map(b => b.textContent)
+  expect(chips).toEqual(['What if CL November was up?', 'One month later: CL December, then CL January', 'Election years only', 'Look back 30 years'])
+  fireEvent.click(screen.getByRole('button', { name: 'One month later: CL December, then CL January' }))
+  expect(await screen.findByText(/When CL was down in December, what did CL do in January\? 20 years\./)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Election years only' }))
+  expect(await screen.findByText(/When CL was down in December, what did CL do in January\? \(election years only\) 20 years\./)).toBeInTheDocument()
+  expect(twFetch.mock.calls.filter(call => call[0].includes('/StudyQuestion'))).toHaveLength(0)
 })
 
 test('a typed two-symbol question is read by /StudyQuestion, then answered by /Study', async () => {
@@ -96,7 +104,7 @@ test('a typed two-symbol question is read by /StudyQuestion, then answered by /S
   expect(await screen.findByText(/When CL was down in November, what did XOM do in December\?/)).toBeInTheDocument()
   expect(screen.getByText('CL November was down in 13 of 20 years. In those 13 years, XOM December rose 6 times (46%), average -1.78%.')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Open XOM December in Wave Viewer' })).toHaveAttribute('href', `/app/?o=${window.btoa('2|XOM|2026-12-01|31|20')}`)
-  expect(screen.getByLabelText('Ask another question').value).toBe('')
+  expect(screen.getByLabelText('Ask a follow-up').value).toBe('')
 })
 
 test('the market list overrides a market and reruns without the AI; a follow-up sends the previous study', async () => {
@@ -111,7 +119,7 @@ test('the market list overrides a market and reruns without the AI; a follow-up 
   expect(Object.fromEntries(lastParams())).toMatchObject({ resourceID: '2', symbol: 'CL', then_resourceID: '2', then_symbol: 'XOM', pe: 'pe0' })
   expect(screen.queryByLabelText('XOM market')).not.toBeInTheDocument()   // one market only: no list
   await screen.findAllByTestId('study-chart')
-  fireEvent.change(screen.getByLabelText('Ask another question'), { target: { value: 'what about all years?' } })
+  fireEvent.change(screen.getByLabelText('Ask a follow-up'), { target: { value: 'what about all years?' } })
   fireEvent.click(screen.getByRole('button', { name: 'Ask' }))
   await waitFor(() => expect(twFetch.mock.calls.filter(call => call[0].includes('/StudyQuestion'))).toHaveLength(2))
   const previous = JSON.parse(twFetch.mock.calls.filter(call => call[0].includes('/StudyQuestion'))[1][1].body).previous
@@ -136,7 +144,7 @@ test('an unclear ticker asks which one, and an unsupported question offers the c
 
   twFetch.mockResolvedValueOnce(ok({ ok: false, message: 'Size limits are coming later.', choices: [],
     suggestion: { text: 'When CL was down in Q3, what did CL do in Q4?', study: typedStudy({ when: { mode: 'quarter', quarter: 3 }, then_symbol: 'CL', then_resourceID: '7' }) } }))
-  fireEvent.change(screen.getByLabelText('Ask another question'), { target: { value: 'down more than 5% in Q3?' } })
+  fireEvent.change(screen.getByLabelText('Ask a follow-up'), { target: { value: 'down more than 5% in Q3?' } })
   fireEvent.click(screen.getByRole('button', { name: 'Ask' }))
   expect(await screen.findByText('Size limits are coming later.')).toBeInTheDocument()
   twFetch.mockResolvedValueOnce(ok(fixture))

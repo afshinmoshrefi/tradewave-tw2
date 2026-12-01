@@ -309,6 +309,34 @@ export const studyToQuery = study => buildStudyQuery({
 export const starterQuestion = (starter, now, symbol, resourceID) =>
   studySentence(symbol, studyToQuery(starterStudy(starter, now, symbol, resourceID)))
 
+const shiftWindow = (win, by) => {
+  if (win?.mode === 'month') return monthWindow(((win.month - 1 + by + 12) % 12) + 1)
+  if (win?.mode === 'quarter') return quarterWindow(((win.quarter - 1 + by + 4) % 4) + 1)
+  return null
+}
+
+// Quick follow-ups: each changes one thing of the current study and keeps the
+// rest. They run without the AI.
+export const studyFollowUps = (study, query) => {
+  if (!study || !query) return []
+  const list = []
+  const flip = study.condition === 'down' ? 'up' : 'down'
+  list.push({ id: 'flip', text: `What if ${query.whenSubject} was ${flip}?`, study: { ...study, condition: flip } })
+  const nextWhen = shiftWindow(study.when, 1)
+  const nextThen = study.then ? shiftWindow(study.then, 1) : null
+  if (nextWhen && (!study.then || nextThen)) {
+    const next = { ...study, when: nextWhen, then: nextThen }
+    const nextQuery = studyToQuery(next)
+    list.push({ id: 'later', text: `One ${study.when.mode} later: ${nextQuery.whenSubject}, then ${nextQuery.thenSubject}`, study: next })
+  }
+  list.push(study.pe === 'cons'
+    ? { id: 'pe', text: 'Election years only', study: { ...study, pe: 'pe0' } }
+    : { id: 'pe', text: 'All years again', study: { ...study, pe: 'cons' } })
+  const years = String(study.years) === '30' ? '20' : '30'
+  list.push({ id: 'years', text: `Look back ${years} years`, study: { ...study, years } })
+  return list
+}
+
 const studySides = (study) => {
   const sides = [{ side: 'when', symbol: study.when_symbol }]
   if (study.then_symbol && study.then_symbol !== study.when_symbol) sides.push({ side: 'then', symbol: study.then_symbol })
@@ -331,6 +359,7 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
   const abortRef = useRef(null)
   const dialogRef = useRef(null)
   const inputRef = useRef(null)
+  const bodyRef = useRef(null)
   const previousFocus = useRef(document.activeElement)
 
   const ready = Boolean(cleanSymbol && token && resourceID !== undefined && resourceID !== null && Number(resourceID) >= 0)
@@ -399,6 +428,9 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
     runStudy(next)
   }
 
+  // A new answer starts at the top, so "I checked" shows the new question.
+  useEffect(() => { if (bodyRef.current) bodyRef.current.scrollTop = 0 }, [answer])
+
   // Abort on close/unmount.
   useEffect(() => () => { if (abortRef.current) abortRef.current.abort(); abortRef.current = null }, [])
 
@@ -449,6 +481,51 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
   const meaning = response && ranQuery ? studyMeaning(response, ranQuery) : ''
   const yearsLabel = ranQuery ? (STUDY_LOOKBACKS.find(option => option.value === String(ranQuery.years))?.label || `${ranQuery.years} years`) : ''
 
+  // After an answer the question box moves to a footer that always stays on
+  // screen, with quick follow-ups. A follow-up only says what changes.
+  const followUp = Boolean(cleanSymbol && token && response && ranQuery && study)
+  const quickFollowUps = followUp ? studyFollowUps(study, ranQuery) : []
+  const askForm = (
+    <form className="tw-study-ask" onSubmit={ask}>
+      <label className="tw-study-ask-label" htmlFor="tw-study-question">
+        {followUp ? 'Ask a follow-up' : 'Type your question'}
+      </label>
+      <div className="tw-study-ask-row">
+        <input
+          id="tw-study-question"
+          ref={inputRef}
+          type="text"
+          maxLength={300}
+          value={text}
+          placeholder={followUp ? 'Say only what changes, for example: what about XOM? or and January?' : typeHint(cleanSymbol)}
+          onChange={event => setText(event.target.value)}
+          autoComplete="off"
+        />
+        <button type="submit" className="tw-study-primary" disabled={busy || !ready || !text.trim()} aria-busy={asking}>
+          {asking ? 'Reading...' : 'Ask'}
+        </button>
+      </div>
+      {!followUp && <p className="tw-study-ask-help">You can name any symbol or company, for example: if crude was down in November, how did Exxon do in December?</p>}
+    </form>
+  )
+  const alerts = (
+    <div className="tw-study-alerts" aria-live="polite">
+      {asking && <p role="status" className="tw-study-message">Reading your question...</p>}
+      {loading && <p role="status" className="tw-study-message">Looking through the history...</p>}
+      {error && <p role="alert" className="tw-study-message tw-study-error">{error}</p>}
+      {notice && (
+        <div className="tw-study-message tw-study-notice-box" role="status">
+          <p>{notice.message}</p>
+          {[...(notice.choices || []), ...(notice.suggestion ? [notice.suggestion] : [])].map(choice => (
+            <button key={choice.text} type="button" className="tw-study-starter tw-study-suggestion" onClick={() => runStudy(choice.study)}>
+              {choice.text}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+
   return ReactDOM.createPortal(
     <div className="tw-study-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
       <section
@@ -472,34 +549,14 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
           <h2>Ask a Question</h2>
           <button type="button" className="tw-study-close" aria-label="Close Ask a Question" onClick={onClose}>×</button>
         </header>
-        <div className="tw-study-body">
+        <div className="tw-study-body" ref={bodyRef}>
           {!cleanSymbol ? (
             <p role="status" className="tw-study-message">Load a symbol in the Wave Viewer first, then ask a question about it.</p>
           ) : !token ? (
             <p role="status" className="tw-study-message">Waiting for your session to load. Sign in to ask a question.</p>
           ) : (
             <>
-              <form className="tw-study-ask" onSubmit={ask}>
-                <label className="tw-study-ask-label" htmlFor="tw-study-question">
-                  {response ? 'Ask another question' : 'Type your question'}
-                </label>
-                <div className="tw-study-ask-row">
-                  <input
-                    id="tw-study-question"
-                    ref={inputRef}
-                    type="text"
-                    maxLength={300}
-                    value={text}
-                    placeholder={response ? 'For example: what about election years?' : typeHint(cleanSymbol)}
-                    onChange={event => setText(event.target.value)}
-                    autoComplete="off"
-                  />
-                  <button type="submit" className="tw-study-primary" disabled={busy || !ready || !text.trim()} aria-busy={asking}>
-                    {asking ? 'Reading...' : 'Ask'}
-                  </button>
-                </div>
-                <p className="tw-study-ask-help">You can name any symbol or company, for example: if crude was down in November, how did Exxon do in December?</p>
-              </form>
+              {!followUp && askForm}
 
               {!response && (
                 <div className="tw-study-starters">
@@ -512,21 +569,7 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
                 </div>
               )}
 
-              <div className="tw-study-alerts" aria-live="polite">
-                {asking && <p role="status" className="tw-study-message">Reading your question...</p>}
-                {loading && <p role="status" className="tw-study-message">Looking through the history...</p>}
-                {error && <p role="alert" className="tw-study-message tw-study-error">{error}</p>}
-                {notice && (
-                  <div className="tw-study-message tw-study-notice-box" role="status">
-                    <p>{notice.message}</p>
-                    {[...(notice.choices || []), ...(notice.suggestion ? [notice.suggestion] : [])].map(choice => (
-                      <button key={choice.text} type="button" className="tw-study-starter tw-study-suggestion" onClick={() => runStudy(choice.study)}>
-                        {choice.text}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
+              {!followUp && alerts}
 
               {response && ranQuery && study && (
                 <div className="tw-study-answer">
@@ -630,6 +673,17 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
             </>
           )}
         </div>
+        {followUp && (
+          <footer className="tw-study-footer">
+            {alerts}
+            <div className="tw-study-chips" role="group" aria-label="Quick follow-ups">
+              {quickFollowUps.map(item => (
+                <button key={item.id} type="button" className="tw-study-chip" disabled={busy} onClick={() => runStudy(item.study)}>{item.text}</button>
+              ))}
+            </div>
+            {askForm}
+          </footer>
+        )}
       </section>
     </div>,
     document.body,
