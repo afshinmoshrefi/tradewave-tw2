@@ -35,7 +35,7 @@ def _token(level='6', admin=False):
 
 def _fake_engine(calls, locked_date=None):
     def chart_data(resource_id, date, symbol, days_out, yrs):
-        calls.append({'date': date, 'yrs': yrs, **request.args})
+        calls.append({'date': date, 'yrs': yrs, 'rid': resource_id, 'sym': symbol, **request.args})
         series = NOV if date.endswith('-11-01') else DEC
         year = int(date[:4])
         rows = []
@@ -69,7 +69,7 @@ def client_factory():
         calls = []
         limiter = SimpleNamespace(limit=lambda *a, **k: (lambda fn: fn))
         register_study(
-            app, config=SimpleNamespace(exchange_mapping={'7': 'FUT'},
+            app, config=SimpleNamespace(exchange_mapping={'7': 'FUT', '2': 'US'},
                                         level_access_hierarchy={'6': list(plan), '1': []}),
             check_for_token=lambda fn: fn, limiter=limiter,
             chart_data=_fake_engine(calls, locked_date), market_today=lambda: TODAY,
@@ -152,3 +152,21 @@ def test_plan_windows_places_then_after_when():
     assert plan_windows(today, '11-01', 30, '11-15', 10)[1:] == (dt.date(2027, 11, 15), 1)
     with pytest.raises(StudyError):
         plan_windows(today, '02-29', 10, '03-15', 10)
+
+
+def test_then_window_can_study_a_different_symbol_in_another_market(client_factory):
+    # Crude (futures) down in November -> what did XOM (stocks) do in December?
+    client, calls = client_factory(plan=('7', '2'))
+    data = _get(client, then_symbol='xom', then_resourceID='2').get_json()
+    assert data['request']['then_symbol'] == 'XOM' and data['request']['then_resourceID'] == '2'
+    when_calls = [c for c in calls if c['date'].endswith('-11-01')]
+    then_calls = [c for c in calls if c['date'].endswith('-12-01')]
+    assert {(c['rid'], c['sym']) for c in when_calls} == {('7', 'CL')}
+    assert {(c['rid'], c['sym']) for c in then_calls} == {('2', 'XOM')}
+    assert len(then_calls) == 4      # the year rows plus the three group statistics
+
+
+def test_then_market_outside_plan_is_refused(client_factory):
+    client, _ = client_factory(plan=('7',))
+    response = _get(client, then_symbol='XOM', then_resourceID='2')
+    assert response.status_code == 403

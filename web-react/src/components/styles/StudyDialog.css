@@ -8,6 +8,21 @@
 .tw-study-dialog button, .tw-study-dialog select { font: inherit; }
 .tw-study-dialog button:focus-visible, .tw-study-dialog select:focus-visible, .tw-study-dialog a:focus-visible { outline: 3px solid #e7a53a; outline-offset: 1px; }
 
+.tw-study-ask { margin-bottom: 16px; }
+.tw-study-ask-label { display: block; margin-bottom: 6px; font-size: 15px; font-weight: 750; }
+.tw-study-ask-row { display: flex; gap: 8px; }
+.tw-study-ask-row input { flex: 1; min-width: 0; padding: 11px 13px; border: 1px solid var(--study-border); border-radius: 9px; color: var(--study-text); background: var(--study-card); font: inherit; font-size: 15px; }
+.tw-study-ask-row input:focus-visible { outline: 3px solid #e7a53a; outline-offset: 1px; }
+.tw-study-ask-help { margin-top: 6px !important; color: var(--study-muted); font-size: 12px; }
+.tw-study-notice-box { display: grid; gap: 10px; }
+.tw-study-suggestion { font-weight: 600; }
+.tw-study-checked { margin-bottom: 12px; padding: 10px 12px; border: 1px solid var(--study-border); border-radius: 9px; background: var(--study-card); }
+.tw-study-checked-tag { color: var(--study-muted); font-weight: 700; }
+.tw-study-markets { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 8px; }
+.tw-study-market { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.tw-study-market-symbol { font-weight: 800; }
+.tw-study-market-symbol small { margin-left: 6px; color: var(--study-muted); font-weight: 500; }
+.tw-study-market-label { color: var(--study-muted); font-size: 12px; }
 .tw-study-lead { margin-bottom: 10px !important; color: var(--study-muted); }
 .tw-study-starters ul { display: grid; gap: 8px; margin: 0 0 18px; padding: 0; list-style: none; }
 .tw-study-starter { width: 100%; padding: 12px 14px; border: 1px solid var(--study-border); border-radius: 9px; color: var(--study-text); background: var(--study-card); font-weight: 650; text-align: left; cursor: pointer; }
@@ -26,8 +41,6 @@
 .tw-study-symbol { font-size: 16px; font-weight: 800; }
 .tw-study-symbol small { margin-left: 7px; color: var(--study-muted); font-size: 12px; font-weight: 500; }
 .tw-study-word { color: var(--study-muted); }
-.tw-study-auto-value { font-weight: 700; }
-.tw-study-tag { padding: 1px 8px; border: 1px solid var(--study-border); border-radius: 999px; color: var(--study-muted); font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
 
 .tw-study-toggle, .tw-study-tabs { display: inline-flex; border: 1px solid var(--study-border); border-radius: 8px; overflow: hidden; }
 .tw-study-toggle button, .tw-study-tabs button { padding: 7px 13px; border: 0; color: var(--study-text); background: var(--study-bg); cursor: pointer; }

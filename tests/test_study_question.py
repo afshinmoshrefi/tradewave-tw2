@@ -1,0 +1,220 @@
+"""Typed Study question (TW-TASK-0038): model reply validation and the route.
+
+The model is replaced by a fake that returns fixed JSON; these tests pin the
+validation, the follow-up merge, the unsupported path and the route contract.
+"""
+import datetime as dt
+import json
+import sys
+from functools import wraps
+from pathlib import Path
+
+import pytest
+from flask import Flask
+
+sys.path.insert(0, str(Path(__file__).parents[1] / 'appserver/appserver'))
+
+from study_question import (  # noqa: E402
+    QuestionError, clean_window, parse_study_question, register_study_question, resolve_symbols,
+)
+
+pytestmark = pytest.mark.unit
+
+
+def _model(reply, seen=None):
+    def call(system, prompt):
+        if seen is not None:
+            seen.append(prompt)
+        return reply if isinstance(reply, str) else json.dumps(reply)
+    return call
+
+
+def _parse(reply, previous=None, text='if November was bad, how does December do?', seen=None):
+    return parse_study_question(text, 'CL', previous, _model(reply, seen), 11, 4)
+
+
+def test_supported_question_is_returned_in_dialog_shape():
+    result = _parse('```json\n{"supported": true, "study": {"condition": "down", '
+                    '"when": {"mode": "month", "month": 11}, "then": null, "years": null, "pe": null}}\n```')
+    assert result == {'ok': True, 'study': {
+        'when_symbol': None, 'when_name': None, 'when_kind': None,
+        'then_symbol': None, 'then_name': None, 'then_kind': None,
+        'condition': 'down', 'when': {'mode': 'month', 'month': 11}, 'then': None,
+        'years': '20', 'pe': 'cons'}}
+
+
+def test_follow_up_keeps_previous_lookback_and_cycle_and_sends_context():
+    seen = []
+    previous = {'condition': 'down', 'when': {'mode': 'month', 'month': 11}, 'then': None,
+                'years': '30', 'pe': 'pe2'}
+    result = _parse({'supported': True, 'study': {
+        'condition': 'up', 'when': {'mode': 'quarter', 'quarter': 3},
+        'then': {'mode': 'quarter', 'quarter': 4}, 'years': None, 'pe': None}},
+        previous=previous, text='what if Q3 was up?', seen=seen)
+    assert result['study']['years'] == '30' and result['study']['pe'] == 'pe2'
+    assert result['study']['then'] == {'mode': 'quarter', 'quarter': 4}
+    context = json.loads(seen[0].split('\n')[0][len('CONTEXT: '):])
+    assert context['PREVIOUS_STUDY']['pe'] == 'pe2' and context['SYMBOL'] == 'CL'
+    assert context['LAST_MONTH'] == 11 and context['LAST_QUARTER'] == 4
+
+
+def test_unsupported_question_returns_message_and_validated_suggestion():
+    result = _parse({'supported': False, 'message': 'Size limits are coming later.',
+                     'suggestion': {'text': 'When CL was down in November, what did it do in December?',
+                                    'study': {'condition': 'down', 'when': {'mode': 'month', 'month': 11},
+                                              'then': None, 'years': 20, 'pe': None}}})
+    assert result['ok'] is False and result['message'] == 'Size limits are coming later.'
+    assert result['suggestion']['study']['when'] == {'mode': 'month', 'month': 11}
+
+
+def test_bad_study_from_model_becomes_unsupported_not_an_answer():
+    result = _parse({'supported': True, 'study': {'condition': 'sideways',
+                                                  'when': {'mode': 'month', 'month': 11}}})
+    assert result['ok'] is False and 'CL' in result['message'] and result['suggestion'] is None
+    bad_suggestion = _parse({'supported': False, 'message': 'No.',
+                             'suggestion': {'text': 'x', 'study': {'condition': 'down',
+                                                                   'when': {'mode': 'month', 'month': 13}}}})
+    assert bad_suggestion['suggestion'] is None
+
+
+@pytest.mark.parametrize('window', [
+    {'mode': 'month', 'month': 0}, {'mode': 'quarter', 'quarter': 5}, {'mode': 'week'},
+    {'mode': 'custom', 'fromMonth': 2, 'fromDay': 29, 'toMonth': 3, 'toDay': 10},
+    {'mode': 'custom', 'fromMonth': 3, 'fromDay': 1, 'toMonth': 3, 'toDay': 1},
+    {'mode': 'month', 'month': True}, 'November',
+])
+def test_clean_window_rejects_bad_windows(window):
+    with pytest.raises(ValueError):
+        clean_window(window)
+
+
+def test_unreadable_model_reply_and_bad_text():
+    with pytest.raises(QuestionError) as err:
+        _parse('I think December is usually fine.')
+    assert err.value.status == 502
+    with pytest.raises(QuestionError):
+        _parse({}, text='   ')
+    with pytest.raises(QuestionError):
+        _parse({}, text='x' * 301)
+
+
+def _client(reply):
+    app = Flask(__name__)
+
+    class Limiter:
+        def limit(self, _):
+            return lambda f: f
+
+    def check_for_token(func):
+        @wraps(func)
+        def inner(*a, **k):
+            return func(*a, **k)
+        return inner
+
+    register_study_question(app, check_for_token=check_for_token, limiter=Limiter(),
+                            market_today=lambda: dt.date(2026, 1, 5), call_model=_model(reply),
+                            lookup=lambda sym, rid, pref: {'resourceID': rid, 'name': 'Crude Oil',
+                                                           'options': [{'resourceID': rid}]},
+                            find_name=lambda *a: None)
+    return app.test_client()
+
+
+def test_route_returns_study_and_no_store():
+    client = _client({'supported': True, 'study': {'condition': 'down', 'when': {'mode': 'month', 'month': 12},
+                                                   'then': None, 'years': 100, 'pe': 'pe0'}})
+    response = client.post('/StudyQuestion', json={'text': 'last month down?', 'symbol': 'cl', 'resourceID': '7'})
+    assert response.status_code == 200
+    study = response.get_json()['study']
+    assert study['years'] == '100'
+    assert (study['when_symbol'], study['when_resourceID'], study['then_resourceID']) == ('CL', '7', '7')
+    assert response.headers['Cache-Control'] == 'private, no-store'
+
+
+def test_route_rejects_missing_symbol():
+    response = _client({}).post('/StudyQuestion', json={'text': 'hi'})
+    assert response.status_code == 400
+
+
+def _study(**extra):
+    base = {'condition': 'down', 'when': {'mode': 'month', 'month': 11}, 'then': None,
+            'years': '20', 'pe': 'cons'}
+    for side in ('when', 'then'):
+        base.update({side + '_symbol': None, side + '_name': None, side + '_kind': None})
+    return {**base, **extra}
+
+
+SECURITIES = {('CL', '7'): 'Crude Oil', ('CL', '2'): 'Colgate-Palmolive Company',
+              ('XOM', '2'): 'Exxon Mobil Corp'}
+LABELS = {'7': 'Futures', '2': 'US stocks'}
+
+
+def _lookup(asked):
+    def lookup(sym, rid, preferred):
+        asked.append((sym, rid, preferred))
+        listed = [m for (t, m) in SECURITIES if t == sym]
+        options = [{'resourceID': m, 'label': LABELS[m], 'name': SECURITIES[(sym, m)]} for m in listed]
+        for market in (preferred or [rid] + listed):
+            if (sym, market) in SECURITIES:
+                return {'resourceID': market, 'name': SECURITIES[(sym, market)], 'options': options}
+        return None
+    return lookup
+
+
+def _find_name(text, preferred, rid):
+    return {'exxon': 'XOM', 'colgate': 'CL', 'crude': 'CL'}.get(text.lower())
+
+
+def test_crude_then_xom_uses_futures_for_crude_while_xom_is_open():
+    asked = []
+    result = resolve_symbols({'ok': True, 'study': _study(when_symbol='CL', when_kind='future')},
+                             'XOM', '2', _lookup(asked), _find_name)
+    study = result['study']
+    assert (study['when_symbol'], study['when_resourceID'], study['when_label']) == ('CL', '7', 'Crude Oil')
+    assert (study['then_symbol'], study['then_resourceID']) == ('XOM', '2')
+    assert asked[0] == ('CL', '2', ('7',)) and asked[1] == ('XOM', '2', ('2',))
+    assert not any(key.endswith(('_kind', '_name')) for key in study)
+    assert len(study['when_options']) == 2       # the user can still switch to the stock
+
+
+def test_names_resolve_and_open_chart_wins_for_its_own_ticker():
+    result = resolve_symbols({'ok': True, 'study': _study(when_name='Colgate', when_kind='us_stock',
+                                                          then_name='Exxon')},
+                             'CL', '7', _lookup([]), _find_name)
+    study = result['study']
+    assert (study['when_symbol'], study['when_resourceID']) == ('CL', '2')
+    assert study['when_label'] == 'Colgate-Palmolive Company'
+    assert (study['then_symbol'], study['then_resourceID']) == ('XOM', '2')
+    # A bare "CL" while the CL future is open means the open chart: no question asked.
+    open_chart = resolve_symbols({'ok': True, 'study': _study(when_symbol='CL')}, 'CL', '7',
+                                 _lookup([]), _find_name)
+    assert open_chart['ok'] is True and open_chart['study']['when_resourceID'] == '7'
+
+
+def test_bare_ticker_that_is_two_securities_asks_which_one():
+    result = resolve_symbols({'ok': True, 'study': _study(when_symbol='CL', then_symbol='XOM')},
+                             'XOM', '2', _lookup([]), _find_name)
+    assert result['ok'] is False and result['message'].startswith('CL is more than one security')
+    texts = [choice['text'] for choice in result['choices']]
+    assert sorted(texts) == ['Colgate-Palmolive Company (US stocks)', 'Crude Oil (Futures)']
+    crude = next(c['study'] for c in result['choices'] if c['text'].startswith('Crude'))
+    assert (crude['when_resourceID'], crude['then_symbol'], crude['then_resourceID']) == ('7', 'XOM', '2')
+
+
+def test_unknown_name_or_ticker_is_a_message():
+    missing = resolve_symbols({'ok': True, 'study': _study(then_name='Acme Rockets')}, 'CL', '7',
+                              _lookup([]), _find_name)
+    assert missing['ok'] is False and 'Acme Rockets' in missing['message']
+    missing = resolve_symbols({'ok': True, 'study': _study(then_symbol='ZZZZ')}, 'CL', '7',
+                              _lookup([]), _find_name)
+    assert 'ZZZZ' in missing['message']
+
+
+def test_model_symbols_are_validated():
+    bad = _parse({'supported': True, 'study': {'condition': 'down', 'when_symbol': 'not a ticker!',
+                                               'when': {'mode': 'month', 'month': 11}}})
+    assert bad['ok'] is False
+    good = _parse({'supported': True, 'study': {'condition': 'down', 'when_symbol': 'msft',
+                                                'when_kind': 'weird', 'then_name': 'Intel',
+                                                'then_kind': 'us_stock', 'when': {'mode': 'month', 'month': 11}}})
+    assert good['study']['when_symbol'] == 'MSFT' and good['study']['when_kind'] is None
+    assert good['study']['then_name'] == 'Intel' and good['study']['then_kind'] == 'us_stock'

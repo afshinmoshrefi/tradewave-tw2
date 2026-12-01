@@ -1,0 +1,369 @@
+"""TradeWave Study: turn a typed question into a Study request (TW-TASK-0038).
+
+The user types "if November was bad, how does December do?".  Tara's model reads
+the words and returns a small JSON description of the study.  This module checks
+that JSON strictly and returns it in the same shape the React Study dialog already
+uses for its windows.  The model never computes a number: every return and
+statistic still comes from GET /Study (ChartData4).
+"""
+
+import json
+import logging
+import re
+
+logger = logging.getLogger(__name__)
+
+MAX_QUESTION_CHARS = 300
+LOOKBACKS = (10, 15, 20, 25, 30, 100)
+CYCLES = ('cons', 'pe0', 'pe1', 'pe2', 'pe3')
+# Which markets hold each kind of security, most common first.  A kind only breaks a
+# tie such as CL (the crude future) versus CL (Colgate); the market lists stay the
+# authority.  The five US stock markets hold the same stocks, so they count as one.
+US_STOCK_MARKETS = ('2', '0', '1', '3', '4')
+KIND_MARKETS = {
+    'us_stock': US_STOCK_MARKETS,
+    'stock': US_STOCK_MARKETS + ('12', '13'),
+    'london_stock': ('12',),
+    'toronto_stock': ('13',),
+    'future': ('7',),
+    'index': ('5', '6'),
+    'etf': ('11',),
+    'forex': ('8', '9'),
+    'bond': ('10',),
+    'crypto': ('16',),
+}
+# Plain market names for the user (one name for the five US stock markets).
+MARKET_NAMES = {'0': 'US stocks', '1': 'US stocks', '2': 'US stocks', '3': 'US stocks',
+                '4': 'US stocks', '5': 'Indices', '6': 'Indices', '7': 'Futures',
+                '8': 'Forex', '9': 'Forex', '10': 'Bonds', '11': 'ETFs',
+                '12': 'London stocks', '13': 'Toronto stocks', '16': 'Crypto'}
+SYMBOL = re.compile(r'[A-Z0-9.^_=-]{1,20}')
+MONTH_DAYS = (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
+
+SYSTEM_PROMPT = """You turn a trader's question into a TradeWave Study, or say it cannot be one.
+
+A Study answers exactly one shape of question:
+  "When WHEN_SYMBOL was DOWN (or UP) in window A, what did THEN_SYMBOL do in window B?"
+TradeWave counts every past year where window A was down (any loss) or up (any gain),
+then shows how window B did in those years, next to the other years.
+Usually both symbols are SYMBOL (the chart the user has open).  The user may name other
+securities by ticker or by name: "if MSFT was down in November, what did INTC do in
+December?" gives when_symbol "MSFT" and then_symbol "INTC".  For each side set:
+  "<side>_symbol": the ticker in capitals when the user wrote a ticker or you are sure
+                   of it, else null
+  "<side>_name":   the security name as the user wrote it ("Exxon", "Colgate",
+                   "Brent crude") when you are not sure of the ticker, else null
+Leave both null when the side is SYMBOL or is not named.
+Commodities and futures use TradeWave's futures tickers: crude oil / oil / WTI = CL,
+natural gas = NG, gold = GC, silver = SI, copper = HG, corn = ZC, soybeans = ZS,
+wheat = ZW, S&P futures = ES, Nasdaq futures = NQ.
+Set "<side>_kind" ONLY when the words make the kind of security clear, else null:
+  "us_stock" (any US stock, or the user says US stock / S&P / Nasdaq / Dow),
+  "london_stock", "toronto_stock", "stock" (a stock, country unknown), "future"
+  (commodities and futures: crude is the future CL), "index", "etf", "forex",
+  "bond", "crypto".
+"Colgate" is a us_stock; "crude" is a future; a bare ticker with no hint is null.
+TradeWave finds the market itself and asks the user when a ticker is truly unclear.
+
+Windows are calendar windows that repeat each year:
+  {"mode":"month","month":1-12}
+  {"mode":"quarter","quarter":1-4}
+  {"mode":"custom","fromMonth":1-12,"fromDay":1-31,"toMonth":1-12,"toDay":1-31}
+Window B may be null, which means "the window right after A" (next month, next quarter,
+or the next range of the same length).  Use null when the user says "next", "after",
+"the following month", or does not name window B.  Never use February 29.
+
+Words: bad, weak, red, lost, fell, dropped, negative, sold off = "down".
+Good, strong, green, rose, gained, rallied, positive = "up".
+"Last month" and "this past month" = LAST_MONTH.  "Last quarter" = LAST_QUARTER.
+Lookback years: one of 10, 15, 20, 25, 30, 100 ("all history" = 100).
+Election cycle "pe": "cons" (all years), "pe0" (election years), "pe1" (post-election
+years), "pe2" (midterm years), "pe3" (pre-election years).
+If the user does not change the lookback or cycle, use null and the app keeps the
+current value.
+
+FOLLOW-UPS: when PREVIOUS_STUDY is given and the question only changes part of it
+("what about election years?", "and in Q4?", "what if it was up?", "and for INTC?"),
+copy the rest from PREVIOUS_STUDY, including its symbols.
+
+NOT SUPPORTED YET (set "supported": false):
+- a size limit ("down more than 5%", "a big drop"): say size limits are coming later,
+  and suggest the same question with any loss or gain.
+- more than two symbols, or a basket or sector: say a Study uses one symbol for each
+  window, and suggest the closest question.
+- two conditions at once, intraday or weekly windows, news, earnings, prices, advice
+  ("should I buy"), forecasts: say what a Study can answer and suggest the closest one.
+When you suggest, the suggestion must be a supported study.
+
+Answer with ONE JSON object and nothing else:
+{"supported": true,
+ "study": {"when_symbol": string|null, "when_name": string|null, "when_kind": string|null,
+           "then_symbol": string|null, "then_name": string|null, "then_kind": string|null,
+           "condition": "down"|"up", "when": WINDOW, "then": WINDOW|null,
+           "years": number|null, "pe": string|null}}
+or
+{"supported": false,
+ "message": "one short plain sentence for the user",
+ "suggestion": {"text": "the suggested question in plain words",
+                "study": {same shape as above}} | null}
+"""
+
+
+class QuestionError(Exception):
+    def __init__(self, message, status=400):
+        super().__init__(message)
+        self.message = message
+        self.status = status
+
+
+def _int(value, low, high):
+    if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+        raise ValueError('out of range')
+    return value
+
+
+def clean_window(value):
+    """Return a validated window in the React dialog's shape, or raise ValueError."""
+    if not isinstance(value, dict):
+        raise ValueError('window')
+    mode = value.get('mode')
+    if mode == 'month':
+        return {'mode': 'month', 'month': _int(value.get('month'), 1, 12)}
+    if mode == 'quarter':
+        return {'mode': 'quarter', 'quarter': _int(value.get('quarter'), 1, 4)}
+    if mode == 'custom':
+        from_month = _int(value.get('fromMonth'), 1, 12)
+        to_month = _int(value.get('toMonth'), 1, 12)
+        from_day = _int(value.get('fromDay'), 1, MONTH_DAYS[from_month - 1])
+        to_day = _int(value.get('toDay'), 1, MONTH_DAYS[to_month - 1])
+        if (from_month, from_day) == (to_month, to_day):
+            raise ValueError('one-day window')
+        return {'mode': 'custom', 'fromMonth': from_month, 'fromDay': from_day,
+                'toMonth': to_month, 'toDay': to_day}
+    raise ValueError('window mode')
+
+
+def clean_study(value, previous=None):
+    """Validate the model's study and fill unset lookback/cycle from the previous study."""
+    if not isinstance(value, dict) or value.get('condition') not in ('down', 'up'):
+        raise ValueError('study')
+    previous = previous or {}
+    then = value.get('then')
+    years = value.get('years')
+    if years is None:
+        years = previous.get('years', 20)
+    if isinstance(years, str) and years.isdigit():
+        years = int(years)
+    if years not in LOOKBACKS:
+        raise ValueError('years')
+    pe = value.get('pe') or previous.get('pe') or 'cons'
+    if pe not in CYCLES:
+        raise ValueError('pe')
+    symbols = {}
+    for side in ('when', 'then'):
+        raw = value.get(side + '_symbol') or None
+        name = _plain(value.get(side + '_name'), 60) or None
+        kind = value.get(side + '_kind')
+        if raw is not None:
+            raw = str(raw).strip().upper()
+            if not SYMBOL.fullmatch(raw):
+                raise ValueError('symbol')
+            name = None
+        if raw is None and name is None:
+            kind = None
+        symbols.update({side + '_symbol': raw, side + '_name': name,
+                        side + '_kind': kind if kind in KIND_MARKETS else None})
+    return {
+        **symbols,
+        'condition': value['condition'],
+        'when': clean_window(value.get('when')),
+        'then': None if then is None else clean_window(then),
+        'years': str(years),
+        'pe': pe,
+    }
+
+
+def clean_previous(value):
+    """Best-effort clean of the client's previous study; a bad one is just dropped."""
+    try:
+        return clean_study(value) if value else None
+    except ValueError:
+        return None
+
+
+def _json_object(text):
+    text = (text or '').strip()
+    fenced = re.search(r'\{.*\}', text, re.S)
+    if not fenced:
+        raise ValueError('no json')
+    return json.loads(fenced.group(0))
+
+
+def _plain(text, limit=240):
+    text = re.sub(r'\s+', ' ', str(text or '')).strip()
+    return text[:limit]
+
+
+def parse_study_question(text, symbol, previous, call_model, last_month, last_quarter):
+    """Ask the model, then validate.  Returns the response body for the client."""
+    text = _plain(text, MAX_QUESTION_CHARS + 1)
+    if not text:
+        raise QuestionError('Type a question first.')
+    if len(text) > MAX_QUESTION_CHARS:
+        raise QuestionError('That question is too long. Keep it under 300 characters.')
+    previous = clean_previous(previous)
+    context = {
+        'SYMBOL': symbol,
+        'LAST_MONTH': last_month,
+        'LAST_QUARTER': last_quarter,
+        'PREVIOUS_STUDY': previous,
+    }
+    prompt = 'CONTEXT: ' + json.dumps(context) + '\nQUESTION: ' + text
+    try:
+        data = _json_object(call_model(SYSTEM_PROMPT, prompt))
+    except QuestionError:
+        raise
+    except Exception:
+        logger.warning('study question: model reply could not be read', exc_info=True)
+        raise QuestionError('Tara could not read that question right now. '
+                            'Try again, or tap one of the questions above.', 502)
+
+    if data.get('supported') is True:
+        try:
+            return {'ok': True, 'study': clean_study(data.get('study'), previous)}
+        except ValueError:
+            data = {'supported': False}
+
+    message = _plain(data.get('message')) or (
+        'I can answer questions like "When ' + symbol + ' was down in November, '
+        'what did it do in December?"')
+    suggestion = None
+    raw = data.get('suggestion')
+    if isinstance(raw, dict) and _plain(raw.get('text')):
+        try:
+            suggestion = {'text': _plain(raw.get('text')),
+                          'study': clean_study(raw.get('study'), previous)}
+        except ValueError:
+            suggestion = None
+    return {'ok': False, 'message': message, 'suggestion': suggestion}
+
+
+def default_call_model(system, prompt):
+    """One cheap Tara model call with the release policy's provider fallback."""
+    from AI_tools_appserver import AnthropicConfigurationError, send_claude_messages
+    from openai_tools_appserver import OpenAIConfigurationError, send_openai_messages
+    from tara_model_router import select_tara_provider
+    from tara_runtime_policy import (FALLBACK_MODEL, FALLBACK_PROVIDER,
+                                     PRIMARY_MODEL, PRIMARY_PROVIDER)
+
+    models = {PRIMARY_PROVIDER: PRIMARY_MODEL, FALLBACK_PROVIDER: FALLBACK_MODEL}
+    messages = [{'role': 'user', 'content': prompt}]
+
+    def turn(provider):
+        if provider == 'openai':
+            return send_openai_messages(messages, system=system, model=models['openai'],
+                                        max_output_tokens=600)
+        return send_claude_messages(messages, model=models['anthropic'], system=system,
+                                    max_tokens=600, cache_system=True)
+
+    provider = select_tara_provider()
+    try:
+        return turn(provider)
+    except (OpenAIConfigurationError, AnthropicConfigurationError):
+        raise
+    except Exception:
+        logger.warning('study question: %s failed, trying fallback', provider, exc_info=True)
+        return turn('anthropic' if provider == 'openai' else 'openai')
+
+
+def resolve_symbols(result, symbol, resource_id, lookup, find_name):
+    """Fill each side's ticker, market, security name and market choices, like a person
+    would: the open chart wins for its own ticker, words like "crude" pick the kind, and
+    only a ticker that is truly two securities (CL, SPX) turns into a short question.
+
+    lookup(ticker, current_market, preferred_markets) -> {'resourceID', 'name', 'options'}
+    or None, where `options` lists one entry per distinct security; find_name(text,
+    preferred_markets, current_market) -> ticker or None."""
+
+    def fill(study):
+        unclear = None
+        for side in ('when', 'then'):
+            ticker = study.get(side + '_symbol')
+            text = study.pop(side + '_name', None)
+            preferred = KIND_MARKETS.get(study.pop(side + '_kind', None))
+            if not ticker and text:
+                ticker = find_name(text, preferred, resource_id)
+                if not ticker:
+                    return text, None
+            ticker = ticker or symbol
+            if ticker == symbol and (not preferred or resource_id in preferred):
+                preferred = (resource_id,)
+            info = lookup(ticker, resource_id, preferred)
+            if not info:
+                return ticker, None
+            options = info.get('options') or []
+            study.update({side + '_symbol': ticker, side + '_resourceID': str(info['resourceID']),
+                          side + '_label': info.get('name') or ticker, side + '_options': options})
+            if not preferred and len(options) > 1 and unclear is None:
+                unclear = side
+        return None, unclear
+
+    def choices(study, side):
+        out = []
+        for option in study[side + '_options']:
+            pick = dict(study)
+            pick[side + '_resourceID'] = str(option['resourceID'])
+            pick[side + '_label'] = option.get('name') or study[side + '_symbol']
+            if side == 'when' and study['then_symbol'] == study['when_symbol']:
+                pick['then_resourceID'], pick['then_label'] = pick['when_resourceID'], pick['when_label']
+            out.append({'text': '%s (%s)' % (pick[side + '_label'], option.get('label')),
+                        'study': pick})
+        return out
+
+    if result.get('ok'):
+        missing, unclear = fill(result['study'])
+        if missing:
+            return {'ok': False, 'suggestion': None, 'choices': [],
+                    'message': 'TradeWave could not find %s. Check the name or ticker and ask again.'
+                               % missing}
+        if unclear:
+            ticker = result['study'][unclear + '_symbol']
+            return {'ok': False, 'suggestion': None, 'choices': choices(result['study'], unclear),
+                    'message': '%s is more than one security. Which one did you mean?' % ticker}
+        return result
+    result.setdefault('choices', [])
+    if result.get('suggestion'):
+        missing, unclear = fill(result['suggestion']['study'])
+        if missing or unclear:
+            result['suggestion'] = None
+    return result
+
+
+def register_study_question(app, *, check_for_token, limiter, market_today, lookup, find_name,
+                            call_model=default_call_model):
+    from flask import jsonify, request
+
+    @app.route('/StudyQuestion', methods=['POST'])
+    @check_for_token
+    @limiter.limit('10/minute')
+    def study_question():
+        body = request.get_json(silent=True) or {}
+        symbol = _plain(body.get('symbol'), 20).upper()
+        resource_id = _plain(body.get('resourceID'), 4)
+        if not SYMBOL.fullmatch(symbol or '') or not resource_id.isdigit():
+            return jsonify({'ok': False, 'error': 'Load a symbol first.'}), 400
+        today = market_today()
+        last_month = 12 if today.month == 1 else today.month - 1
+        quarter = (today.month - 1) // 3 + 1
+        last_quarter = 4 if quarter == 1 else quarter - 1
+        try:
+            result = parse_study_question(body.get('text'), symbol, body.get('previous'),
+                                          call_model, last_month, last_quarter)
+        except QuestionError as err:
+            return jsonify({'ok': False, 'error': err.message}), err.status
+        result = resolve_symbols(result, symbol, resource_id, lookup, find_name)
+        response = jsonify(result)
+        response.headers['Cache-Control'] = 'private, no-store'
+        return response
+
+    return study_question

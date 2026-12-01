@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import ReactDOM from 'react-dom'
 import { Bar } from 'react-chartjs-2'
 import { themeColors } from './Common'
-import { fetchStudy } from './studyService'
+import { askStudyQuestion, fetchStudy } from './studyService'
 import './styles/StudyDialog.css'
 
 // TradeWave Study dialog: "When SYMBOL was down (or up) in window A, what did
@@ -20,11 +20,6 @@ const QUARTERS = [
   { quarter: 2, startMonth: 4, days: 91 },
   { quarter: 3, startMonth: 7, days: 92 },
   { quarter: 4, startMonth: 10, days: 92 },
-]
-const WINDOW_MODES = [
-  { value: 'month', label: 'Month' },
-  { value: 'quarter', label: 'Quarter' },
-  { value: 'custom', label: 'Custom dates' },
 ]
 export const STUDY_LOOKBACKS = [
   { value: '10', label: '10 years' },
@@ -60,7 +55,6 @@ const fromDayOfYear = (value) => {
   }
   return { month: 12, day: 31 }
 }
-const clampDay = (month, day) => Math.min(Math.max(1, Number(day) || 1), MONTH_DAYS[month - 1])
 const shortDate = (month, day) => `${MONTH_SHORT[month - 1]} ${day}`
 
 // Today's calendar month in America/New_York, the market's clock.
@@ -104,10 +98,21 @@ export const autoThenWindow = (when) => {
   return customWindow(start.month, start.day, end.month, end.day)
 }
 
-export const buildStudyQuery = ({ condition, when, then, years, pe }) => {
+export const buildStudyQuery = ({ condition, when, then, years, pe, whenSymbol = '', whenResourceID, thenSymbol, thenResourceID }) => {
   const whenResolved = resolveWindow(when)
   const thenResolved = resolveWindow(then || autoThenWindow(when))
+  const cleanWhen = String(whenSymbol || '').toUpperCase()
+  const cleanThen = String(thenSymbol || cleanWhen).toUpperCase()
+  // Two symbols: name each window with its symbol ("CL November", "XOM December").
+  const twoSymbols = Boolean(cleanWhen && cleanThen && cleanWhen !== cleanThen)
   return {
+    whenSymbol: cleanWhen,
+    whenResourceID,
+    thenSymbol: cleanThen,
+    thenResourceID: thenResourceID ?? whenResourceID,
+    twoSymbols,
+    whenSubject: twoSymbols ? `${cleanWhen} ${whenResolved.name}` : whenResolved.name,
+    thenSubject: twoSymbols ? `${cleanThen} ${thenResolved.name}` : thenResolved.name,
     condition,
     whenStart: whenResolved.start,
     whenDays: whenResolved.days,
@@ -125,7 +130,9 @@ export const buildStudyQuery = ({ condition, when, then, years, pe }) => {
 const cycleNote = pe => STUDY_CYCLES.find(cycle => cycle.value === pe)?.note || ''
 export const studySentence = (symbol, query) => {
   const note = cycleNote(query.pe)
-  return `When ${symbol} was ${query.condition} ${query.whenPhrase}, what did it do ${query.thenPhrase}?${note ? ` (${note})` : ''}`
+  const whenSymbol = query.whenSymbol || symbol
+  const thenPart = query.twoSymbols ? `what did ${query.thenSymbol} do` : 'what did it do'
+  return `When ${whenSymbol} was ${query.condition} ${query.whenPhrase}, ${thenPart} ${query.thenPhrase}?${note ? ` (${note})` : ''}`
 }
 
 // Display formatting only. The engine already rounded these values.
@@ -139,14 +146,14 @@ const timesWord = count => (count === 1 ? 'time' : 'times')
 export const studyVerdict = (response, query) => {
   const matching = response?.summary?.matching
   const others = response?.summary?.others
-  if (!matching || !matching.count) return [`${query.whenName} was never ${query.condition} in these years.`]
+  if (!matching || !matching.count) return [`${query.whenSubject} was never ${query.condition} in these years.`]
   const lines = [
-    `${query.whenName} was ${query.condition} in ${response.matched_count} of ${response.pair_count} years. `
-    + `In ${matching.count === 1 ? 'that 1 year' : `those ${matching.count} years`}, ${query.thenName} rose ${matching.up} ${timesWord(matching.up)} `
+    `${query.whenSubject} was ${query.condition} in ${response.matched_count} of ${response.pair_count} years. `
+    + `In ${matching.count === 1 ? 'that 1 year' : `those ${matching.count} years`}, ${query.thenSubject} rose ${matching.up} ${timesWord(matching.up)} `
     + `(${wholePercent(matching.pct_up)}), average ${signedPercent(matching.average)}.`,
   ]
   if (others && others.count) {
-    lines.push(`In the other ${others.count} ${yearsWord(others.count)}, ${query.thenName} rose ${others.up} ${timesWord(others.up)} (${wholePercent(others.pct_up)}).`)
+    lines.push(`In the other ${others.count} ${yearsWord(others.count)}, ${query.thenSubject} rose ${others.up} ${timesWord(others.up)} (${wholePercent(others.pct_up)}).`)
   }
   return lines
 }
@@ -154,25 +161,25 @@ export const studyVerdict = (response, query) => {
 export const studyLiveLine = (live, query) => {
   if (!live) return ''
   const prefix = `${live.when_year}: `
-  if (live.when_state === 'waiting') return `${prefix}${query.whenName} has not started yet.`
-  if (live.when_state === 'running') return `${prefix}${query.whenName} is still under way.`
+  if (live.when_state === 'waiting') return `${prefix}${query.whenSubject} has not started yet.`
+  if (live.when_state === 'running') return `${prefix}${query.whenSubject} is still under way.`
   const whenReturn = isNumber(live.when_return) ? ` (${signedPercent(live.when_return)})` : ''
   const met = live.condition_met === false ? `was not ${query.condition}` : `was ${query.condition}`
-  let thenText = `${query.thenName} has not started yet.`
+  let thenText = `${query.thenSubject} has not started yet.`
   if (live.then_state === 'running') {
-    thenText = `${query.thenName} is under way${isNumber(live.then_return) ? ` (${signedPercent(live.then_return)} so far)` : ''}.`
+    thenText = `${query.thenSubject} is under way${isNumber(live.then_return) ? ` (${signedPercent(live.then_return)} so far)` : ''}.`
   } else if (live.then_state === 'done') {
-    thenText = isNumber(live.then_return) ? `${query.thenName} finished at ${signedPercent(live.then_return)}.` : `${query.thenName} has finished.`
+    thenText = isNumber(live.then_return) ? `${query.thenSubject} finished at ${signedPercent(live.then_return)}.` : `${query.thenSubject} has finished.`
   }
-  return `${prefix}${query.whenName} ${met}${whenReturn}. ${thenText}`
+  return `${prefix}${query.whenSubject} ${met}${whenReturn}. ${thenText}`
 }
 
 export const pairDetailLine = (pair, query) => (
-  `${pair.then_year}: ${query.whenName} ${signedPercent(pair.when_return)}. ${query.thenName} ${signedPercent(pair.then_return)}, `
+  `${pair.then_year}: ${query.whenSubject} ${signedPercent(pair.when_return)}. ${query.thenSubject} ${signedPercent(pair.then_return)}, `
   + `best point ${signedPercent(pair.then_mfe)}, worst point ${signedPercent(pair.then_mae)}.`
 )
 export const pairTooltipLine = (pair, query) => (
-  `${pair.then_year} - ${query.whenName} ${signedPercent(pair.when_return)}, ${query.thenName} ${signedPercent(pair.then_return)}`
+  `${pair.then_year} - ${query.whenSubject} ${signedPercent(pair.when_return)}, ${query.thenSubject} ${signedPercent(pair.then_return)}`
 )
 
 // Theme bar colors are either `rgb(r, g, b)` (dark) or CSS names (light).
@@ -199,75 +206,14 @@ export const studyChartData = (pairs, tc, selectedIndex) => {
   }
 }
 
-// The THEN window as an ordinary Wave Viewer pattern for this symbol.
+// The THEN window as an ordinary Wave Viewer pattern for the THEN symbol.
 export const studyViewerLink = (marketId, symbol, request) => {
   if (!request?.then_start || !request?.then_days) return ''
   const years = request.pe && request.pe !== 'cons' ? `${request.pe}-${request.years}` : String(request.years)
-  const fields = [marketId, String(symbol || '').toUpperCase(), request.then_start, request.then_days, years].join('|')
+  const market = request.then_resourceID ?? marketId
+  const ticker = request.then_symbol || symbol
+  const fields = [market, String(ticker || '').toUpperCase(), request.then_start, request.then_days, years].join('|')
   return `/app/?o=${window.btoa(fields)}`
-}
-
-const WindowPicker = ({ idPrefix, legend, value, onChange }) => {
-  const setMode = (mode) => {
-    if (mode === value.mode) return
-    if (mode === 'month') onChange(monthWindow(value.mode === 'custom' ? value.fromMonth : QUARTERS[(value.quarter || 1) - 1].startMonth))
-    else if (mode === 'quarter') onChange(quarterWindow(Math.ceil((value.mode === 'custom' ? value.fromMonth : value.month) / 3)))
-    else {
-      const resolved = resolveWindow(value)
-      const [month, day] = resolved.start.split('-').map(Number)
-      const end = fromDayOfYear(dayOfYear(month, day) + resolved.days - 1)
-      onChange(customWindow(month, day, end.month, end.day))
-    }
-  }
-  const setCustom = (patch) => {
-    const next = { ...value, ...patch }
-    onChange(customWindow(next.fromMonth, clampDay(next.fromMonth, next.fromDay), next.toMonth, clampDay(next.toMonth, next.toDay)))
-  }
-  const monthOptions = MONTH_NAMES.map((name, index) => <option key={name} value={index + 1}>{name}</option>)
-  const dayOptions = month => Array.from({ length: MONTH_DAYS[month - 1] }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1}</option>)
-  return (
-    <div className="tw-study-picker">
-      <div className="tw-study-tabs" role="group" aria-label={`${legend} window type`}>
-        {WINDOW_MODES.map(mode => (
-          <button key={mode.value} type="button" aria-pressed={value.mode === mode.value} onClick={() => setMode(mode.value)}>{mode.label}</button>
-        ))}
-      </div>
-      {value.mode === 'month' && (
-        <label className="tw-study-field" htmlFor={`${idPrefix}-month`}>
-          <span>{legend} month</span>
-          <select id={`${idPrefix}-month`} value={value.month} onChange={event => onChange(monthWindow(Number(event.target.value)))}>{monthOptions}</select>
-        </label>
-      )}
-      {value.mode === 'quarter' && (
-        <label className="tw-study-field" htmlFor={`${idPrefix}-quarter`}>
-          <span>{legend} quarter</span>
-          <select id={`${idPrefix}-quarter`} value={value.quarter} onChange={event => onChange(quarterWindow(Number(event.target.value)))}>
-            {QUARTERS.map(spec => <option key={spec.quarter} value={spec.quarter}>{`Q${spec.quarter} (${MONTH_SHORT[spec.startMonth - 1]} - ${MONTH_SHORT[spec.startMonth + 1]})`}</option>)}
-          </select>
-        </label>
-      )}
-      {value.mode === 'custom' && (
-        <div className="tw-study-custom">
-          <label className="tw-study-field" htmlFor={`${idPrefix}-from-month`}>
-            <span>{legend} from month</span>
-            <select id={`${idPrefix}-from-month`} value={value.fromMonth} onChange={event => setCustom({ fromMonth: Number(event.target.value) })}>{monthOptions}</select>
-          </label>
-          <label className="tw-study-field is-day" htmlFor={`${idPrefix}-from-day`}>
-            <span>{legend} from day</span>
-            <select id={`${idPrefix}-from-day`} value={value.fromDay} onChange={event => setCustom({ fromDay: Number(event.target.value) })}>{dayOptions(value.fromMonth)}</select>
-          </label>
-          <label className="tw-study-field" htmlFor={`${idPrefix}-to-month`}>
-            <span>{legend} to month</span>
-            <select id={`${idPrefix}-to-month`} value={value.toMonth} onChange={event => setCustom({ toMonth: Number(event.target.value) })}>{monthOptions}</select>
-          </label>
-          <label className="tw-study-field is-day" htmlFor={`${idPrefix}-to-day`}>
-            <span>{legend} to day</span>
-            <select id={`${idPrefix}-to-day`} value={value.toDay} onChange={event => setCustom({ toDay: Number(event.target.value) })}>{dayOptions(value.toMonth)}</select>
-          </label>
-        </div>
-      )}
-    </div>
-  )
 }
 
 const SUMMARY_ROWS = [
@@ -297,55 +243,120 @@ const chartOptions = (pairs, query, tc, onSelect) => ({
   },
 })
 
+// A study in the dialog's own shape. Ready questions build one locally; a typed
+// question gets one from /StudyQuestion. `*_options` are the markets that also
+// list the symbol, so the user can override the market.
+export const starterStudy = (starter, now, symbol, resourceID, marketLabel, previous) => ({
+  condition: starter.condition,
+  when: starter.mode === 'quarter' ? quarterWindow(lastCompletedQuarter(now)) : monthWindow(lastCompletedMonth(now)),
+  then: null,
+  years: previous?.years || '20',
+  pe: previous?.pe || 'cons',
+  when_symbol: symbol, when_resourceID: String(resourceID), when_label: '', when_options: marketLabel ? [{ resourceID: String(resourceID), label: marketLabel }] : [],
+  then_symbol: symbol, then_resourceID: String(resourceID), then_label: '', then_options: [],
+})
+
+export const studyToQuery = study => buildStudyQuery({
+  condition: study.condition,
+  when: study.when,
+  then: study.then,
+  years: study.years,
+  pe: study.pe,
+  whenSymbol: study.when_symbol,
+  whenResourceID: study.when_resourceID,
+  thenSymbol: study.then_symbol,
+  thenResourceID: study.then_resourceID,
+})
+
+const studySides = (study) => {
+  const sides = [{ side: 'when', symbol: study.when_symbol }]
+  if (study.then_symbol && study.then_symbol !== study.when_symbol) sides.push({ side: 'then', symbol: study.then_symbol })
+  return sides
+}
+
+const TYPE_HINT = 'For example: if November was weak, how did December do?'
+
 export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel, token, now }) => {
   const tc = useMemo(() => themeColors(UITheme), [UITheme])
   const cleanSymbol = String(symbol || '').trim().toUpperCase()
-  const [showStarters, setShowStarters] = useState(true)
-  const [showEditor, setShowEditor] = useState(false)
-  const [condition, setCondition] = useState('down')
-  const [when, setWhen] = useState(() => monthWindow(lastCompletedMonth(now)))
-  const [then, setThen] = useState(null) // null = Auto
-  const [years, setYears] = useState('20')
-  const [pe, setPe] = useState('cons')
+  const [text, setText] = useState('')
+  const [study, setStudy] = useState(null)
+  const [asking, setAsking] = useState(false)
+  const [notice, setNotice] = useState(null) // { message, suggestion }
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [answer, setAnswer] = useState(null) // { response, query }
   const [selectedIndex, setSelectedIndex] = useState(null)
   const abortRef = useRef(null)
   const dialogRef = useRef(null)
-  const editorRef = useRef(null)
+  const inputRef = useRef(null)
   const previousFocus = useRef(document.activeElement)
 
-  const query = useMemo(() => buildStudyQuery({ condition, when, then, years, pe }), [condition, when, then, years, pe])
   const ready = Boolean(cleanSymbol && token && resourceID !== undefined && resourceID !== null && Number(resourceID) >= 0)
+  const busy = loading || asking
 
-  const cancelRequest = useCallback(() => {
-    if (abortRef.current) abortRef.current.abort()
-    abortRef.current = null
-    setLoading(false)
-  }, [])
-
-  const runStudy = useCallback((nextQuery) => {
+  const startRequest = () => {
     if (abortRef.current) abortRef.current.abort()
     const controller = new AbortController()
     abortRef.current = controller
-    setLoading(true)
     setError('')
+    setNotice(null)
+    return controller
+  }
+  const finishRequest = (controller) => {
+    if (abortRef.current === controller) { abortRef.current = null; setLoading(false); setAsking(false) }
+  }
+  const showError = (controller, err) => {
+    if (controller.signal.aborted || err?.name === 'AbortError') return
+    setError(err?.message || 'The answer could not be loaded. Please try again.')
+  }
+
+  const runStudy = useCallback((nextStudy) => {
+    const controller = startRequest()
+    const query = studyToQuery(nextStudy)
+    setStudy(nextStudy)
+    setLoading(true)
     setSelectedIndex(null)
-    fetchStudy({ ...nextQuery, resourceID, symbol: cleanSymbol, token }, controller.signal)
+    fetchStudy({ ...query, resourceID: query.whenResourceID, symbol: query.whenSymbol, token }, controller.signal)
       .then((response) => {
         if (controller.signal.aborted) return
-        setAnswer({ response, query: nextQuery })
+        setAnswer({ response, query })
       })
-      .catch((err) => {
-        if (controller.signal.aborted || err?.name === 'AbortError') return
-        setAnswer(null)
-        setError(err?.message || 'The answer could not be loaded. Please try again.')
+      .catch((err) => { if (!controller.signal.aborted) setAnswer(null); showError(controller, err) })
+      .finally(() => finishRequest(controller))
+  }, [token]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const ask = (event) => {
+    event.preventDefault()
+    const question = text.trim()
+    if (!question || !ready || busy) return
+    const controller = startRequest()
+    setAsking(true)
+    askStudyQuestion({ text: question, symbol: cleanSymbol, resourceID, previous: study, token }, controller.signal)
+      .then((result) => {
+        if (controller.signal.aborted) return
+        abortRef.current = null
+        setAsking(false)
+        if (result.ok) { setText(''); runStudy(result.study) } else setNotice({ message: result.message, suggestion: result.suggestion, choices: result.choices })
       })
-      .finally(() => {
-        if (abortRef.current === controller) { abortRef.current = null; setLoading(false) }
-      })
-  }, [resourceID, cleanSymbol, token])
+      .catch((err) => { showError(controller, err); finishRequest(controller) })
+  }
+
+  const chooseStarter = (starter) => {
+    if (ready) runStudy(starterStudy(starter, now, cleanSymbol, resourceID, marketLabel, study))
+  }
+
+  const changeMarket = (side, resourceIDValue) => {
+    const option = (study[`${side}_options`] || []).find(item => String(item.resourceID) === resourceIDValue)
+    if (!option) return
+    const next = { ...study, [`${side}_resourceID`]: String(option.resourceID), [`${side}_label`]: option.name || study[`${side}_label`] }
+    // One symbol on both sides moves together.
+    if (side === 'when' && study.then_symbol === study.when_symbol) {
+      next.then_resourceID = next.when_resourceID
+      next.then_label = next.when_label
+    }
+    runStudy(next)
+  }
 
   // Abort on close/unmount.
   useEffect(() => () => { if (abortRef.current) abortRef.current.abort(); abortRef.current = null }, [])
@@ -358,10 +369,8 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
     const oldOverflow = document.body.style.overflow
     const restoreFocus = previousFocus.current
     document.body.style.overflow = 'hidden'
-    const focusable = () => [...(dialogRef.current?.querySelectorAll('button:not(:disabled),select:not(:disabled),a[href]') || [])]
-    // First control = the first starter; the close button is the fallback.
-    const first = dialogRef.current?.querySelector('.tw-study-body button:not(:disabled), .tw-study-body select')
-    ;(first || focusable()[0])?.focus()
+    const focusable = () => [...(dialogRef.current?.querySelectorAll('button:not(:disabled),select:not(:disabled),input:not(:disabled),a[href]') || [])]
+    ;(inputRef.current || focusable()[0])?.focus()
     const onKey = (event) => {
       if (event.key === 'Escape') { onCloseRef.current(); return }
       if (event.key !== 'Tab') return
@@ -378,32 +387,6 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
     }
   }, [])
 
-  // Any edit cancels the request in flight; the shown answer keeps its own question heading.
-  const edit = setter => (value) => { cancelRequest(); setter(value) }
-  const changeWhen = edit(setWhen)
-  const changeThen = edit(setThen)
-
-  const chooseStarter = (starter) => {
-    const nextWhen = starter.mode === 'quarter' ? quarterWindow(lastCompletedQuarter(now)) : monthWindow(lastCompletedMonth(now))
-    cancelRequest()
-    setCondition(starter.condition)
-    setWhen(nextWhen)
-    setThen(null)
-    setShowStarters(false)
-    setShowEditor(true)
-    if (ready) runStudy(buildStudyQuery({ condition: starter.condition, when: nextWhen, then: null, years, pe }))
-  }
-  const writeOwn = () => { setShowStarters(false); setShowEditor(true) }
-  const focusEditor = () => {
-    setShowEditor(true)
-    setShowStarters(false)
-    window.setTimeout(() => {
-      editorRef.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
-      editorRef.current?.querySelector('button, select')?.focus()
-    }, 0)
-  }
-  const submit = (event) => { event.preventDefault(); if (ready && !loading) runStudy(query) }
-
   const response = answer?.response
   const ranQuery = answer?.query
   const pairs = useMemo(() => (Array.isArray(response?.pairs) ? response.pairs : []), [response])
@@ -412,6 +395,7 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
   const selectedPair = selectedIndex !== null ? pairs[selectedIndex] : null
   const viewerLink = response ? studyViewerLink(resourceID, cleanSymbol, response.request) : ''
   const liveLine = response && ranQuery ? studyLiveLine(response.live, ranQuery) : ''
+  const yearsLabel = ranQuery ? (STUDY_LOOKBACKS.find(option => option.value === String(ranQuery.years))?.label || `${ranQuery.years} years`) : ''
 
   return ReactDOM.createPortal(
     <div className="tw-study-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
@@ -443,94 +427,82 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
             <p role="status" className="tw-study-message">Waiting for your session to load. Sign in to ask a question.</p>
           ) : (
             <>
-              {showStarters && (
+              <form className="tw-study-ask" onSubmit={ask}>
+                <label className="tw-study-ask-label" htmlFor="tw-study-question">
+                  {response ? 'Ask another question' : 'Type your question'}
+                </label>
+                <div className="tw-study-ask-row">
+                  <input
+                    id="tw-study-question"
+                    ref={inputRef}
+                    type="text"
+                    maxLength={300}
+                    value={text}
+                    placeholder={response ? 'For example: what about election years?' : TYPE_HINT}
+                    onChange={event => setText(event.target.value)}
+                    autoComplete="off"
+                  />
+                  <button type="submit" className="tw-study-primary" disabled={busy || !ready || !text.trim()} aria-busy={asking}>
+                    {asking ? 'Reading...' : 'Ask'}
+                  </button>
+                </div>
+                <p className="tw-study-ask-help">You can name any symbol or company, for example: if crude was down in November, how did Exxon do in December?</p>
+              </form>
+
+              {!response && (
                 <div className="tw-study-starters">
-                  <p className="tw-study-lead">Pick a question about {cleanSymbol}, or write your own.</p>
+                  <p className="tw-study-lead">Or tap a ready question about {cleanSymbol}:</p>
                   <ul>
                     {STUDY_STARTERS.map(starter => (
-                      <li key={starter.id}><button type="button" className="tw-study-starter" onClick={() => chooseStarter(starter)}>{starter.label}</button></li>
+                      <li key={starter.id}><button type="button" className="tw-study-starter" disabled={busy} onClick={() => chooseStarter(starter)}>{starter.label}</button></li>
                     ))}
-                    <li><button type="button" className="tw-study-starter is-own" onClick={writeOwn}>Write my own question</button></li>
                   </ul>
                 </div>
               )}
 
-              {showEditor && (
-                <>
-                  <div className="tw-study-sentence-row">
-                    <p className="tw-study-sentence" aria-live="polite">{studySentence(cleanSymbol, query)}</p>
-                    {!showStarters && <button type="button" className="tw-study-link" onClick={() => setShowStarters(true)}>Starters</button>}
-                  </div>
-
-                  <form className="tw-study-editor" ref={editorRef} onSubmit={submit}>
-                    <div className="tw-study-row">
-                      <div className="tw-study-row-label">When</div>
-                      <div className="tw-study-row-body">
-                        <div className="tw-study-inline">
-                          <span className="tw-study-symbol">{cleanSymbol}{marketLabel ? <small>{marketLabel}</small> : null}</span>
-                          <span className="tw-study-word">was</span>
-                          <div className="tw-study-toggle" role="group" aria-label="Condition">
-                            <button type="button" aria-pressed={condition === 'down'} onClick={() => edit(setCondition)('down')}>Down</button>
-                            <button type="button" aria-pressed={condition === 'up'} onClick={() => edit(setCondition)('up')}>Up</button>
-                          </div>
-                        </div>
-                        <WindowPicker idPrefix="tw-study-when" legend="When" value={when} onChange={changeWhen} />
-                      </div>
-                    </div>
-
-                    <div className="tw-study-row">
-                      <div className="tw-study-row-label">Then</div>
-                      <div className="tw-study-row-body">
-                        {then === null ? (
-                          <div className="tw-study-inline">
-                            <span className="tw-study-auto-value">{query.thenName}</span>
-                            <span className="tw-study-tag">Auto</span>
-                            <button type="button" className="tw-study-link" onClick={() => changeThen(autoThenWindow(when))}>Change</button>
-                          </div>
-                        ) : (
-                          <>
-                            <WindowPicker idPrefix="tw-study-then" legend="Then" value={then} onChange={changeThen} />
-                            <button type="button" className="tw-study-link" onClick={() => changeThen(null)}>Back to Auto</button>
-                          </>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="tw-study-row">
-                      <div className="tw-study-row-label">Years</div>
-                      <div className="tw-study-row-body tw-study-years">
-                        <label className="tw-study-field" htmlFor="tw-study-lookback">
-                          <span>Lookback</span>
-                          <select id="tw-study-lookback" value={years} onChange={event => edit(setYears)(event.target.value)}>
-                            {STUDY_LOOKBACKS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-                          </select>
-                        </label>
-                        <label className="tw-study-field" htmlFor="tw-study-cycle">
-                          <span>Election cycle</span>
-                          <select id="tw-study-cycle" value={pe} onChange={event => edit(setPe)(event.target.value)}>
-                            {STUDY_CYCLES.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-                          </select>
-                        </label>
-                      </div>
-                    </div>
-
-                    <div className="tw-study-actions">
-                      <button type="submit" className="tw-study-primary" disabled={loading || !ready} aria-busy={loading}>
-                        {loading ? 'Loading...' : 'Show Answer'}
-                      </button>
-                    </div>
-                  </form>
-                </>
-              )}
-
               <div className="tw-study-alerts" aria-live="polite">
+                {asking && <p role="status" className="tw-study-message">Reading your question...</p>}
                 {loading && <p role="status" className="tw-study-message">Looking through the history...</p>}
                 {error && <p role="alert" className="tw-study-message tw-study-error">{error}</p>}
+                {notice && (
+                  <div className="tw-study-message tw-study-notice-box" role="status">
+                    <p>{notice.message}</p>
+                    {[...(notice.choices || []), ...(notice.suggestion ? [notice.suggestion] : [])].map(choice => (
+                      <button key={choice.text} type="button" className="tw-study-starter tw-study-suggestion" onClick={() => runStudy(choice.study)}>
+                        {choice.text}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
-              {response && ranQuery && (
+              {response && ranQuery && study && (
                 <div className="tw-study-answer">
-                  <h3>{studySentence(cleanSymbol, ranQuery)}</h3>
+                  <div className="tw-study-checked">
+                    <p><span className="tw-study-checked-tag">I checked:</span> {studySentence(cleanSymbol, ranQuery)} {yearsLabel}.</p>
+                    <div className="tw-study-markets">
+                      {studySides(study).map(({ side, symbol: sideSymbol }) => {
+                        const sideOptions = study[`${side}_options`] || []
+                        const current = String(study[`${side}_resourceID`])
+                        const label = study[`${side}_label`]
+                        return (
+                          <div className="tw-study-market" key={side}>
+                            <span className="tw-study-market-symbol">{sideSymbol}{label && label !== sideSymbol ? <small>{label}</small> : null}</span>
+                            {sideOptions.length > 1 ? (
+                              <label className="tw-study-field" htmlFor={`tw-study-market-${side}`}>
+                                <span>{sideSymbol} market</span>
+                                <select id={`tw-study-market-${side}`} value={current} disabled={busy} onChange={event => changeMarket(side, event.target.value)}>
+                                  {sideOptions.map(option => <option key={option.resourceID} value={String(option.resourceID)}>{option.label}{option.name ? ` (${option.name})` : ''}</option>)}
+                                </select>
+                              </label>
+                            ) : sideOptions.length === 1 ? (
+                              <span className="tw-study-market-label">{sideOptions[0].label}</span>
+                            ) : null}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
                   <div className="tw-study-verdict">
                     {studyVerdict(response, ranQuery).map(line => <p key={line}>{line}</p>)}
                   </div>
@@ -566,8 +538,8 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
 
                   {pairs.length > 0 && (
                     <>
-                      <h4>{ranQuery.thenName} Return, Year by Year</h4>
-                      <div className="tw-study-chart" role="img" aria-label={`${ranQuery.thenName} return for each year. Bright bars are years that matched.`}>
+                      <h4>{ranQuery.thenSubject} Return, Year by Year</h4>
+                      <div className="tw-study-chart" role="img" aria-label={`${ranQuery.thenSubject} return for each year. Bright bars are years that matched.`}>
                         <Bar data={chartData} options={options} />
                       </div>
                       <p className="tw-study-legend">Bright bars: years that matched. Dimmed bars: other years.</p>
@@ -584,7 +556,6 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
 
                   <div className="tw-study-actions">
                     {viewerLink && <a className="tw-study-primary" href={viewerLink}>Open in Wave Viewer</a>}
-                    <button type="button" className="tw-study-secondary" onClick={focusEditor}>Edit Question</button>
                   </div>
                   {response.conventions && <p className="tw-study-footnote">{response.conventions}</p>}
                 </div>

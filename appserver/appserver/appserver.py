@@ -9163,6 +9163,7 @@ from holding_returns import long_return_pct
 from buy_hold_across_time import register_buy_hold_across_time
 from portfolio_scenarios import register_portfolio_scenarios
 from study import register_study
+from study_question import register_study_question
 
 def _scenario_symbol_in_resource(resource_id, symbol):
     if resource_id in ('0', '1', '2', '3', '4'):
@@ -9185,6 +9186,92 @@ register_buy_hold_across_time(
 register_study(
     app, config=config, check_for_token=check_for_token, limiter=limiter,
     chart_data=getChartData4, market_today=_market_today, is_date_locked=_is_date_locked,
+)
+import inspect
+
+
+def _study_markets(preferred, current):
+    """Markets to search, in order: the preferred ones (open market first), else the open
+    market, then the /ResolveSymbol representatives."""
+    current = str(current)
+    order = list(preferred) if preferred else [current]
+    if preferred and current in order:
+        order.remove(current)
+        order.insert(0, current)
+    if not preferred:
+        order += [rid for rid in _RESOLVE_MARKETS if rid not in order]
+    return order
+
+
+def _study_lookup(symbol, current_resource_id, preferred=None):
+    """{'resourceID', 'name', 'options'} for a ticker in a typed Study question, or None.
+    `options` has one entry per distinct security with that ticker (CL the future and CL
+    the stock), so the user can pick or override. The five US stock markets count as one."""
+    from study_question import MARKET_NAMES, US_STOCK_MARKETS
+    found = None
+    for rid in _study_markets(preferred, current_resource_id):
+        try:
+            names = {str(k).upper(): v for k, v in _symbols_for_market(rid).items()}
+        except Exception:
+            logging.warning('study: market %s symbol lookup failed', rid, exc_info=True)
+            continue
+        if symbol in names:
+            found = (rid, names[symbol])
+            break
+    with app.test_request_context('/'):
+        payload = inspect.unwrap(resolveSymbol)(symbol).get_json(silent=True) or {}
+    matches = [(str(m['resourceID']), m.get('name')) for m in payload.get('matches') or []]
+    if found is None:
+        if preferred or not matches:
+            return None
+        found = matches[0]
+
+    def group(rid):
+        return 'US' if rid in US_STOCK_MARKETS else MARKET_NAMES.get(rid, rid)
+
+    options, seen = [], set()
+    for rid, name in [found] + matches:
+        if group(rid) in seen:
+            continue
+        seen.add(group(rid))
+        options.append({'resourceID': rid, 'label': MARKET_NAMES.get(rid, rid), 'name': name})
+    return {'resourceID': found[0], 'name': found[1], 'options': options}
+
+
+def _study_find_name(text, preferred, current_resource_id):
+    """Ticker whose TradeWave security name best matches `text` ("Exxon" -> XOM), searching
+    the preferred markets first. Exact name, then name start, then a whole-word match;
+    ties go to the shorter name. None when nothing matches."""
+    query = ' '.join(str(text).lower().split())
+    if len(query) < 2:
+        return None
+    for rid in _study_markets(preferred, current_resource_id):
+        try:
+            names = _symbols_for_market(rid)
+        except Exception:
+            continue
+        best = None
+        for ticker, name in names.items():
+            label = ' '.join(str(name or '').lower().split())
+            if label == query:
+                rank = 0
+            elif label.startswith(query):
+                rank = 1
+            elif (' ' + query) in (' ' + label):
+                rank = 2
+            else:
+                continue
+            key = (rank, len(label))
+            if best is None or key < best[0]:
+                best = (key, str(ticker).upper())
+        if best:
+            return best[1]
+    return None
+
+
+register_study_question(
+    app, check_for_token=check_for_token, limiter=limiter, market_today=_market_today,
+    lookup=_study_lookup, find_name=_study_find_name,
 )
 
 if __name__ == '__main__':

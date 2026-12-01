@@ -22,10 +22,12 @@ const FALLBACK_MESSAGES = {
 }
 const GENERIC_MESSAGE = 'The answer could not be loaded. Please try again.'
 
-export const studyQueryParams = ({ resourceID, symbol, condition, whenStart, whenDays, thenStart, thenDays, years, pe, token }) => (
+export const studyQueryParams = ({ resourceID, symbol, thenResourceID, thenSymbol, condition, whenStart, whenDays, thenStart, thenDays, years, pe, token }) => (
   new URLSearchParams({
     resourceID: String(resourceID),
     symbol: String(symbol || '').trim().toUpperCase(),
+    then_resourceID: String(thenResourceID ?? resourceID),
+    then_symbol: String(thenSymbol || symbol || '').trim().toUpperCase(),
     condition,
     when_start: whenStart,
     when_days: String(whenDays),
@@ -46,6 +48,28 @@ export const fetchStudy = async (request, signal) => {
     throw new StudyError(serverMessage || FALLBACK_MESSAGES[response.status] || GENERIC_MESSAGE, response.status)
   }
   if (!body || !Array.isArray(body.pairs) || !body.request || !body.summary) {
+    throw new StudyError('The answer service returned an invalid response.', response.status)
+  }
+  return body
+}
+
+// A typed question -> a study. Tara's model only reads the words; the reply is a
+// validated study ({ ok, study }) or a plain message with an optional suggestion
+// ({ ok: false, message, suggestion }). No number comes from this call.
+export const askStudyQuestion = async ({ text, symbol, resourceID, previous, token }, signal) => {
+  const response = await twFetch(`${appserverURL()}/StudyQuestion?${new URLSearchParams({ token: token || '' })}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text, symbol, resourceID: String(resourceID), previous: previous || null }),
+    signal,
+  })
+  let body = null
+  try { body = await response.json() } catch (_) { body = null }
+  if (!response.ok) {
+    const serverMessage = typeof body?.error === 'string' && body.error.trim() ? body.error.trim() : ''
+    throw new StudyError(serverMessage || FALLBACK_MESSAGES[response.status] || GENERIC_MESSAGE, response.status)
+  }
+  if (!body || (body.ok && !body.study) || (!body.ok && typeof body.message !== 'string')) {
     throw new StudyError('The answer service returned an invalid response.', response.status)
   }
   return body

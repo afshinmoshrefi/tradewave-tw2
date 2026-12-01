@@ -142,15 +142,24 @@ def register_study(app, *, config, check_for_token, limiter, chart_data,
         level = str(claims.get('user_level', '1'))
         admin = bool(claims.get('is_admin'))
 
-        resource_id = str(args.get('resourceID', ''))
-        if resource_id not in config.exchange_mapping:
-            raise StudyError('Choose a market.')
-        if not admin and resource_id not in config.level_access_hierarchy.get(level, []):
-            raise StudyError('This market is not included in your plan.', 403)
-        if is_date_locked(level, resource_id, admin):
-            raise StudyError('Studies need a plan with unlocked dates for this market.', 403)
+        def market(value):
+            value = str(value)
+            if value not in config.exchange_mapping:
+                raise StudyError('Choose a market.')
+            if not admin and value not in config.level_access_hierarchy.get(level, []):
+                raise StudyError('This market is not included in your plan.', 403)
+            if is_date_locked(level, value, admin):
+                raise StudyError('Studies need a plan with unlocked dates for this market.', 403)
+            return value
+
+        resource_id = market(args.get('resourceID', ''))
         symbol = str(args.get('symbol', '')).upper()
         if not SYMBOL.match(symbol):
+            raise StudyError('Enter a valid symbol.')
+        # THEN may study a different symbol (MSFT down in November -> INTC in December).
+        then_resource_id = market(args.get('then_resourceID') or resource_id)
+        then_symbol = str(args.get('then_symbol') or symbol).upper()
+        if not SYMBOL.match(then_symbol):
             raise StudyError('Enter a valid symbol.')
         condition = str(args.get('condition', 'down')).lower()
         if condition not in CONDITIONS:
@@ -190,7 +199,8 @@ def register_study(app, *, config, check_for_token, limiter, chart_data,
 
         # THEN rows cover every completed WHEN year (shifted by the offset).
         then_span = max(2, then_start.year - (completed_when[0] + offset))
-        then_rows, _, _ = engine(token, resource_id, then_start, symbol, then_days, then_span)
+        then_rows, _, _ = engine(token, then_resource_id, then_start, then_symbol, then_days,
+                                 then_span)
         then_by_year = {}
         for row in then_rows:
             values = _row_values(row)
@@ -229,7 +239,7 @@ def register_study(app, *, config, check_for_token, limiter, chart_data,
         def group_stats(then_years):
             if not then_years:
                 return None
-            _, stats, _ = engine(token, resource_id, then_start, symbol, then_days, then_span,
+            _, stats, _ = engine(token, then_resource_id, then_start, then_symbol, then_days, then_span,
                                  entry_years=','.join(str(y) for y in then_years))
             return summarize(stats)
 
@@ -243,6 +253,7 @@ def register_study(app, *, config, check_for_token, limiter, chart_data,
         response = jsonify({
             'request': {
                 'resourceID': resource_id, 'symbol': symbol, 'condition': condition,
+                'then_resourceID': then_resource_id, 'then_symbol': then_symbol,
                 'pe': pe, 'years': when_echo.get('years'),
                 'when_start': when_start.isoformat(), 'when_days': when_days,
                 'then_start': then_start.isoformat(), 'then_days': then_days,
