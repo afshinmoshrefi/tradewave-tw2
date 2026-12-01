@@ -1,0 +1,200 @@
+import React from 'react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import {
+  StudyDialog, autoThenWindow, buildStudyQuery, customWindow, lastCompletedMonth, lastCompletedQuarter,
+  quarterWindow, resolveWindow, studyChartData, studyLiveLine, studyVerdict, studyViewerLink,
+} from './StudyDialog'
+import { twFetch } from './twFetch'
+
+jest.mock('react-chartjs-2', () => {
+  const React = require('react')
+  return {
+    Bar: ({ data, options }) => (
+      <canvas
+        data-testid="study-chart"
+        data-labels={data.labels.join(',')}
+        data-colors={data.datasets[0].backgroundColor.join('|')}
+        data-tooltip={options.plugins.tooltip.callbacks.label({ dataIndex: 0 })}
+        data-tick={options.scales.y.ticks.callback(5)}
+        onClick={() => options.onClick({}, [{ index: 0 }])}
+      />
+    ),
+  }
+})
+jest.mock('./twFetch', () => ({ twFetch: jest.fn() }))
+
+const DEC_1_2026 = new Date('2026-12-01T15:00:00Z')
+const stats = (count, up, pctUp, average, median) => ({ count, up, down: count - up, pct_up: pctUp, average, median })
+const fixture = {
+  request: { resourceID: '7', symbol: 'CL', condition: 'down', pe: 'cons', years: 20, when_start: '2026-11-01', when_days: 30, then_start: '2026-12-01', then_days: 31, year_offset: 0 },
+  pairs: [
+    { when_year: 2007, then_year: 2007, when_return: -5.11, then_return: 7.47, then_mfe: 9.64, then_mae: -3.91, matched: true },
+    { when_year: 2008, then_year: 2008, when_return: 3.2, then_return: -2.5, then_mfe: 1.1, then_mae: -6.02, matched: false },
+  ],
+  live: { when_year: 2026, then_year: 2026, when_state: 'done', when_return: -14.28, condition_met: true, then_state: 'waiting', then_return: null },
+  summary: { matching: stats(13, 6, 46.15, -1.78, -0.85), others: stats(7, 5, 71.43, 2.31, 1.9), all: stats(20, 11, 55, -0.35, 0.42) },
+  matched_count: 13,
+  pair_count: 20,
+  small_sample: false,
+  small_sample_years: 8,
+  conventions: 'Returns and statistics are TradeWave engine values. History only, not a forecast.',
+}
+const ok = body => ({ ok: true, status: 200, json: async () => body })
+const renderDialog = (props = {}) => render(
+  <StudyDialog onClose={() => {}} UITheme="dark" resourceID="7" symbol="CL" marketLabel="Futures" token="test-token" now={DEC_1_2026} {...props} />,
+)
+const lastParams = () => new URLSearchParams(twFetch.mock.calls[twFetch.mock.calls.length - 1][0].split('?')[1])
+
+afterEach(() => jest.clearAllMocks())
+
+test('down-month starter on a Dec 1 2026 clock runs November -> December immediately', async () => {
+  twFetch.mockResolvedValue(ok(fixture))
+  renderDialog()
+  expect(screen.getByRole('dialog', { name: 'Ask a Question' })).toBeInTheDocument()
+  expect(twFetch).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'After a down month, what did the next month do?' }))
+  await waitFor(() => expect(twFetch).toHaveBeenCalledTimes(1))
+  expect(twFetch.mock.calls[0][0]).toMatch(/^\/appserver\/Study\?/)
+  expect(Object.fromEntries(lastParams())).toEqual({
+    resourceID: '7', symbol: 'CL', condition: 'down', when_start: '11-01', when_days: '30',
+    then_start: '12-01', then_days: '31', years: '20', pe: 'cons', token: 'test-token',
+  })
+  expect(screen.getByText('When CL was down in November, what did it do in December?', { selector: 'p' })).toBeInTheDocument()
+  await screen.findByTestId('study-chart')
+})
+
+test('strong-month starter asks the up condition and quarter starter uses the last completed quarter', async () => {
+  twFetch.mockResolvedValue(ok(fixture))
+  expect(lastCompletedMonth(DEC_1_2026)).toBe(11)
+  expect(lastCompletedQuarter(DEC_1_2026)).toBe(3)
+  // 03:00 UTC on Jan 1 is still Dec 31 in New York.
+  expect(lastCompletedMonth(new Date('2027-01-01T03:00:00Z'))).toBe(11)
+  expect(lastCompletedMonth(new Date('2027-01-01T15:00:00Z'))).toBe(12)
+  expect(lastCompletedQuarter(new Date('2027-01-15T15:00:00Z'))).toBe(4)
+  renderDialog()
+  fireEvent.click(screen.getByRole('button', { name: 'After a strong month, what did the next month do?' }))
+  await waitFor(() => expect(twFetch).toHaveBeenCalledTimes(1))
+  expect(lastParams().get('condition')).toBe('up')
+  await screen.findByTestId('study-chart')
+  fireEvent.click(screen.getByRole('button', { name: 'Starters' }))
+  fireEvent.click(screen.getByRole('button', { name: 'After a down quarter, what did the next quarter do?' }))
+  await waitFor(() => expect(twFetch).toHaveBeenCalledTimes(2))
+  expect(lastParams().get('when_start')).toBe('07-01')
+  expect(lastParams().get('when_days')).toBe('92')
+  expect(lastParams().get('then_start')).toBe('10-01')
+  expect(lastParams().get('then_days')).toBe('92')
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Show Answer' })).toBeEnabled())
+})
+
+test('quarter auto THEN wraps Q4 into Q1', async () => {
+  expect(buildStudyQuery({ condition: 'down', when: quarterWindow(4), then: null, years: '20', pe: 'cons' }))
+    .toMatchObject({ whenStart: '10-01', whenDays: 92, thenStart: '01-01', thenDays: 90, whenPhrase: 'in Q4', thenPhrase: 'in Q1' })
+  expect([1, 2, 3, 4].map(q => resolveWindow(quarterWindow(q)).days)).toEqual([90, 91, 92, 92])
+  twFetch.mockResolvedValue(ok(fixture))
+  renderDialog()
+  fireEvent.click(screen.getByRole('button', { name: 'Write my own question' }))
+  expect(twFetch).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Quarter' }))
+  fireEvent.change(screen.getByLabelText('When quarter'), { target: { value: '4' } })
+  fireEvent.change(screen.getByLabelText('Election cycle'), { target: { value: 'pe2' } })
+  fireEvent.change(screen.getByLabelText('Lookback'), { target: { value: '100' } })
+  expect(screen.getByText('When CL was down in Q4, what did it do in Q1? (midterm years only)')).toBeInTheDocument()
+  expect(screen.getByText('Auto')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Show Answer' }))
+  await waitFor(() => expect(twFetch).toHaveBeenCalledTimes(1))
+  expect(Object.fromEntries(lastParams())).toMatchObject({
+    when_start: '10-01', when_days: '92', then_start: '01-01', then_days: '90', pe: 'pe2', years: '100',
+  })
+  await screen.findByTestId('study-chart')
+})
+
+test('custom auto THEN is the next range of equal length, crossing the year end', async () => {
+  const when = customWindow(11, 15, 12, 20)
+  expect(resolveWindow(when)).toMatchObject({ start: '11-15', days: 36, phrase: 'from Nov 15 to Dec 20' })
+  expect(autoThenWindow(when)).toEqual(customWindow(12, 21, 1, 25))
+  expect(buildStudyQuery({ condition: 'up', when, then: null, years: '10', pe: 'cons' }))
+    .toMatchObject({ whenStart: '11-15', whenDays: 36, thenStart: '12-21', thenDays: 36, thenPhrase: 'from Dec 21 to Jan 25' })
+  // A WHEN range that itself wraps the year end, and February stays 28 days.
+  expect(resolveWindow(customWindow(12, 15, 1, 10)).days).toBe(27)
+  expect(autoThenWindow(customWindow(2, 1, 2, 28))).toEqual(customWindow(3, 1, 3, 28))
+
+  twFetch.mockResolvedValue(ok(fixture))
+  renderDialog()
+  fireEvent.click(screen.getByRole('button', { name: 'Write my own question' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Custom dates' }))
+  fireEvent.change(screen.getByLabelText('When from month'), { target: { value: '11' } })
+  fireEvent.change(screen.getByLabelText('When from day'), { target: { value: '15' } })
+  fireEvent.change(screen.getByLabelText('When to month'), { target: { value: '12' } })
+  fireEvent.change(screen.getByLabelText('When to day'), { target: { value: '20' } })
+  expect(screen.getByText('When CL was down from Nov 15 to Dec 20, what did it do from Dec 21 to Jan 25?')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Show Answer' }))
+  await waitFor(() => expect(twFetch).toHaveBeenCalledTimes(1))
+  expect(Object.fromEntries(lastParams())).toMatchObject({ when_start: '11-15', when_days: '36', then_start: '12-21', then_days: '36' })
+  await screen.findByTestId('study-chart')
+})
+
+test('answer renders the verdict, table, live line, chart and detail from server numbers only', async () => {
+  twFetch.mockResolvedValue(ok({ ...fixture, small_sample: true, matched_count: 13 }))
+  renderDialog()
+  fireEvent.click(screen.getByRole('button', { name: 'After a down month, what did the next month do?' }))
+  expect(await screen.findByText('November was down in 13 of 20 years. In those 13 years, December rose 6 times (46%), average -1.78%.')).toBeInTheDocument()
+  expect(screen.getByText('In the other 7 years, December rose 5 times (71%).')).toBeInTheDocument()
+  expect(screen.getByText('Only 13 years matched. Treat this with care.')).toBeInTheDocument()
+  expect(screen.getByText('2026: November was down (-14.28%). December has not started yet.')).toBeInTheDocument()
+  const matching = screen.getByRole('row', { name: /Matching years/ })
+  expect(matching).toHaveTextContent('Matching years13646.15%-1.78%-0.85%')
+  expect(screen.getByRole('row', { name: /Other years/ })).toHaveTextContent('Other years7571.43%+2.31%+1.90%')
+  expect(screen.getByRole('row', { name: /All years/ })).toHaveTextContent('All years201155.00%-0.35%+0.42%')
+  const chart = screen.getByTestId('study-chart')
+  expect(chart).toHaveAttribute('data-labels', '2007,2008')
+  expect(chart).toHaveAttribute('data-colors', 'rgb(0, 140, 0)|rgba(200, 0, 0, 0.28)')
+  expect(chart).toHaveAttribute('data-tooltip', '2007 - November -5.11%, December +7.47%')
+  expect(chart).toHaveAttribute('data-tick', '5%')
+  expect(screen.getByText('Bright bars: years that matched. Dimmed bars: other years.')).toBeInTheDocument()
+  fireEvent.click(chart)
+  expect(screen.getByText('2007: November -5.11%. December +7.47%, best point +9.64%, worst point -3.91%.')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Open in Wave Viewer' })).toHaveAttribute('href', `/app/?o=${window.btoa('7|CL|2026-12-01|31|20')}`)
+  expect(screen.getByText(fixture.conventions)).toBeInTheDocument()
+  expect(document.body.textContent).not.toMatch(/\u2014/)
+})
+
+test('verdict, live line and viewer link helpers cover the empty, running and PE cases', () => {
+  const query = buildStudyQuery({ condition: 'down', when: { mode: 'month', month: 11 }, then: null, years: '20', pe: 'pe2' })
+  expect(studyVerdict({ ...fixture, summary: { matching: null, others: fixture.summary.all, all: fixture.summary.all }, matched_count: 0 }, query))
+    .toEqual(['November was never down in these years.'])
+  expect(studyLiveLine(null, query)).toBe('')
+  expect(studyLiveLine({ when_year: 2026, when_state: 'running' }, query)).toBe('2026: November is still under way.')
+  expect(studyLiveLine({ when_year: 2026, when_state: 'done', when_return: -14.28, condition_met: true, then_state: 'running', then_return: 1.2 }, query))
+    .toBe('2026: November was down (-14.28%). December is under way (+1.20% so far).')
+  expect(studyViewerLink('7', 'cl', { ...fixture.request, pe: 'pe2' })).toBe(`/app/?o=${window.btoa('7|CL|2026-12-01|31|pe2-20')}`)
+  const light = studyChartData(fixture.pairs, { barGreen: 'green', barRed: 'red', text: 'black' }, 1)
+  expect(light.datasets[0].backgroundColor).toEqual(['green', 'rgba(255, 0, 0, 0.28)'])
+  expect(light.datasets[0].borderWidth).toEqual([0, 2])
+})
+
+test('server error message is shown and a missing token never requests', async () => {
+  twFetch.mockResolvedValue({ ok: false, status: 422, json: async () => ({ error: 'Not enough history for CL to answer this question.' }) })
+  const first = renderDialog()
+  fireEvent.click(screen.getByRole('button', { name: 'After a down month, what did the next month do?' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Not enough history for CL to answer this question.')
+  expect(screen.queryByTestId('study-chart')).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Show Answer' })).toBeEnabled()
+  first.unmount()
+  jest.clearAllMocks()
+  renderDialog({ token: '' })
+  expect(screen.getByText(/Sign in to ask a question/)).toBeInTheDocument()
+  expect(twFetch).not.toHaveBeenCalled()
+})
+
+test('Escape closes, the first starter takes focus, and the toggle exposes aria-pressed', () => {
+  const onClose = jest.fn()
+  renderDialog({ onClose })
+  expect(screen.getByRole('button', { name: 'After a down month, what did the next month do?' })).toHaveFocus()
+  fireEvent.click(screen.getByRole('button', { name: 'Write my own question' }))
+  expect(screen.getByRole('button', { name: 'Down' })).toHaveAttribute('aria-pressed', 'true')
+  fireEvent.click(screen.getByRole('button', { name: 'Up' }))
+  expect(screen.getByRole('button', { name: 'Up' })).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByText('When CL was up in November, what did it do in December?')).toBeInTheDocument()
+  fireEvent.keyDown(window, { key: 'Escape' })
+  expect(onClose).toHaveBeenCalledTimes(1)
+})

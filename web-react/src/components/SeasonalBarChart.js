@@ -45,6 +45,7 @@ import {
   transitionViewerCycleState,
 } from './viewerCycleState'
 import { BuyHoldAcrossTimeDialog } from './BuyHoldAcrossTimeDialog'
+import { StudyDialog } from './StudyDialog'
 import {
   AnalysisReportDialog,
   AnalysisReportNoticeDialog,
@@ -130,6 +131,7 @@ const SeasonalBarChart = (props) => {
   const protectedReverseReportRef = useRef(null)
   const [showSymbolComparison, setShowSymbolComparison] = useState(false)
   const [showBuyHoldAcrossTime, setShowBuyHoldAcrossTime] = useState(false)
+  const [showStudy, setShowStudy] = useState(false)
   const [reportNotice, setReportNotice] = useState(null)
   const [rangeComparisonState, setRangeComparisonState] = useState(null)
   const [rangeComparisonNoticeHidden, setRangeComparisonNoticeHidden] = useState(false)
@@ -3537,7 +3539,9 @@ const SeasonalBarChart = (props) => {
                 value="Analysis"
               widthOverride={!rdd.isMobile ? 'clamp(76px, 4.8vw, 86px)' : undefined}
               sbChanged={(event) => {
-                if (event.target.value === 'Buy & Hold Across Time') {
+                if (event.target.value === 'Ask a Question') {
+                  setShowStudy(true)
+                } else if (event.target.value === 'Buy & Hold Across Time') {
                   setShowBuyHoldAcrossTime(true)
                 } else if (event.target.value === 'Compare Date Ranges') {
                   const initialNotice = comparisonReportNotice({
@@ -3654,6 +3658,15 @@ const SeasonalBarChart = (props) => {
         UITheme={props.UITheme}
         resourceID={marketId}
         initialSymbol={props.symbol}
+        token={token}
+      />}
+
+      {showStudy && <StudyDialog
+        onClose={() => setShowStudy(false)}
+        UITheme={props.UITheme}
+        resourceID={marketId}
+        symbol={props.symbol}
+        marketLabel={props.selectedSecurity}
         token={token}
       />}
 

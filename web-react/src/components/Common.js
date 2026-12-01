@@ -553,6 +553,7 @@ export const monthsAndQtrsMenu = monthsAndQtrs.filter((option) => option.menu !=
 // only actions that actually do something.
 export const analysisActionsMenu = [
   { id: 'analysis-heading', value: 'Analysis', label: 'Analysis', hidden: true },
+  { id: 'analysis-ask-question', value: 'Ask a Question', label: 'Ask a Question...' },
   { id: 'analysis-compare-symbols', value: 'Compare Symbols', label: 'Compare Symbols…' },
   { id: 'analysis-compare-date-ranges', value: 'Compare Date Ranges', label: 'Compare Date Ranges...' },
   { id: 'analysis-buy-hold', value: 'Buy & Hold', label: 'Buy & Hold' },

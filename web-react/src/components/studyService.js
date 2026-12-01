@@ -1,0 +1,52 @@
+import { appserverURL } from './Common'
+import { twFetch } from './twFetch'
+
+// TradeWave Study: "when SYMBOL was down/up in window A, what did it do in
+// window B?" The appserver /Study endpoint owns every return and statistic;
+// this module only builds the request and maps transport errors to messages.
+
+export class StudyError extends Error {
+  constructor(message, status = 0) {
+    super(message)
+    this.name = 'StudyError'
+    this.status = status
+  }
+}
+
+const FALLBACK_MESSAGES = {
+  400: 'That question could not be read. Check the dates and try again.',
+  401: 'Sign in to ask a question.',
+  403: 'This question is not available on your plan.',
+  422: 'There is not enough history to answer this question.',
+  429: 'Too many requests. Wait a moment and try again.',
+}
+const GENERIC_MESSAGE = 'The answer could not be loaded. Please try again.'
+
+export const studyQueryParams = ({ resourceID, symbol, condition, whenStart, whenDays, thenStart, thenDays, years, pe, token }) => (
+  new URLSearchParams({
+    resourceID: String(resourceID),
+    symbol: String(symbol || '').trim().toUpperCase(),
+    condition,
+    when_start: whenStart,
+    when_days: String(whenDays),
+    then_start: thenStart,
+    then_days: String(thenDays),
+    years: String(years),
+    pe,
+    token: token || '',
+  })
+)
+
+export const fetchStudy = async (request, signal) => {
+  const response = await twFetch(`${appserverURL()}/Study?${studyQueryParams(request)}`, { signal })
+  let body = null
+  try { body = await response.json() } catch (_) { body = null }
+  if (!response.ok) {
+    const serverMessage = typeof body?.error === 'string' && body.error.trim() ? body.error.trim() : ''
+    throw new StudyError(serverMessage || FALLBACK_MESSAGES[response.status] || GENERIC_MESSAGE, response.status)
+  }
+  if (!body || !Array.isArray(body.pairs) || !body.request || !body.summary) {
+    throw new StudyError('The answer service returned an invalid response.', response.status)
+  }
+  return body
+}
