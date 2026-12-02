@@ -557,6 +557,7 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
   const [sharing, setSharing] = useState(false)
   const [shareMessage, setShareMessage] = useState('')
   const [confirmUnshare, setConfirmUnshare] = useState(false)
+  const sharePanelRef = useRef(null)
   const abortRef = useRef(null)
   const dialogRef = useRef(null)
   const inputRef = useRef(null)
@@ -736,6 +737,16 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
       .finally(() => setSaving(false))
   }
   const sharedCurrent = share && share.key === currentKey ? share : null
+  // The question header is sticky: bring the opened panel just below it, wherever the user had scrolled.
+  useEffect(() => {
+    const panel = sharePanelRef.current
+    if (!panel || !shareOpen) return
+    const header = panel.parentElement?.querySelector('.tw-study-question')
+    const scroller = panel.closest('.tw-study-body')
+    if (!header || !scroller) return
+    const gap = panel.getBoundingClientRect().top - header.getBoundingClientRect().bottom - 8
+    if (gap < 0) scroller.scrollTop += gap
+  }, [shareOpen, sharedCurrent])
   const shareCurrent = () => {
     setShareMessage('')
     setConfirmUnshare(false)
@@ -1011,7 +1022,7 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
                   </div>
                     {shareMessage && <p role="status" className="tw-study-share-message">{shareMessage}</p>}
                     {sharedCurrent && shareOpen && (
-                      <div className="tw-study-share" role="region" aria-label="Share this study">
+                      <div className="tw-study-share" role="region" aria-label="Share this study" ref={sharePanelRef}>
                         <img src={sharedCurrent.image_url} alt="The picture people see with your link" />
                         <div className="tw-study-share-body">
                           <p>Anyone with this link can see this answer, without signing in. The numbers stay as they are today. Search engines do not list it.</p>
