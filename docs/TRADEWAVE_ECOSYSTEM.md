@@ -175,9 +175,22 @@ what/how ... do/did) before the model; on a match it returns a fixed reply and
 `OpenStudyQuestion(text)` (App state `studyRequest {text,id}`), `SeasonalBarChart` opens
 the dialog with `initialQuestion`, and the dialog asks it at once. The first Study screen
 shows "Not sure what to ask? Ask Tara" (desktop; Tara is not on mobile). Owner rule: Tara
-reads lists and opens screens; screens compute and save. Not built yet: saved studies
-(planned in appserver Redis db2 next to portfolios, key to be approved), remind/alerts,
-share, MCP `run_study`, Tara read access to saved studies, size limits.
+reads lists and opens screens; screens compute and save.
+
+Saved studies (`appserver/appserver/study_saved.py`, owner-approved storage): Redis db2
+key `user_studies_{userid}` (userid = JWT `user`), a JSON list of `{id: "st_<12 hex>",
+created, question, study: {when/then symbol, resourceID, label, condition, when, then,
+years, since, pe}, alert: false}`. No numbers are stored; a saved study always runs
+`/Study` fresh. `id` is random and permanent (alerts and share links will point to it).
+Max 50 per user; the same question is saved once. Routes (30/minute, signed-in users
+only): `GET /StudySaved`, `POST /StudySaved {question, study}`, `DELETE
+/StudySaved/<id>`; writes use a Redis WATCH transaction so two tabs cannot lose a save.
+UI: Save/Saved in the question header; the first screen lists saved studies newest first,
+runs the newest 6 fresh to show current numbers and this year's state ("Condition met
+this year" in orange); Run shows the fresh answer, Delete asks once more.
+Planned: share = frozen copy under `study_share_{id}` + image card + link (X, StockTwits,
+Reddit, Email, Copy link; phone share sheet; not TradingView, whose rules ban links);
+remind/alerts via `alert`; MCP `run_study`; Tara read access to saved studies.
 
 ## 2. TW1 (the system being replaced)
 
