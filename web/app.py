@@ -6287,6 +6287,49 @@ def internal_delete_report():
     return jsonify({"status": "absent", "slug": slug})
 
 
+@app.route("/internal/render_study_share", methods=["POST"])
+@csrf.exempt
+def internal_render_study_share():
+    """Write one shared study page + card (TW-TASK-0038). Synchronous: the appserver
+    returns the link only after the files exist, so a post made right away shows its card."""
+    if not _check_service_key():
+        return jsonify({"error": "unauthorized"}), 401
+    record = (request.get_json(force=True, silent=True) or {}).get("record")
+    if not isinstance(record, dict):
+        return jsonify({"error": "missing record"}), 400
+    if not _RENDER_SEM.acquire(blocking=True, timeout=20):
+        return jsonify({"status": "busy"}), 503
+    try:
+        if str(_WEB_ROOT) not in sys.path:
+            sys.path.insert(0, str(_WEB_ROOT))
+        import study_share_renderer
+        study_share_renderer.render(record)
+    except ValueError:
+        return jsonify({"error": "invalid record"}), 400
+    except Exception:
+        log.exception("internal_render_study_share failed")
+        return jsonify({"error": "render failed"}), 500
+    finally:
+        _RENDER_SEM.release()
+    return jsonify({"status": "rendered", "id": record.get("id")})
+
+
+@app.route("/internal/delete_study_share", methods=["POST"])
+@csrf.exempt
+def internal_delete_study_share():
+    if not _check_service_key():
+        return jsonify({"error": "unauthorized"}), 401
+    share_id = str((request.get_json(force=True, silent=True) or {}).get("id", ""))
+    try:
+        if str(_WEB_ROOT) not in sys.path:
+            sys.path.insert(0, str(_WEB_ROOT))
+        import study_share_renderer
+        study_share_renderer.delete(share_id)
+    except ValueError:
+        return jsonify({"error": "invalid id"}), 400
+    return jsonify({"status": "deleted", "id": share_id})
+
+
 # Register Flask-Admin on the existing app
 admin = Admin(
     app,

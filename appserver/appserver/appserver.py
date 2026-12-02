@@ -9278,6 +9278,26 @@ register_study_question(
 from study_saved import register_study_saved
 register_study_saved(app, check_for_token=check_for_token, limiter=limiter, redis_db=redis_client2)
 
+
+def _study_share_web(path, payload, timeout):
+    """POST to the web tier's study-share renderer (same service-key path as /internal/render_report)."""
+    try:
+        resp = requests.post(f"http://{config.webserver_ip or 'localhost'}:5500{path}",
+                             headers={'X-Service-Key': config.SERVICE_API_KEY}, json=payload, timeout=timeout)
+        return resp.status_code == 200
+    except Exception:  # pooled_http session: any transport error means not rendered
+        app.logger.exception('study share web call failed: %s', path)
+        return False
+
+
+from study_share import register_study_share
+register_study_share(
+    app, check_for_token=check_for_token, limiter=limiter, redis_db=redis_client2,
+    public_url=config.tw2_public_url,
+    render=lambda record: _study_share_web('/internal/render_study_share', {'record': record}, 30),
+    unrender=lambda share_id: _study_share_web('/internal/delete_study_share', {'id': share_id}, 15),
+)
+
 if __name__ == '__main__':
     # get available resources by loading all the symbol csv files in the root of data
     app.run(host='0.0.0.0', debug=True)

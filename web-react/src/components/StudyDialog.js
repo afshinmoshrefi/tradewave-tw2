@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import ReactDOM from 'react-dom'
 import { Bar } from 'react-chartjs-2'
 import { themeColors } from './Common'
-import { askStudyQuestion, deleteSavedStudy, fetchStudy, listSavedStudies, saveStudy } from './studyService'
+import { askStudyQuestion, deleteSavedStudy, deleteSharedStudy, fetchStudy, listSavedStudies, saveStudy, shareStudy } from './studyService'
 import { downloadStudyPdf } from './studyPdf'
 import './styles/StudyDialog.css'
 
@@ -516,6 +516,19 @@ const studySides = (study) => {
   return sides
 }
 
+// Where a shared link can be posted. Each opens the site's own "new post" page with
+// the question and the link filled in; the user still checks and posts it there.
+export const shareTargets = (url, sentence) => {
+  const text = `${sentence} Here is what history says:`
+  const q = encodeURIComponent
+  return [
+    { id: 'x', label: 'X', href: `https://x.com/intent/post?text=${q(text)}&url=${q(url)}` },
+    { id: 'stocktwits', label: 'StockTwits', href: `https://stocktwits.com/widgets/share?body=${q(`${text} ${url}`)}` },
+    { id: 'reddit', label: 'Reddit', href: `https://www.reddit.com/submit?url=${q(url)}&title=${q(sentence)}` },
+    { id: 'email', label: 'Email', href: `mailto:?subject=${q(sentence)}&body=${q(`${text}\n\n${url}`)}` },
+  ]
+}
+
 const typeHint = symbol => `For example: if ${symbol || 'CL'} was weak in November, how did ${symbol || 'CL'} do in December?`
 
 export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel, token, now, initialQuestion, onAskTara }) => {
@@ -539,6 +552,11 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
   const [savedMessage, setSavedMessage] = useState('')
   const [saving, setSaving] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(null)
+  const [share, setShare] = useState(null) // { key, id, url, image_url, sentence }
+  const [shareOpen, setShareOpen] = useState(false)
+  const [sharing, setSharing] = useState(false)
+  const [shareMessage, setShareMessage] = useState('')
+  const [confirmUnshare, setConfirmUnshare] = useState(false)
   const abortRef = useRef(null)
   const dialogRef = useRef(null)
   const inputRef = useRef(null)
@@ -716,6 +734,40 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
       })
       .catch(err => setSavedMessage(err?.message || 'This study could not be saved.'))
       .finally(() => setSaving(false))
+  }
+  const sharedCurrent = share && share.key === currentKey ? share : null
+  const shareCurrent = () => {
+    setShareMessage('')
+    setConfirmUnshare(false)
+    if (sharedCurrent) { setShareOpen(open => !open); return }
+    if (!study || !answer || sharing) return
+    setSharing(true)
+    const key = currentKey
+    shareStudy({ study: savedStudyOf(study), token })
+      .then(({ share: made }) => { setShare({ ...made, key }); setShareOpen(true) })
+      .catch(err => setShareMessage(err?.message || 'The share link could not be made.'))
+      .finally(() => setSharing(false))
+  }
+  const copyShareLink = () => {
+    if (!sharedCurrent) return
+    const done = () => setShareMessage('Link copied.')
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(sharedCurrent.url).then(done, () => setShareMessage('Select the link and copy it.'))
+    } else {
+      setShareMessage('Select the link and copy it.')
+    }
+  }
+  const nativeShare = () => {
+    if (!sharedCurrent || !navigator.share) return
+    navigator.share({ title: sharedCurrent.sentence, text: sharedCurrent.sentence, url: sharedCurrent.url }).catch(() => {})
+  }
+  const stopSharing = () => {
+    if (!sharedCurrent) return
+    if (!confirmUnshare) { setConfirmUnshare(true); return }
+    deleteSharedStudy({ id: sharedCurrent.id, token })
+      .then(() => { setShare(null); setShareOpen(false); setShareMessage('The shared page was deleted. The link no longer works.') })
+      .catch(err => setShareMessage(err?.message || 'The shared page could not be deleted.'))
+      .finally(() => setConfirmUnshare(false))
   }
   const runSaved = (item) => {
     const result = savedResults[item.id]
@@ -945,7 +997,10 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
                         <button type="button" className={`tw-study-start-over${savedCurrent ? ' tw-study-saved-on' : ''}`} disabled={saving || Boolean(savedCurrent)} onClick={saveCurrent}>
                           {savedCurrent ? '★ Saved' : saving ? 'Saving...' : '☆ Save'}
                         </button>
-                        <button type="button" className="tw-study-start-over" disabled={nothingToExport || makingPdf} onClick={savePdf}>{makingPdf ? 'Making PDF...' : 'Download PDF'}</button>
+                        <button type="button" className={`tw-study-start-over${sharedCurrent ? ' tw-study-saved-on' : ''}`} disabled={sharing} aria-expanded={Boolean(sharedCurrent && shareOpen)} onClick={shareCurrent}>
+                          {sharing ? 'Making link...' : 'Share'}
+                        </button>
+                        <button type="button" className="tw-study-start-over tw-study-wide-only" disabled={nothingToExport || makingPdf} onClick={savePdf}>{makingPdf ? 'Making PDF...' : 'Download PDF'}</button>
                         <button type="button" className="tw-study-start-over tw-study-wide-only" disabled={nothingToExport} onClick={() => setPrintCount(count => count + 1)}>Print</button>
                         <button type="button" className="tw-study-start-over tw-study-wide-only" disabled={nothingToExport} onClick={() => downloadCsv(session)}>Download CSV</button>
                         <button type="button" className="tw-study-start-over" onClick={startOver}>Start over</button>
@@ -953,6 +1008,29 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
                     </div>
                     <p className="tw-study-question-text">{studySentence(cleanSymbol, ranQuery)}</p>
                     <p className="tw-study-question-meta">Looking back {yearsLabel}</p>
+                    {shareMessage && <p role="status" className="tw-study-share-message">{shareMessage}</p>}
+                    {sharedCurrent && shareOpen && (
+                      <div className="tw-study-share" role="region" aria-label="Share this study">
+                        <img src={sharedCurrent.image_url} alt="The picture people see with your link" />
+                        <div className="tw-study-share-body">
+                          <p>Anyone with this link can see this answer, without signing in. The numbers stay as they are today. Search engines do not list it.</p>
+                          <div className="tw-study-share-link">
+                            <input readOnly aria-label="Share link" value={sharedCurrent.url} onFocus={event => event.target.select()} />
+                            <button type="button" className="tw-study-primary" onClick={copyShareLink}>Copy link</button>
+                          </div>
+                          <div className="tw-study-share-targets">
+                            {typeof navigator !== 'undefined' && navigator.share && (
+                              <button type="button" className="tw-study-start-over" onClick={nativeShare}>Share on this device</button>
+                            )}
+                            {shareTargets(sharedCurrent.url, sharedCurrent.sentence).map(target => (
+                              <a key={target.id} className="tw-study-start-over" href={target.href} target="_blank" rel="noopener noreferrer">{target.label}</a>
+                            ))}
+                            <a className="tw-study-start-over" href={sharedCurrent.url} target="_blank" rel="noopener noreferrer">Open page</a>
+                          </div>
+                          <button type="button" className="tw-study-session-remove" onClick={stopSharing}>{confirmUnshare ? 'Yes, delete the shared page' : 'Stop sharing'}</button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                   <div className="tw-study-checked">
                     <div className="tw-study-markets">

@@ -1,11 +1,11 @@
 import React from 'react'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import {
-  StudyDialog, addToSession, autoThenWindow, csvCell, studyCsv, studySessionEntry, buildStudyQuery, customWindow, lastCompletedMonth, lastCompletedQuarter,
+  StudyDialog, shareTargets, addToSession, autoThenWindow, csvCell, studyCsv, studySessionEntry, buildStudyQuery, customWindow, lastCompletedMonth, lastCompletedQuarter,
   quarterWindow, resolveWindow, studyChartData, studyChartGroups, studyChartRange, studyLiveLine, studyMeaning, studySentence, studyVerdict, studyViewerLink, studyYearsLabel,
 } from './StudyDialog'
 import { twFetch } from './twFetch'
-import { deleteSavedStudy, listSavedStudies, saveStudy } from './studyService'
+import { deleteSavedStudy, deleteSharedStudy, listSavedStudies, saveStudy, shareStudy } from './studyService'
 
 jest.mock('react-chartjs-2', () => {
   const React = require('react')
@@ -28,6 +28,8 @@ jest.mock('./studyService', () => ({
   listSavedStudies: jest.fn(async () => ({ studies: [] })),
   saveStudy: jest.fn(),
   deleteSavedStudy: jest.fn(),
+  shareStudy: jest.fn(),
+  deleteSharedStudy: jest.fn(),
 }))
 const pdfDoc = { texts: [] }
 jest.mock('jspdf', () => ({
@@ -442,4 +444,47 @@ test('saved studies: Save the answer, see it on the first screen with this year,
   fireEvent.click(screen.getByRole('button', { name: `Yes, delete: ${record.question}` }))
   await waitFor(() => expect(deleteSavedStudy).toHaveBeenCalledWith({ id: record.id, token: 'test-token' }))
   await waitFor(() => expect(screen.queryByRole('region', { name: 'Your saved studies' })).not.toBeInTheDocument())
+})
+
+test('Share makes a frozen link, shows the card and where to post it, and Stop sharing deletes it', async () => {
+  const made = { id: 'a1b2c3d4e5f6', created: '2026-12-02T18:05:00Z', sentence: 'When CL was down in November, what did CL do in December?',
+    url: 'https://tw2-dev.trxstat.com/s/a1b2c3d4e5f6/', image_url: 'https://tw2-dev.trxstat.com/s/a1b2c3d4e5f6/card.png' }
+  twFetch.mockResolvedValue(ok(fixture))
+  shareStudy.mockResolvedValue({ share: made, already: false })
+  deleteSharedStudy.mockResolvedValue({ shares: [] })
+  renderDialog()
+  fireEvent.click(screen.getByRole('button', { name: 'When CL was down in November, what did CL do in December?' }))
+  await screen.findAllByTestId('study-chart')
+  fireEvent.click(screen.getByRole('button', { name: 'Share' }))
+  const region = await screen.findByRole('region', { name: 'Share this study' })
+  // Only the study is sent: the server runs it again and writes its own words.
+  expect(shareStudy).toHaveBeenCalledTimes(1)
+  expect(Object.keys(shareStudy.mock.calls[0][0])).toEqual(['study', 'token'])
+  expect(shareStudy.mock.calls[0][0].study.when).toEqual({ mode: 'month', month: 11 })
+  expect(within(region).getByRole('img')).toHaveAttribute('src', made.image_url)
+  expect(within(region).getByLabelText('Share link')).toHaveValue(made.url)
+  const x = within(region).getByRole('link', { name: 'X' })
+  expect(x).toHaveAttribute('href', expect.stringContaining('https://x.com/intent/post?text='))
+  expect(x).toHaveAttribute('href', expect.stringContaining(`url=${encodeURIComponent(made.url)}`))
+  expect(x).toHaveAttribute('target', '_blank')
+  expect(within(region).getByRole('link', { name: 'Reddit' })).toHaveAttribute('href', expect.stringContaining('reddit.com/submit?url='))
+  // Share again: the same link, no second call.
+  fireEvent.click(screen.getByRole('button', { name: 'Share' }))
+  expect(screen.queryByRole('region', { name: 'Share this study' })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Share' }))
+  expect(shareStudy).toHaveBeenCalledTimes(1)
+  // Stop sharing asks once more.
+  fireEvent.click(within(screen.getByRole('region', { name: 'Share this study' })).getByRole('button', { name: 'Stop sharing' }))
+  expect(deleteSharedStudy).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Yes, delete the shared page' }))
+  await waitFor(() => expect(deleteSharedStudy).toHaveBeenCalledWith({ id: made.id, token: 'test-token' }))
+  expect(await screen.findByText('The shared page was deleted. The link no longer works.')).toBeInTheDocument()
+})
+
+test('share targets carry the question and the link', () => {
+  const targets = shareTargets('https://t.test/s/a1b2c3d4e5f6/', 'When CL was down in November, what did CL do in December?')
+  expect(targets.map(t => t.label)).toEqual(['X', 'StockTwits', 'Reddit', 'Email'])
+  const stocktwits = decodeURIComponent(targets[1].href.split('body=')[1])
+  expect(stocktwits).toBe('When CL was down in November, what did CL do in December? Here is what history says: https://t.test/s/a1b2c3d4e5f6/')
+  expect(targets[3].href.startsWith('mailto:?subject=When%20CL')).toBe(true)
 })

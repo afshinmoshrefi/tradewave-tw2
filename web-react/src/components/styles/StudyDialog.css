@@ -209,3 +209,20 @@
 .tw-study-saved-actions { display: flex; gap: 8px; margin-top: 6px; }
 .tw-study-saved-actions .tw-study-primary { padding: 4px 14px; font-size: 13px; }
 .tw-study-saved-on { color: #e88928; border-color: #e88928; }
+
+/* Share: the card people will see, the link, and where to post it. */
+.tw-study-share { display: flex; gap: 14px; margin-top: 12px; padding: 12px; border: 1px solid var(--study-border); border-radius: 10px; background: var(--study-card); }
+.tw-study-share img { flex: 0 0 240px; width: 240px; height: auto; align-self: flex-start; border-radius: 6px; }
+.tw-study-share-body { flex: 1; min-width: 0; display: grid; gap: 9px; }
+.tw-study-share-body p { margin: 0; color: var(--study-muted); font-size: 13px; }
+.tw-study-share-link { display: flex; gap: 8px; }
+.tw-study-share-link input { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid var(--study-border); border-radius: 8px; color: var(--study-text); background: var(--study-bg); font: inherit; font-size: 14px; }
+.tw-study-share-targets { display: flex; flex-wrap: wrap; gap: 6px; }
+.tw-study-share-targets a { text-decoration: none; }
+.tw-study-share-body .tw-study-session-remove { justify-self: start; }
+.tw-study-share-message { margin: 6px 0 0; color: var(--study-muted); font-size: 13px; }
+@media (max-width: 700px) {
+  .tw-study-share { flex-direction: column; }
+  .tw-study-share img { width: 100%; flex-basis: auto; }
+  .tw-study-share-link { flex-direction: column; }
+}

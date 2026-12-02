@@ -96,3 +96,23 @@ export const saveStudy = ({ question, study, token }) => savedRequest('', token,
   body: JSON.stringify({ question, study }),
 })
 export const deleteSavedStudy = ({ id, token }) => savedRequest(`/${encodeURIComponent(id)}`, token, { method: 'DELETE' })
+
+// Shared studies: the appserver runs /Study again, freezes the engine's numbers and
+// its own sentences, and the web tier writes a public page at /s/<id>/ (noindex).
+const shareRequest = async (path, token, options = {}) => {
+  const response = await twFetch(`${appserverURL()}/StudyShare${path}?${new URLSearchParams({ token: token || '' })}`, options)
+  let body = null
+  try { body = await response.json() } catch (_) { body = null }
+  if (!response.ok) {
+    const serverMessage = typeof body?.error === 'string' && body.error.trim() ? body.error.trim() : ''
+    throw new StudyError(serverMessage || FALLBACK_MESSAGES[response.status] || GENERIC_MESSAGE, response.status)
+  }
+  if (!body || !(body.share?.url || Array.isArray(body.shares))) throw new StudyError('The share link could not be made.', response.status)
+  return body
+}
+export const shareStudy = ({ study, token }) => shareRequest('', token, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ study }),
+})
+export const deleteSharedStudy = ({ id, token }) => shareRequest(`/${encodeURIComponent(id)}`, token, { method: 'DELETE' })
