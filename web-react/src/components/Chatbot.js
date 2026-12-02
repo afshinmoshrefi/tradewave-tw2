@@ -1133,6 +1133,45 @@ function Chatbot(props) {
                     </span>
                   </button>
                 ))}
+                {typeof props.OpenStudyQuestion === 'function' && (() => {
+                  const symbol = currentPatternContext?.symbol || 'SPX';
+                  const example = `When ${symbol} was down in November, what did ${symbol} do in December?`;
+                  return (
+                    <button
+                      key="tara-what-if"
+                      type="button"
+                      className="tara-what-if-card"
+                      onClick={() => props.OpenStudyQuestion(example)}
+                      disabled={isLoading}
+                      tabIndex={guidedQuestionsExpanded ? 0 : -1}
+                      title={`${example} (opens Ask a Question)`}
+                      style={{
+                        flex: '1 1 150px',
+                        minWidth: 0,
+                        padding: '5px 7px',
+                        textAlign: 'left',
+                        cursor: isLoading ? 'default' : 'pointer',
+                        color: tc.text,
+                        backgroundColor: tc.statValueBg,
+                        border: '1px solid ' + tc.inputBorder,
+                        borderRadius: '5px',
+                      }}
+                    >
+                      <span style={{ display: 'block', fontWeight: 700, fontSize: 'clamp(11px, 0.68vw, 13px)' }}>
+                        Test a what-if
+                      </span>
+                      <span style={{
+                        display: 'block',
+                        marginTop: '2px',
+                        color: tc.textSecondary,
+                        fontSize: 'clamp(10px, 0.62vw, 12px)',
+                        lineHeight: 1.25,
+                      }}>
+                        {`"${example}"`}
+                      </span>
+                    </button>
+                  );
+                })()}
               </div>
             </div>
           </div>
@@ -1183,18 +1222,6 @@ function Chatbot(props) {
           Send
         </button>
       </div>
-      {typeof props.OpenStudyQuestion === 'function' && (
-        <div className="tara-study-door" style={{ backgroundColor: tc.panelBg, color: tc.textSecondary }}>
-          <span>{`Test a what-if, like "when ${currentPatternContext?.symbol || 'SPX'} was down in November, what did December do?"`}</span>
-          <button
-            type="button"
-            onClick={() => props.OpenStudyQuestion('')}
-            style={{ color: tc.text, backgroundColor: tc.statValueBg, borderColor: tc.inputBorder }}
-          >
-            Ask a Question
-          </button>
-        </div>
-      )}
 
       {showTrendPopup && <TrendScorePopup onClose={() => setShowTrendPopup(false)} iconRect={null} />}
       {showSharpePopup && <SharpeRatioPopup onClose={() => setShowSharpePopup(false)} iconRect={null} />}

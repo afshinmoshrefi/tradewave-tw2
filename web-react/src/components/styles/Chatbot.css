@@ -132,23 +132,3 @@
   color: var(--tara-analysis-muted);
 }
 
-/* The door to Ask a Question (TW-TASK-0038): one steady line under Tara's message box. */
-.tara-study-door {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 0 6px 6px;
-  font-size: clamp(10px, 0.62vw, 12px);
-  line-height: 1.25;
-}
-.tara-study-door span { min-width: 0; }
-.tara-study-door button {
-  flex: none;
-  padding: 4px 10px;
-  border: 1px solid;
-  border-radius: 999px;
-  font-size: clamp(10.5px, 0.66vw, 12.5px);
-  font-weight: 700;
-  cursor: pointer;
-}

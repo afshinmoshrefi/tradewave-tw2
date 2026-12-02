@@ -156,14 +156,13 @@ test('a failed graph load offers retry guidance instead of advancing', async () 
   expect(screen.getByText(/I have not marked it as loaded/i)).toBeInTheDocument();
 });
 
-test('a steady Ask a Question line under the message box opens the study dialog empty', () => {
+test('a Test a what-if card next to Tara\'s suggestions opens Ask a Question with that question', () => {
   const open = jest.fn();
   render(
     <UserContext.Provider value={{ token: 'test-token', resourceObj: [] }}>
       <Chatbot {...baseProps} BeginTaraViewAction={jest.fn()} OpenStudyQuestion={open} />
     </UserContext.Provider>,
   );
-  expect(screen.getByText('Test a what-if, like "when AAPL was down in November, what did December do?"')).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Ask a Question' }));
-  expect(open).toHaveBeenCalledWith('');
+  fireEvent.click(screen.getByRole('button', { name: /opens Ask a Question/ }));
+  expect(open).toHaveBeenCalledWith('When AAPL was down in November, what did AAPL do in December?');
 });
