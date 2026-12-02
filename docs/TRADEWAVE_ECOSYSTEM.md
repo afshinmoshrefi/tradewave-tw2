@@ -217,9 +217,11 @@ Gotcha (fixed e0243b62): an in-process call to a Flask view inside
 its `after_this_request` hooks never run; ChartData4's single-flight lock then stayed
 for its 115 s TTL and the next identical study waited 10 s per engine call.
 Doors (2026-12-02): an analysis expert advised moving Ask a Question next to Tara because
-they overlap. Desktop now has a steady line under Tara's message box ("Test a what-if, like
-..." + Ask a Question button, `.tara-study-door` in `Chatbot.js`) that calls
-`OpenStudyQuestion('')` (empty text = open the dialog with no question); the dialog title
+they overlap. Desktop now has a "Test a what-if" card after Tara's suggested-question cards
+(`.tara-what-if-card` in `Chatbot.js`) that calls `OpenStudyQuestion(example)` with
+"When {symbol} was down in November, what did {symbol} do in December?", so one tap runs a
+real study. (A first try, a loose line under the message box, read as confusing to the owner
+and was removed; `OpenStudyQuestion('')` still opens the dialog empty.) The dialog title
 shows a "with Tara" tag when Tara exists. The Analysis menu entry stays for now (owner:
 "keep it in analysis for a day or two until this whole thing works well"); phones keep the
 More-row button until Tara is on mobile.
