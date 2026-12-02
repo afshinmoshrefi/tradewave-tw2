@@ -174,7 +174,14 @@ what/how ... do/did) before the model; on a match it returns a fixed reply and
 `open_study: {text}` (protocol trace `study_handoff`). `Chatbot.js` calls
 `OpenStudyQuestion(text)` (App state `studyRequest {text,id}`), `SeasonalBarChart` opens
 the dialog with `initialQuestion`, and the dialog asks it at once. The first Study screen
-shows "Not sure what to ask? Ask Tara" (desktop; Tara is not on mobile). Owner rule: Tara
+shows "Not sure what to ask? Ask Tara" (desktop; Tara is not on mobile). Phones: portrait
+hides the toolbar Analysis menu (`displayElement[7..11]` in `SeasonalBarChart.js`), so the
+More row (the white down arrow next to the chart icon, not a hamburger) wraps and ends with
+an "Ask a Question" button; on phones the dialog keeps Save / Download PDF / Start over in
+the header (Print and CSV stay in the session list) and the compare table becomes cards.
+Gotcha: `TableBox.css` gives every `th` `height: 4vh`; reset it when a `th` must grow.
+Phone tests must tap visible controls (`page.touchscreen.tap`), never set a hidden
+`<select>` by script: that hid this missing entry once. Owner rule: Tara
 reads lists and opens screens; screens compute and save.
 
 Saved studies (`appserver/appserver/study_saved.py`, owner-approved storage): Redis db2
