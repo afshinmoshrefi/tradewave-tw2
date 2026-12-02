@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom'
 import { Bar } from 'react-chartjs-2'
 import { themeColors } from './Common'
 import { askStudyQuestion, fetchStudy } from './studyService'
+import { downloadStudyPdf } from './studyPdf'
 import './styles/StudyDialog.css'
 
 // TradeWave Study dialog: "When SYMBOL was down (or up) in window A, what did
@@ -519,6 +520,7 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
   const [session, setSession] = useState(loadSession)
   const [currentId, setCurrentId] = useState(null)
   const [printCount, setPrintCount] = useState(0)
+  const [makingPdf, setMakingPdf] = useState(false)
   const abortRef = useRef(null)
   const dialogRef = useRef(null)
   const inputRef = useRef(null)
@@ -618,6 +620,18 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
   // The list shows when it holds anything besides the answer on screen.
   const showList = session.length > 1 || (session.length === 1 && session[0].id !== currentId)
   const nothingToExport = session.length === 0
+  // A real PDF file, for systems without "Save as PDF" in the print window.
+  const savePdf = () => {
+    if (makingPdf || !session.length) return
+    setMakingPdf(true)
+    setError('')
+    downloadStudyPdf(session, entry => ({
+      verdict: studyVerdict(entry.response, entry.query),
+      meaning: studyMeaning(entry.response, entry.query),
+    }))
+      .catch(() => setError('The PDF could not be made. Please try Print instead.'))
+      .finally(() => setMakingPdf(false))
+  }
 
   useEffect(() => {
     try { window.sessionStorage.setItem(SESSION_KEY, JSON.stringify(session)) } catch (_) { /* storage full or blocked: the list still works */ }
@@ -791,7 +805,8 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
                 <div className="tw-study-session" aria-label="Your studies this session" role="region">
                   <div className="tw-study-session-top">
                     <h4>Your Studies This Session ({session.length})</h4>
-                    <button type="button" className="tw-study-start-over" onClick={() => setPrintCount(count => count + 1)}>Print or PDF</button>
+                    <button type="button" className="tw-study-start-over" disabled={makingPdf} onClick={savePdf}>{makingPdf ? 'Making PDF...' : 'Download PDF'}</button>
+                    <button type="button" className="tw-study-start-over" onClick={() => setPrintCount(count => count + 1)}>Print</button>
                     <button type="button" className="tw-study-start-over" onClick={() => downloadCsv(session)}>Download CSV</button>
                     <button type="button" className="tw-study-start-over" onClick={() => setSession([])}>Clear list</button>
                   </div>
@@ -821,7 +836,8 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
                     <div className="tw-study-question-top">
                       <p className="tw-study-question-tag">{askedCount > 1 ? 'Your new question' : 'Your question'}</p>
                       <div className="tw-study-tools">
-                        <button type="button" className="tw-study-start-over" disabled={nothingToExport} onClick={() => setPrintCount(count => count + 1)}>Print or PDF</button>
+                        <button type="button" className="tw-study-start-over" disabled={nothingToExport || makingPdf} onClick={savePdf}>{makingPdf ? 'Making PDF...' : 'Download PDF'}</button>
+                        <button type="button" className="tw-study-start-over" disabled={nothingToExport} onClick={() => setPrintCount(count => count + 1)}>Print</button>
                         <button type="button" className="tw-study-start-over" disabled={nothingToExport} onClick={() => downloadCsv(session)}>Download CSV</button>
                         <button type="button" className="tw-study-start-over" onClick={startOver}>Start over</button>
                       </div>

@@ -22,6 +22,21 @@ jest.mock('react-chartjs-2', () => {
   }
 })
 jest.mock('./twFetch', () => ({ twFetch: jest.fn() }))
+const pdfDoc = { texts: [] }
+jest.mock('jspdf', () => ({
+  jsPDF: jest.fn().mockImplementation(() => {
+    pdfDoc.texts = []
+    pdfDoc.saved = ''
+    return {
+      internal: { pageSize: { getWidth: () => 612, getHeight: () => 792 } },
+      setFont: () => {}, setFontSize: () => {}, setTextColor: () => {}, setDrawColor: () => {}, setFillColor: () => {},
+      line: () => {}, rect: () => {}, addPage: () => {},
+      splitTextToSize: text => [text],
+      text: (value) => { pdfDoc.texts.push([].concat(value).join(' ')) },
+      save: (name) => { pdfDoc.saved = name },
+    }
+  }),
+}), { virtual: false })
 
 const DEC_1_2026 = new Date('2026-12-01T15:00:00Z')
 const stats = (count, up, pctUp, average, median) => ({ count, up, down: count - up, pct_up: pctUp, average, median })
@@ -290,7 +305,7 @@ test('every study stays in a session list to compare, show again, print and down
   expect(screen.getByText('When CL was down in November, what did CL do in December?', { selector: '.tw-study-question-text' })).toBeInTheDocument()
   expect(twFetch.mock.calls.length).toBe(calls)
   // Print shows only the print view, with both studies.
-  fireEvent.click(screen.getByRole('button', { name: 'Print or PDF' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Print' }))
   await waitFor(() => expect(window.print).toHaveBeenCalledTimes(1))
   expect(document.body.classList.contains('tw-study-printing')).toBe(true)
   expect(screen.getByRole('heading', { name: '1. When CL was down in November, what did CL do in December?' })).toBeInTheDocument()
@@ -342,7 +357,7 @@ test('a study can be removed from the list, and print and CSV use only what is l
   fireEvent.click(await screen.findByRole('button', { name: 'Remove: When CL was down in November, what did CL do in December?' }))
   // One study left, and it is on screen: the list hides.
   expect(screen.queryByRole('region', { name: 'Your studies this session' })).not.toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Print or PDF' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Print' }))
   await waitFor(() => expect(window.print).toHaveBeenCalledTimes(1))
   expect(screen.queryByRole('heading', { name: /^1\. / })).not.toBeInTheDocument()
   expect(screen.getByRole('heading', { name: 'When CL was up in November, what did CL do in December?' })).toBeInTheDocument()
@@ -351,4 +366,22 @@ test('a study can be removed from the list, and print and CSV use only what is l
   fireEvent.click(screen.getByRole('button', { name: 'Start over' }))
   fireEvent.click(screen.getByRole('button', { name: 'Remove: When CL was up in November, what did CL do in December?' }))
   expect(screen.queryByRole('region', { name: 'Your studies this session' })).not.toBeInTheDocument()
+})
+
+
+test('Download PDF saves a real PDF file of every study in the list', async () => {
+  twFetch.mockResolvedValue(ok(fixture))
+  renderDialog()
+  fireEvent.click(screen.getByRole('button', { name: 'When CL was down in November, what did CL do in December?' }))
+  await screen.findAllByTestId('study-chart')
+  fireEvent.click(screen.getByRole('button', { name: 'What if CL November was up?' }))
+  await screen.findByRole('region', { name: 'Your studies this session' })
+  fireEvent.click(screen.getByRole('button', { name: 'Download PDF' }))
+  await waitFor(() => expect(pdfDoc.saved).toMatch(/^tradewave-study-\d{4}-\d{2}-\d{2}\.pdf$/))
+  expect(pdfDoc.texts).toContain('1. When CL was down in November, what did CL do in December?')
+  expect(pdfDoc.texts).toContain('2. When CL was up in November, what did CL do in December?')
+  expect(pdfDoc.texts).toContain('CL November was down in 13 of 20 years. In those 13 years, CL December rose 6 times (46%), average -1.78%.')
+  expect(pdfDoc.texts).toContain('+7.47%')
+  expect(pdfDoc.texts).toContain('13 of 20')
+  expect(screen.getByRole('button', { name: 'Download PDF' })).toBeEnabled()
 })
