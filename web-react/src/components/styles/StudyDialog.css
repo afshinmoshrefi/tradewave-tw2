@@ -226,3 +226,4 @@
   .tw-study-share img { width: 100%; flex-basis: auto; }
   .tw-study-share-link { flex-direction: column; }
 }
+.tw-study-with-tara { margin-left: 10px; padding: 2px 8px; border: 1px solid var(--study-border); border-radius: 999px; color: var(--study-muted); font-size: 12px; font-weight: 600; vertical-align: middle; }

@@ -924,7 +924,7 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
         }}
       >
         <header className="tw-study-header">
-          <h2>Ask a Question</h2>
+          <h2>Ask a Question{onAskTara && <span className="tw-study-with-tara">with Tara</span>}</h2>
           <button type="button" className="tw-study-close" aria-label="Close Ask a Question" onClick={onClose}>×</button>
         </header>
         <div className="tw-study-body" ref={bodyRef}>

@@ -1183,6 +1183,18 @@ function Chatbot(props) {
           Send
         </button>
       </div>
+      {typeof props.OpenStudyQuestion === 'function' && (
+        <div className="tara-study-door" style={{ backgroundColor: tc.panelBg, color: tc.textSecondary }}>
+          <span>{`Test a what-if, like "when ${currentPatternContext?.symbol || 'SPX'} was down in November, what did December do?"`}</span>
+          <button
+            type="button"
+            onClick={() => props.OpenStudyQuestion('')}
+            style={{ color: tc.text, backgroundColor: tc.statValueBg, borderColor: tc.inputBorder }}
+          >
+            Ask a Question
+          </button>
+        </div>
+      )}
 
       {showTrendPopup && <TrendScorePopup onClose={() => setShowTrendPopup(false)} iconRect={null} />}
       {showSharpePopup && <SharpeRatioPopup onClose={() => setShowSharpePopup(false)} iconRect={null} />}

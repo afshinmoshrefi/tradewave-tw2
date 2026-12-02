@@ -134,9 +134,10 @@ const SeasonalBarChart = (props) => {
   const [showStudy, setShowStudy] = useState(false)
   // A question Tara handed over ({ text, id }); the dialog asks it when it opens.
   const [studyQuestion, setStudyQuestion] = useState(null)
+  // An empty text just opens the dialog (Tara's "Ask a Question" line).
   useEffect(() => {
-    if (!props.studyRequest?.text) return
-    setStudyQuestion(props.studyRequest)
+    if (!props.studyRequest?.id) return
+    setStudyQuestion(props.studyRequest.text ? props.studyRequest : null)
     setShowStudy(true)
   }, [props.studyRequest?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const [reportNotice, setReportNotice] = useState(null)
