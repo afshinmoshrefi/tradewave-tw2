@@ -195,9 +195,29 @@ only): `GET /StudySaved`, `POST /StudySaved {question, study}`, `DELETE
 UI: Save/Saved in the question header; the first screen lists saved studies newest first,
 runs the newest 6 fresh to show current numbers and this year's state ("Condition met
 this year" in orange); Run shows the fresh answer, Delete asks once more.
-Planned: share = frozen copy under `study_share_{id}` + image card + link (X, StockTwits,
-Reddit, Email, Copy link; phone share sheet; not TradingView, whose rules ban links);
-remind/alerts via `alert`; MCP `run_study`; Tara read access to saved studies.
+Shared studies (`appserver/appserver/study_share.py`, live on dev 2026-12-02; owner
+decisions: public without login, `noindex`, kept until the owner deletes it):
+`POST /StudyShare {study}` runs `/Study` in-process with the user's own token (plan rules
+apply; every number is the engine's), builds every sentence on the server with
+`study_text.py` (a line-for-line port of the dialog formatters, pinned by
+`tests/test_study_text.py`; browser text is never published), and stores Redis db2
+`study_share_{id}` = `{id, created, user, study, text, response}` plus the owner list
+`user_study_shares_{user}`. `id` = 12 hex and is the public address `/s/{id}/`. It then
+calls web `/internal/render_study_share` (X-Service-Key, synchronous, shares
+`_RENDER_SEM`), which writes `/var/www/tradewave/s/{id}/index.html` + `card.png`
+(1200x630 og:image, matplotlib) via `web/study_share_renderer.py`; nginx's catch-all
+serves it, no nginx change. Same study the same day = same link. Limits: 20 new shares
+a day (admins exempt), 500 kept. `DELETE /StudyShare/<id>` removes the page first
+(`/internal/delete_study_share`) and keeps the record if that fails. `GET /StudyShare`
+lists the owner's links. UI: Share in the question header opens a panel (card, Copy
+link, X intent, StockTwits `widgets/share?body=` (unofficial URL), Reddit submit, Email,
+"Share on this device" where `navigator.share` exists, Stop sharing with a confirm).
+Gotcha (fixed e0243b62): an in-process call to a Flask view inside
+`test_request_context` must end with `app.process_response(app.make_response(rv))`, or
+its `after_this_request` hooks never run; ChartData4's single-flight lock then stayed
+for its 115 s TTL and the next identical study waited 10 s per engine call.
+Planned: remind/alerts via `alert`; MCP `run_study`; Tara read access to saved studies;
+a "My shared links" list in the dialog (the GET route exists).
 
 ## 2. TW1 (the system being replaced)
 
