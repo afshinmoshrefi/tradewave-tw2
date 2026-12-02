@@ -318,3 +318,16 @@ test('the CSV has one row per year of each study and plain-text cells', () => {
   expect(csvCell('=HYPERLINK("x")')).toBe(`"'=HYPERLINK(""x"")"`)
   expect(csvCell(-2.5)).toBe('-2.5')
 })
+
+test('a question Tara hands over is asked at once, and the first screen offers Ask Tara', async () => {
+  twFetch.mockImplementation(async url => (url.includes('/StudyQuestion') ? ok({ ok: true, study: typedStudy() }) : ok(fixture)))
+  const onAskTara = jest.fn()
+  renderDialog({ onAskTara })
+  fireEvent.click(screen.getByRole('button', { name: 'Ask Tara' }))
+  expect(onAskTara).toHaveBeenCalledTimes(1)
+  renderDialog({ initialQuestion: { text: 'When CL was down in November, what did XOM do in December?', id: 1 } })
+  await waitFor(() => expect(twFetch.mock.calls.some(call => call[0].includes('/StudyQuestion'))).toBe(true))
+  const sent = JSON.parse(twFetch.mock.calls.find(call => call[0].includes('/StudyQuestion'))[1].body)
+  expect(sent.text).toBe('When CL was down in November, what did XOM do in December?')
+  expect(await screen.findByText('When CL was down in November, what did XOM do in December?', { selector: '.tw-study-question-text' })).toBeInTheDocument()
+})

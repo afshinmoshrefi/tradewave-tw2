@@ -499,7 +499,7 @@ const studySides = (study) => {
 
 const typeHint = symbol => `For example: if ${symbol || 'CL'} was weak in November, how did ${symbol || 'CL'} do in December?`
 
-export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel, token, now }) => {
+export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel, token, now, initialQuestion, onAskTara }) => {
   const tc = useMemo(() => themeColors(UITheme), [UITheme])
   const cleanSymbol = String(symbol || '').trim().toUpperCase()
   const [text, setText] = useState('')
@@ -560,7 +560,9 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
 
   const ask = (event) => {
     event.preventDefault()
-    const question = text.trim()
+    askText(text.trim())
+  }
+  const askText = (question) => {
     if (!question || !ready || busy) return
     const controller = startRequest()
     setAsking(true)
@@ -636,6 +638,13 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
     }
     runStudy(next)
   }
+
+  // A question Tara handed over is asked as soon as the dialog is ready.
+  useEffect(() => {
+    if (!initialQuestion?.text || !ready) return
+    setText(initialQuestion.text)
+    askText(initialQuestion.text.trim())
+  }, [initialQuestion?.id, ready]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // A new answer starts at the top, so "I checked" shows the new question.
   useEffect(() => { if (bodyRef.current) bodyRef.current.scrollTop = 0 }, [answer])
@@ -788,6 +797,9 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
                       <li key={starter.id}><button type="button" className="tw-study-starter" disabled={busy} onClick={() => chooseStarter(starter)}>{starterQuestion(starter, now, cleanSymbol, resourceID)}</button></li>
                     ))}
                   </ul>
+                  {onAskTara && (
+                    <p className="tw-study-tara-hint">Not sure what to ask? <button type="button" className="tw-study-start-over" onClick={onAskTara}>Ask Tara</button></p>
+                  )}
                 </div>
               )}
 

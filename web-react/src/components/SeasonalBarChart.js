@@ -132,6 +132,13 @@ const SeasonalBarChart = (props) => {
   const [showSymbolComparison, setShowSymbolComparison] = useState(false)
   const [showBuyHoldAcrossTime, setShowBuyHoldAcrossTime] = useState(false)
   const [showStudy, setShowStudy] = useState(false)
+  // A question Tara handed over ({ text, id }); the dialog asks it when it opens.
+  const [studyQuestion, setStudyQuestion] = useState(null)
+  useEffect(() => {
+    if (!props.studyRequest?.text) return
+    setStudyQuestion(props.studyRequest)
+    setShowStudy(true)
+  }, [props.studyRequest?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const [reportNotice, setReportNotice] = useState(null)
   const [rangeComparisonState, setRangeComparisonState] = useState(null)
   const [rangeComparisonNoticeHidden, setRangeComparisonNoticeHidden] = useState(false)
@@ -3662,7 +3669,11 @@ const SeasonalBarChart = (props) => {
       />}
 
       {showStudy && <StudyDialog
-        onClose={() => setShowStudy(false)}
+        onClose={() => { setShowStudy(false); setStudyQuestion(null) }}
+        initialQuestion={studyQuestion}
+        onAskTara={typeof props.SetShowChatbot === 'function' && !rdd.isMobile
+          ? () => { setShowStudy(false); setStudyQuestion(null); props.SetShowChatbot(true) }
+          : undefined}
         UITheme={props.UITheme}
         resourceID={marketId}
         symbol={props.symbol}

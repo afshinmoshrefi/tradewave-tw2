@@ -46,7 +46,7 @@ import {
   taraStarterQuestions,
 } from './taraGuidedQuestions';
 
-const TARA_INTRO_MESSAGE = "Hi, I'm <b>Tara</b>. Tell me what you want to accomplish, or choose a guided question below. I can help you find historical seasonal opportunities, study a ticker's evidence and weak periods, or learn the long-term Buy &amp; Hold workflow.";
+const TARA_INTRO_MESSAGE = "Hi, I'm <b>Tara</b>. Tell me what you want to accomplish, or choose a guided question below. I can help you find historical seasonal opportunities, study a ticker's evidence and weak periods, or learn the long-term Buy &amp; Hold workflow. Testing a what-if, like <i>when SPX was down in November, what did XOM do in December?</i> I'll open Ask a Question for it.";
 const TARA_GUIDED_QUESTIONS_EXPANDED_KEY = 'taraGuidedQuestionsExpanded';
 
 const CHATBOT_DERIVED_STAT_KEYS = [
@@ -623,6 +623,9 @@ function Chatbot(props) {
           finishRequest();
           return;
         }
+        // Tara -> Ask a Question: a what-if study opens the Study screen with the text.
+        const studyText = data.open_study && typeof data.open_study.text === 'string' ? data.open_study.text : '';
+        if (studyText && typeof props.OpenStudyQuestion === 'function') props.OpenStudyQuestion(studyText);
         // Auto-open popups: check LLM response first, then fall back to keyword matching on the user question
         const hasAction = reply.includes('data-action=');
         const hasMFEMAEViewAction = Array.isArray(data.actions) && data.actions.some(action => (

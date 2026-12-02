@@ -2035,3 +2035,22 @@ def test_research_capability_boundary_precedes_scan_and_chart_shortcuts(audit_ap
     body = response.get_json()
     assert marker in body["reply"]
     assert body["actions"] == []
+
+
+def test_what_if_study_question_opens_ask_a_question(audit_app):
+    question = "When SPX was down in November, what did XOM do in December?"
+    response = audit_app.test_client().post("/chatbot/chat", json={
+        "token": _token(audit_app),
+        "message": question,
+        "history": [],
+        "wave_viewer": {},
+        "opportunities": [],
+    })
+
+    assert response.status_code == 200
+    body = response.get_json()
+    assert body["open_study"] == {"text": question}
+    assert "Ask a Question" in body["reply"]
+    assert body["actions"] == []
+    row = json.loads(open(chatbot.QUESTION_LOG, encoding="utf-8").readline())
+    assert row["protocol_trace"] == [{"event": "study_handoff"}]

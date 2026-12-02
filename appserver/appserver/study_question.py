@@ -446,3 +446,30 @@ def register_study_question(app, *, check_for_token, limiter, market_today, look
         return response
 
     return study_question
+
+
+# ---- Tara -> Ask a Question handoff -------------------------------------------
+# Tara does not answer a what-if study in chat. When a chat message has the Study
+# shape ("when/if X was down/up in <period>, what/how did Y do ..."), Tara opens
+# Ask a Question with the text and the Study screen computes the answer.
+_HANDOFF_CUE = re.compile(r"\b(?:when|if|after|following)\b", re.I)
+_HANDOFF_CONDITION = re.compile(
+    r"\b(?:down|up|weak|strong|bad|good|red|green|fell|fall|falls|rose|rise|rises|dropped|"
+    r"drops?|rall(?:y|ied|ies)|lost|loss|gain(?:ed|s)?|negative|positive|sold off|sell[- ]?off)\b", re.I)
+_HANDOFF_OUTCOME = re.compile(
+    r"\b(?:what|how)\b.{0,80}?\b(?:do|did|does|perform(?:ed|s)?|go|goes|went|fare[sd]?|behave[sd]?)\b", re.I)
+_HANDOFF_PERIOD = re.compile(
+    r"\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|june?|july?|aug(?:ust)?|"
+    r"sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|q[1-4]|"
+    r"(?:first|second|third|fourth|1st|2nd|3rd|4th) quarter|last (?:month|quarter))\b", re.I)
+_HANDOFF_MAY = re.compile(r"\bMay\b")   # the month, not the verb
+
+
+def is_study_question(text):
+    """True when a chat message is a what-if Study question for Ask a Question."""
+    text = (text or '').strip()
+    if not text or len(text) > MAX_QUESTION_CHARS:
+        return False
+    has_period = bool(_HANDOFF_PERIOD.search(text) or _HANDOFF_MAY.search(text))
+    return bool(has_period and _HANDOFF_CUE.search(text) and _HANDOFF_CONDITION.search(text)
+                and _HANDOFF_OUTCOME.search(text))

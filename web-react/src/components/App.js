@@ -629,6 +629,7 @@ const App = () => {
   const [chatbotIconBlink, SetChatbotIconBlink] = useState(false);
   const [chatbotPendingTip, SetChatbotPendingTip] = useState(null);
   const [chatbotPrefill, SetChatbotPrefill] = useState(null); // home-page "ask Tara" question to auto-send (desktop)
+  const [studyRequest, SetStudyRequest] = useState(null); // Tara -> Ask a Question handoff: { text, id }
   const [activeAnalysisReport, SetActiveAnalysisReport] = useState(null);
   const [taraReportExplainRequest, SetTaraReportExplainRequest] = useState(null);
   const [askMobileNote, SetAskMobileNote] = useState(false);  // mobile note when home asks Tara but no chat UI exists
@@ -1990,6 +1991,7 @@ const App = () => {
     chatbotIconBlink,
     chatbotPendingTip,
     chatbotPrefill,
+    studyRequest,
     activeAnalysisReport,
     taraReportExplainRequest,
     taraActionState,
@@ -2159,6 +2161,7 @@ const App = () => {
     SetChatbotIconBlink,
     SetChatbotPendingTip,
     SetChatbotPrefill,
+    OpenStudyQuestion: (text) => SetStudyRequest({ text, id: Date.now() }),
     SetActiveAnalysisReport,
     SetTaraReportExplainRequest,
     RequestTaraReportExplanation: requestTaraReportExplanation,

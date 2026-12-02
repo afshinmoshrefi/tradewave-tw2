@@ -116,6 +116,13 @@ from tara_runtime_policy import (
     PRIMARY_PROVIDER,
 )
 from tara_release_fingerprint import runtime_fingerprint
+from study_question import is_study_question
+
+STUDY_HANDOFF_REPLY = (
+    "That is a what-if question, so I opened <b>Ask a Question</b> for it. "
+    "It checks every past year with TradeWave's own numbers and shows the proof year by year. "
+    "You can ask follow-ups there."
+)
 
 
 # -----------------------------------------------------------------
@@ -1238,7 +1245,7 @@ def _prepare_audited_actions(user_id, turn_id, actions):
 def _finalize_chat_response(user_id, turn_id, question, reply, wave_viewer,
                             actions=None, messages_or_text=None,
                             protocol_trace=None, provider='unknown',
-                            analysis_report=None):
+                            analysis_report=None, open_study=None):
     """Audit and return one consistent Tara response envelope."""
     # Every answer leaves through here, so this is where an advice-shaped question is
     # guaranteed its required disclaimer whichever path produced the reply.
@@ -1273,6 +1280,8 @@ def _finalize_chat_response(user_id, turn_id, question, reply, wave_viewer,
             analysis_report=analysis_report,
         ),
         'turn_id': turn_id,
+        # Tara -> Ask a Question: the app opens the Study screen with this text.
+        **({'open_study': open_study} if open_study else {}),
     })
 
 #-------------------------------------------------------------------------------------------------------------------
@@ -2559,6 +2568,16 @@ def chat():
             actions=[], messages_or_text=user_message,
             protocol_trace=[{'event': 'research_capability_boundary'}],
             provider='deterministic', analysis_report=analysis_report,
+        )
+
+    # A what-if Study question goes to Ask a Question, which computes it from the
+    # engine and shows the proof year by year. Tara never answers it in chat text.
+    if analysis_report is None and is_study_question(user_message):
+        return _finalize_chat_response(
+            user_id, turn_id, user_message, STUDY_HANDOFF_REPLY, wave_viewer,
+            actions=[], messages_or_text=user_message,
+            protocol_trace=[{'event': 'study_handoff'}],
+            provider='deterministic', open_study={'text': user_message.strip()},
         )
 
     if analysis_report is not None:

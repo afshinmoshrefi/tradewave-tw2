@@ -174,3 +174,7 @@
   .tw-study-print-bar.down { background: #d0453a; }
   .tw-study-print-date, .tw-study-print-note { color: #444; font-size: 9pt; }
 }
+
+/* Not sure what to ask? Ask Tara. */
+.tw-study-tara-hint { margin-top: 12px !important; color: var(--study-muted); font-size: 13.5px; }
+.tw-study-tara-hint .tw-study-start-over { margin-left: 6px; }

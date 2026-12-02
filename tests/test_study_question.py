@@ -291,3 +291,27 @@ def test_a_cycle_follow_up_ignores_the_copied_old_count():
     previous = {**_study(), 'years': '20', 'pe': 'cons'}
     follow = _parse({'supported': True, 'study': _study(pe='pe2', years=20)}, previous)['study']
     assert follow['years'] == '100'
+
+
+@pytest.mark.parametrize('text', [
+    'When SPX was down in November, what did XOM do in December?',
+    'if crude was weak in Q3 how did Exxon perform in Q4',
+    'After a bad May, how does June usually go for GC?',
+    'when CL was up last month what did it do the following month',
+])
+def test_study_shaped_chat_questions_go_to_ask_a_question(text):
+    from study_question import is_study_question
+    assert is_study_question(text)
+
+
+@pytest.mark.parametrize('text', [
+    'What is the best seasonal trade right now?',
+    'load TSLA',
+    'What did SPX do in November?',
+    'How do I read the bar chart when bars are red?',
+    'It may be down, what do you think about XOM?',
+    '',
+])
+def test_other_chat_questions_stay_with_tara(text):
+    from study_question import is_study_question
+    assert not is_study_question(text)
