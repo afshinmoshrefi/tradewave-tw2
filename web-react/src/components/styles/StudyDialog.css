@@ -138,7 +138,6 @@
   .tw-study-ask-row textarea { width: 100%; box-sizing: border-box; font-size: 16px; }
   .tw-study-wide-only { display: none; }
   .tw-study-tools { justify-content: flex-start; }
-  .tw-study-session-table th[scope='row'] { min-width: 8.5em; }
   .tw-study-table { font-size: 12px; }
   .tw-study-table th, .tw-study-table td { padding: 6px 4px; }
 }
@@ -154,6 +153,18 @@
 .tw-study-session-pick { padding: 0; border: 0; background: none; color: #4a7dff; font: inherit; text-align: left; cursor: pointer; text-decoration: underline; }
 .tw-study-session-pick:disabled { color: var(--study-text); text-decoration: none; cursor: default; font-weight: 700; }
 .tw-study-session-current { background: rgba(74, 125, 255, 0.12); }
+
+/* Phones: each compare row becomes a small card (label left, number right). */
+@media screen and (max-width: 700px) {
+  .tw-study-session-table thead { display: none; }
+  .tw-study-session-table, .tw-study-session-table tbody, .tw-study-session-table tr,
+  .tw-study-session-table th, .tw-study-session-table td { display: block; width: auto; }
+  .tw-study-session-table tr { padding: 8px 0; border-bottom: 1px solid var(--study-border); }
+  .tw-study-session-table th[scope='row'] { min-width: 0; padding: 0 0 4px; }
+  .tw-study-session-table td { display: flex; justify-content: space-between; gap: 10px; padding: 2px 0; border: 0; text-align: right; }
+  .tw-study-session-table td::before { content: attr(data-label); color: var(--study-muted); text-align: left; }
+  .tw-study-session-table td:last-child { justify-content: flex-start; padding-top: 6px; }
+}
 
 /* Print view: hidden on screen; the only thing printed after "Print or PDF". */
 .tw-study-print { display: none; }

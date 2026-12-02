@@ -3457,7 +3457,7 @@ const SeasonalBarChart = (props) => {
           
           <div className='barchart-controls-div2 tw-toolbar-control' >
             {toolbarTitle('Cycle filter')}
-            <SelectBox optionList={PEselectionList} value={props.PEselected} suffix="" name="PEselection" ariaLabel="Cycle filter" compactLabel={compactToolbarControls ? true : undefined} suppressNativeTitle={showToolbarTitles} sbChanged={selectboxChanged} />
+            <SelectBox optionList={PEselectionList} value={props.PEselected} suffix="" name="PEselection" ariaLabel="Cycle filter" widthOverride="9.5em" compactLabel={compactToolbarControls ? true : undefined} suppressNativeTitle={showToolbarTitles} sbChanged={selectboxChanged} />
           </div>
           {/* Phones hide the Analysis menu; Ask a Question is the one analysis built for a phone. */}
           <button type="button" className="second-layer-ask" onClick={() => { handleLayer2Visible(); setShowStudy(true) }}>Ask a Question</button>

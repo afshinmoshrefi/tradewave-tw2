@@ -438,10 +438,10 @@ const SessionTable = ({ entries, currentId, onShow, onRemove, busy }) => (
                 </button>
                 <small>{current ? 'Showing now · ' : ''}{entry.yearsLabel}</small>
               </th>
-              <td>{entry.response.matched_count} of {entry.response.pair_count}</td>
-              <td>{matching ? wholePercent(matching.pct_up) : '-'}</td>
-              <td>{others ? wholePercent(others.pct_up) : '-'}</td>
-              <td>{matching ? signedPercent(matching.average) : '-'}</td>
+              <td data-label="Matched">{entry.response.matched_count} of {entry.response.pair_count}</td>
+              <td data-label="% Up when matched">{matching ? wholePercent(matching.pct_up) : '-'}</td>
+              <td data-label="% Up other years">{others ? wholePercent(others.pct_up) : '-'}</td>
+              <td data-label="Average when matched">{matching ? signedPercent(matching.average) : '-'}</td>
               {onRemove && (
                 <td>
                   <button type="button" className="tw-study-session-remove" aria-label={`Remove: ${entry.sentence}`} title="Remove from this list" onClick={() => onRemove(entry)}>Remove</button>
