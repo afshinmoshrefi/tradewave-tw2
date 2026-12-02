@@ -104,11 +104,13 @@ def register_study(app, *, config, check_for_token, limiter, chart_data,
         path = '/?' + urlencode({'token': token, 'exact_window': '1',
                                  'comparison_direction': 'long', **query})
         with app.test_request_context(path):
-            response = inspect.unwrap(chart_data)(resource_id, entry_date.isoformat(), symbol,
-                                                  str(days - 1), str(years))
-        status = 200
-        if isinstance(response, tuple):
-            response, status = response[0], response[1]
+            result = inspect.unwrap(chart_data)(resource_id, entry_date.isoformat(), symbol,
+                                                str(days - 1), str(years))
+            # Finish the inner request like Flask would: its after_this_request hooks
+            # (ChartData4's single-flight lock release) only run here. Without this the
+            # lock stayed until its TTL and the next same study waited 10 s per call.
+            response = app.process_response(app.make_response(result))
+        status = response.status_code
         payload = response.get_json(silent=True) or {}
         if status == 403:
             raise StudyError('This market is not included in your plan.', 403)

@@ -100,11 +100,8 @@ def register_study_share(app, *, check_for_token, limiter, redis_db, public_url,
         view = inspect.unwrap(app.view_functions['run_study'])
         path = '/Study?' + urlencode({**study_params(query), 'token': token})
         with app.test_request_context(path):
-            response = view()
-        status = 200
-        if isinstance(response, tuple):
-            response, status = response[0], response[1]
-        return response.get_json(silent=True) or {}, status
+            response = app.process_response(app.make_response(view()))  # runs after_this_request hooks
+        return response.get_json(silent=True) or {}, response.status_code
 
     def page_url(share_id):
         return f"{public_url.rstrip('/')}/s/{share_id}/"

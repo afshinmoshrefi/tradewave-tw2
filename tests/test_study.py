@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import jwt
 import pytest
-from flask import Flask, jsonify, request
+from flask import after_this_request, Flask, jsonify, request
 
 sys.path.insert(0, str(Path(__file__).parents[1] / 'appserver/appserver'))
 
@@ -197,3 +197,29 @@ def test_lookback_keeps_only_the_last_finished_years(client_factory):
     client, _ = client_factory()
     data = _get(client, years='3').get_json()
     assert [p['when_year'] for p in data['pairs']] == [2023, 2024, 2025]
+
+
+
+def test_inner_engine_requests_run_their_after_request_hooks():
+    """ChartData4 releases its single-flight lock in after_this_request; the in-process
+    engine call must run that hook, or the next same study waits for the lock's TTL."""
+    calls, hooks = [], {'set': 0, 'ran': 0}
+    engine = _fake_engine(calls)
+
+    def chart_data(*args):
+        hooks['set'] += 1
+
+        @after_this_request
+        def release(response):
+            hooks['ran'] += 1
+            return response
+        return engine(*args)
+
+    app = Flask(__name__)
+    app.config['SECRET_KEY'] = SECRET
+    register_study(
+        app, config=SimpleNamespace(exchange_mapping={'7': 'FUT'}, level_access_hierarchy={'6': ['7']}),
+        check_for_token=lambda fn: fn, limiter=SimpleNamespace(limit=lambda *a, **k: (lambda fn: fn)),
+        chart_data=chart_data, market_today=lambda: TODAY, is_date_locked=lambda level, rid, admin: False)
+    assert _get(app.test_client()).status_code == 200
+    assert hooks['set'] >= 3 and hooks['ran'] == hooks['set']
