@@ -160,7 +160,7 @@
   .tw-study-session-table, .tw-study-session-table tbody, .tw-study-session-table tr,
   .tw-study-session-table th, .tw-study-session-table td { display: block; width: auto; }
   .tw-study-session-table tr { padding: 8px 0; border-bottom: 1px solid var(--study-border); }
-  .tw-study-session-table th[scope='row'] { min-width: 0; padding: 0 0 4px; }
+  .tw-study-session-table th[scope='row'] { min-width: 0; height: auto; padding: 0 0 6px; border: 0; } /* TableBox.css gives every th height: 4vh */
   .tw-study-session-table td { display: flex; justify-content: space-between; gap: 10px; padding: 2px 0; border: 0; text-align: right; }
   .tw-study-session-table td::before { content: attr(data-label); color: var(--study-muted); text-align: left; }
   .tw-study-session-table td:last-child { justify-content: flex-start; padding-top: 6px; }
