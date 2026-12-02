@@ -216,6 +216,13 @@ Gotcha (fixed e0243b62): an in-process call to a Flask view inside
 `test_request_context` must end with `app.process_response(app.make_response(rv))`, or
 its `after_this_request` hooks never run; ChartData4's single-flight lock then stayed
 for its 115 s TTL and the next identical study waited 10 s per engine call.
+Doors (2026-12-02): an analysis expert advised moving Ask a Question next to Tara because
+they overlap. Desktop now has a steady line under Tara's message box ("Test a what-if, like
+..." + Ask a Question button, `.tara-study-door` in `Chatbot.js`) that calls
+`OpenStudyQuestion('')` (empty text = open the dialog with no question); the dialog title
+shows a "with Tara" tag when Tara exists. The Analysis menu entry stays for now (owner:
+"keep it in analysis for a day or two until this whole thing works well"); phones keep the
+More-row button until Tara is on mobile.
 Planned: remind/alerts via `alert`; MCP `run_study`; Tara read access to saved studies;
 a "My shared links" list in the dialog (the GET route exists).
 
