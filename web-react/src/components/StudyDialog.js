@@ -361,6 +361,136 @@ export const studyYearsLabel = (response, query) => {
   return `${used} ${word ? `${word} ` : ''}${yearsWord(used)}${first}${all}`
 }
 
+// ---- This session: every answered study stays in a list, so the user can
+// compare ideas without starting over. Kept for this browser tab only.
+const SESSION_KEY = 'tw_study_session_v1'
+const SESSION_MAX = 20
+
+export const studySessionEntry = (study, query, response) => {
+  const sentence = studySentence(query.whenSymbol, query)
+  const yearsLabel = studyYearsLabel(response, query)
+  return { id: [sentence, yearsLabel, query.whenResourceID, query.thenResourceID].join('|'), sentence, yearsLabel, study, query, response }
+}
+
+// The same study asked again moves to the end instead of being listed twice.
+export const addToSession = (list, entry) => [...list.filter(item => item.id !== entry.id), entry].slice(-SESSION_MAX)
+
+const loadSession = () => {
+  try {
+    const list = JSON.parse(window.sessionStorage.getItem(SESSION_KEY) || '[]')
+    return Array.isArray(list) ? list.filter(item => item && item.id && item.response && item.query && item.study) : []
+  } catch (_) { return [] }
+}
+
+// CSV: one row per year of every study. Server values only, never prices.
+const CSV_HEADER = ['Question', 'Looking back', 'When symbol', 'When window', 'Then symbol', 'Then window',
+  'Condition', 'Years', 'When year', 'Then year', 'When return %', 'Then return %', 'Matched',
+  'Then best gain %', 'Then worst drop %']
+// A text cell that starts like a formula is made plain text for spreadsheets.
+export const csvCell = (value) => {
+  if (value === null || value === undefined) return ''
+  let text = String(value)
+  if (typeof value === 'string' && /^[=+\-@\t\r]/.test(text)) text = `'${text}`
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+}
+export const studyCsv = (entries) => {
+  const rows = [CSV_HEADER]
+  entries.forEach(({ sentence, yearsLabel, query, response }) => {
+    const cycle = STUDY_CYCLES.find(item => item.value === query.pe)?.label || 'All years'
+    ;(response.pairs || []).forEach(pair => rows.push([
+      sentence, yearsLabel, query.whenSymbol, query.whenName, query.thenSymbol, query.thenName,
+      query.condition, cycle, pair.when_year, pair.then_year, pair.when_return, pair.then_return,
+      pair.matched ? 'yes' : 'no', pair.then_mfe, pair.then_mae,
+    ]))
+  })
+  return rows.map(row => row.map(csvCell).join(',')).join('\r\n')
+}
+const downloadCsv = (entries) => {
+  const blob = new Blob(['﻿', studyCsv(entries)], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `tradewave-study-${new Date().toISOString().slice(0, 10)}.csv`
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+// The compare table: one row per study, the engine's own numbers.
+const SessionTable = ({ entries, currentId, onShow, busy }) => (
+  <div className="tw-study-table-wrap">
+    <table className="tw-study-table tw-study-session-table">
+      <thead>
+        <tr><th scope="col">Question</th><th scope="col">Matched</th><th scope="col">% Up when matched</th><th scope="col">% Up other years</th><th scope="col">Average when matched</th></tr>
+      </thead>
+      <tbody>
+        {entries.map(entry => {
+          const matching = entry.response.summary?.matching
+          const others = entry.response.summary?.others
+          const current = entry.id === currentId
+          return (
+            <tr key={entry.id} className={current ? 'tw-study-session-current' : undefined}>
+              <th scope="row">
+                <button type="button" className="tw-study-session-pick" disabled={busy || current} aria-current={current ? 'true' : undefined} onClick={() => onShow(entry)}>
+                  {entry.sentence}
+                </button>
+                <small>{current ? 'Showing now · ' : ''}{entry.yearsLabel}</small>
+              </th>
+              <td>{entry.response.matched_count} of {entry.response.pair_count}</td>
+              <td>{matching ? wholePercent(matching.pct_up) : '-'}</td>
+              <td>{others ? wholePercent(others.pct_up) : '-'}</td>
+              <td>{matching ? signedPercent(matching.average) : '-'}</td>
+            </tr>
+          )
+        })}
+      </tbody>
+    </table>
+  </div>
+)
+
+// Print view: every study of the session on plain paper. "Save as PDF" in the
+// print window makes the PDF. Bars are drawn from the server's returns.
+const PrintView = ({ entries }) => (
+  <div className="tw-study-print">
+    <h1>TradeWave Study</h1>
+    <p className="tw-study-print-date">Printed {new Date().toLocaleDateString()}</p>
+    {entries.length > 1 && <SessionTable entries={entries} currentId={null} onShow={() => {}} busy />}
+    {entries.map((entry, number) => {
+      const pairs = entry.response.pairs || []
+      const scale = Math.max(1, ...pairs.map(pair => Math.abs(pair.then_return || 0)))
+      const meaning = studyMeaning(entry.response, entry.query)
+      return (
+        <section key={entry.id} className="tw-study-print-study">
+          <h2>{entries.length > 1 ? `${number + 1}. ` : ''}{entry.sentence}</h2>
+          <p>Looking back {entry.yearsLabel}</p>
+          {studyVerdict(entry.response, entry.query).map(line => <p key={line}><strong>{line}</strong></p>)}
+          {meaning && <p>What this means: {meaning}</p>}
+          <table className="tw-study-print-years">
+            <thead>
+              <tr><th>Year</th><th>{entry.query.whenSubject}</th><th>Matched</th><th>{entry.query.thenSubject}</th><th aria-hidden="true" /></tr>
+            </thead>
+            <tbody>
+              {pairs.map(pair => (
+                <tr key={`${pair.when_year}-${pair.then_year}`}>
+                  <td>{pair.then_year}</td>
+                  <td>{signedPercent(pair.when_return)}</td>
+                  <td>{pair.matched ? 'yes' : ''}</td>
+                  <td>{signedPercent(pair.then_return)}</td>
+                  <td className="tw-study-print-bar-cell">
+                    <span className={pair.then_return >= 0 ? 'tw-study-print-bar up' : 'tw-study-print-bar down'} style={{ width: `${(Math.abs(pair.then_return || 0) / scale) * 100}%` }} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )
+    })}
+    {entries[0]?.response.conventions && <p className="tw-study-print-note">{entries[0].response.conventions}</p>}
+  </div>
+)
+
 const studySides = (study) => {
   const sides = [{ side: 'when', symbol: study.when_symbol }]
   if (study.then_symbol && study.then_symbol !== study.when_symbol) sides.push({ side: 'then', symbol: study.then_symbol })
@@ -381,6 +511,9 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
   const [error, setError] = useState('')
   const [answer, setAnswer] = useState(null) // { response, query }
   const [selectedIndex, setSelectedIndex] = useState(null)
+  const [session, setSession] = useState(loadSession)
+  const [currentId, setCurrentId] = useState(null)
+  const [printCount, setPrintCount] = useState(0)
   const abortRef = useRef(null)
   const dialogRef = useRef(null)
   const inputRef = useRef(null)
@@ -417,6 +550,9 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
         if (controller.signal.aborted) return
         setAnswer({ response, query })
         setAskedCount(count => count + 1)
+        const entry = studySessionEntry(nextStudy, query, response)
+        setSession(list => addToSession(list, entry))
+        setCurrentId(entry.id)
       })
       .catch((err) => { if (!controller.signal.aborted) setAnswer(null); showError(controller, err) })
       .finally(() => finishRequest(controller))
@@ -451,8 +587,39 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
     setText('')
     setSelectedIndex(null)
     setAskedCount(0)
+    setCurrentId(null)
     window.setTimeout(() => inputRef.current?.focus(), 0)
   }
+
+  // Show a study from this session again. Its answer is kept, so no new request.
+  const showEntry = (entry) => {
+    if (abortRef.current) abortRef.current.abort()
+    abortRef.current = null
+    setLoading(false)
+    setAsking(false)
+    setError('')
+    setNotice(null)
+    setStudy(entry.study)
+    setAnswer({ response: entry.response, query: entry.query })
+    setSelectedIndex(null)
+    setCurrentId(entry.id)
+    setAskedCount(count => count + 1)
+  }
+  const clearSession = () => setSession(list => list.filter(item => item.id === currentId))
+
+  useEffect(() => {
+    try { window.sessionStorage.setItem(SESSION_KEY, JSON.stringify(session)) } catch (_) { /* storage full or blocked: the list still works */ }
+  }, [session])
+
+  // Print: the print view is the only thing on the page while printing.
+  useEffect(() => {
+    if (!printCount) return undefined
+    document.body.classList.add('tw-study-printing')
+    const done = () => document.body.classList.remove('tw-study-printing')
+    window.addEventListener('afterprint', done)
+    const timer = window.setTimeout(() => { try { window.print() } catch (_) { done() } }, 50)
+    return () => { window.clearTimeout(timer); window.removeEventListener('afterprint', done); done() }
+  }, [printCount])
 
   const chooseStarter = (starter) => {
     if (ready) runStudy(starterStudy(starter, now, cleanSymbol, resourceID, marketLabel, study))
@@ -601,6 +768,18 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
             <>
               {!followUp && askForm}
 
+              {!response && session.length > 0 && (
+                <div className="tw-study-session" aria-label="Your studies this session" role="region">
+                  <div className="tw-study-session-top">
+                    <h4>Your Studies This Session ({session.length})</h4>
+                    <button type="button" className="tw-study-start-over" onClick={() => setPrintCount(count => count + 1)}>Print or PDF</button>
+                    <button type="button" className="tw-study-start-over" onClick={() => downloadCsv(session)}>Download CSV</button>
+                    <button type="button" className="tw-study-start-over" onClick={() => setSession([])}>Clear list</button>
+                  </div>
+                  <SessionTable entries={session} currentId={null} onShow={showEntry} busy={busy} />
+                </div>
+              )}
+
               {!response && (
                 <div className="tw-study-starters">
                   <p className="tw-study-lead">Or tap a ready question about {cleanSymbol}{marketLabel ? ` (${marketLabel})` : ''}:</p>
@@ -619,7 +798,11 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
                   <div className="tw-study-question" key={`${askedCount}-${studySentence(cleanSymbol, ranQuery)}`}>
                     <div className="tw-study-question-top">
                       <p className="tw-study-question-tag">{askedCount > 1 ? 'Your new question' : 'Your question'}</p>
-                      <button type="button" className="tw-study-start-over" onClick={startOver}>Start over</button>
+                      <div className="tw-study-tools">
+                        <button type="button" className="tw-study-start-over" onClick={() => setPrintCount(count => count + 1)}>Print or PDF</button>
+                        <button type="button" className="tw-study-start-over" onClick={() => downloadCsv(session)}>Download CSV</button>
+                        <button type="button" className="tw-study-start-over" onClick={startOver}>Start over</button>
+                      </div>
                     </div>
                     <p className="tw-study-question-text">{studySentence(cleanSymbol, ranQuery)}</p>
                     <p className="tw-study-question-meta">Looking back {yearsLabel}</p>
@@ -660,6 +843,15 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
                     </p>
                   )}
                   {liveLine && <p className="tw-study-live">{liveLine}</p>}
+                  {session.length > 1 && (
+                    <div className="tw-study-session" aria-label="Your studies this session" role="region">
+                      <div className="tw-study-session-top">
+                        <h4>Your Studies This Session ({session.length})</h4>
+                        <button type="button" className="tw-study-start-over" onClick={clearSession}>Clear list</button>
+                      </div>
+                      <SessionTable entries={session} currentId={currentId} onShow={showEntry} busy={busy} />
+                    </div>
+                  )}
 
                   <div className="tw-study-table-wrap">
                     <table className="tw-study-table">
@@ -735,6 +927,7 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
           </footer>
         )}
       </section>
+      {printCount > 0 && session.length > 0 && ReactDOM.createPortal(<PrintView entries={session} />, document.body)}
     </div>,
     document.body,
   )

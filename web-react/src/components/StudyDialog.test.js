@@ -1,7 +1,7 @@
 import React from 'react'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import {
-  StudyDialog, autoThenWindow, buildStudyQuery, customWindow, lastCompletedMonth, lastCompletedQuarter,
+  StudyDialog, addToSession, autoThenWindow, csvCell, studyCsv, studySessionEntry, buildStudyQuery, customWindow, lastCompletedMonth, lastCompletedQuarter,
   quarterWindow, resolveWindow, studyChartData, studyChartGroups, studyChartRange, studyLiveLine, studyMeaning, studySentence, studyVerdict, studyViewerLink, studyYearsLabel,
 } from './StudyDialog'
 import { twFetch } from './twFetch'
@@ -46,7 +46,7 @@ const renderDialog = (props = {}) => render(
 const studyCalls = () => twFetch.mock.calls.filter(call => call[0].includes('/Study?'))
 const lastParams = () => new URLSearchParams(twFetch.mock.calls[twFetch.mock.calls.length - 1][0].split('?')[1])
 
-afterEach(() => jest.clearAllMocks())
+afterEach(() => { jest.clearAllMocks(); window.sessionStorage.clear() })
 
 const STUDY_KEYS = { resourceID: '7', symbol: 'CL', then_resourceID: '7', then_symbol: 'CL' }
 const typedStudy = (extra = {}) => ({
@@ -85,10 +85,10 @@ test('the question box has focus and a ready question runs November -> December 
   const chips = within(screen.getByRole('group', { name: 'Quick follow-ups' })).getAllByRole('button').map(b => b.textContent)
   expect(chips).toEqual(['What if CL November was up?', 'One month later: CL December, then CL January', 'Election years only', 'Look back 30 years'])
   fireEvent.click(screen.getByRole('button', { name: 'One month later: CL December, then CL January' }))
-  expect(await screen.findByText('When CL was down in December, what did CL do in January?')).toBeInTheDocument()
+  expect(await screen.findByText('When CL was down in December, what did CL do in January?', { selector: '.tw-study-question-text' })).toBeInTheDocument()
   expect(screen.getByText('Your new question')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Election years only' }))
-  expect(await screen.findByText('When CL was down in December, what did CL do in January? (election years only)')).toBeInTheDocument()
+  expect(await screen.findByText('When CL was down in December, what did CL do in January? (election years only)', { selector: '.tw-study-question-text' })).toBeInTheDocument()
   expect(twFetch.mock.calls.filter(call => call[0].includes('/StudyQuestion'))).toHaveLength(0)
   // A cycle uses all the history there is; the user can shorten it.
   expect(twFetch.mock.calls[twFetch.mock.calls.length - 1][0]).toMatch(/years=100&pe=pe0/)
@@ -96,7 +96,8 @@ test('the question box has focus and a ready question runs November -> December 
   // Start over goes back to the first screen.
   fireEvent.click(screen.getByRole('button', { name: 'Start over' }))
   expect(screen.getByLabelText('Type your question')).toHaveValue('')
-  expect(screen.getByRole('button', { name: 'When CL was down in November, what did CL do in December?' })).toBeInTheDocument()
+  // The ready question and this session's list both show it.
+  expect(screen.getAllByRole('button', { name: 'When CL was down in November, what did CL do in December?' })).toHaveLength(2)
   expect(screen.queryByTestId('study-chart')).not.toBeInTheDocument()
   expect(screen.queryByText('Your new question')).not.toBeInTheDocument()
 })
@@ -267,4 +268,53 @@ test('server errors are shown, a missing token never requests, and Escape closes
   renderDialog({ token: '' })
   expect(screen.getByText(/Sign in to ask a question/)).toBeInTheDocument()
   expect(twFetch).not.toHaveBeenCalled()
+})
+
+
+test('every study stays in a session list to compare, show again, print and download', async () => {
+  twFetch.mockResolvedValue(ok(fixture))
+  window.print = jest.fn()
+  const view = renderDialog()
+  fireEvent.click(screen.getByRole('button', { name: 'When CL was down in November, what did CL do in December?' }))
+  await screen.findAllByTestId('study-chart')
+  expect(screen.queryByRole('region', { name: 'Your studies this session' })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'What if CL November was up?' }))
+  const region = await screen.findByRole('region', { name: 'Your studies this session' })
+  expect(within(region).getByText('Your Studies This Session (2)')).toBeInTheDocument()
+  const first = within(region).getByRole('button', { name: 'When CL was down in November, what did CL do in December?' })
+  expect(within(region).getByRole('button', { name: 'When CL was up in November, what did CL do in December?' })).toBeDisabled()
+  expect(within(region).getAllByText('13 of 20')).toHaveLength(2)
+  // Showing an earlier study again uses its kept answer: no new request.
+  const calls = twFetch.mock.calls.length
+  fireEvent.click(first)
+  expect(screen.getByText('When CL was down in November, what did CL do in December?', { selector: '.tw-study-question-text' })).toBeInTheDocument()
+  expect(twFetch.mock.calls.length).toBe(calls)
+  // Print shows only the print view, with both studies.
+  fireEvent.click(screen.getByRole('button', { name: 'Print or PDF' }))
+  await waitFor(() => expect(window.print).toHaveBeenCalledTimes(1))
+  expect(document.body.classList.contains('tw-study-printing')).toBe(true)
+  expect(screen.getByRole('heading', { name: '1. When CL was down in November, what did CL do in December?' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: '2. When CL was up in November, what did CL do in December?' })).toBeInTheDocument()
+  window.dispatchEvent(new Event('afterprint'))
+  expect(document.body.classList.contains('tw-study-printing')).toBe(false)
+  // Start over keeps the list on the first screen; it survives closing the dialog.
+  fireEvent.click(screen.getByRole('button', { name: 'Start over' }))
+  expect(screen.getByRole('region', { name: 'Your studies this session' })).toBeInTheDocument()
+  view.unmount()
+  renderDialog()
+  expect(screen.getByText('Your Studies This Session (2)')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Clear list' }))
+  expect(screen.queryByRole('region', { name: 'Your studies this session' })).not.toBeInTheDocument()
+})
+
+test('the CSV has one row per year of each study and plain-text cells', () => {
+  const query = buildStudyQuery({ condition: 'down', when: { mode: 'month', month: 11 }, then: null, years: '20', pe: 'pe2', whenSymbol: 'CL', whenResourceID: '7' })
+  const entry = studySessionEntry({}, query, fixture)
+  expect(addToSession([entry], entry)).toHaveLength(1)
+  const lines = studyCsv([entry]).split('\r\n')
+  expect(lines[0]).toBe('Question,Looking back,When symbol,When window,Then symbol,Then window,Condition,Years,When year,Then year,When return %,Then return %,Matched,Then best gain %,Then worst drop %')
+  expect(lines).toHaveLength(3)
+  expect(lines[1]).toBe('"When CL was down in November, what did CL do in December? (midterm years only)",20 midterm years,CL,November,CL,December,down,Midterm years (PE+2),2007,2007,-5.11,7.47,yes,9.64,-3.91')
+  expect(csvCell('=HYPERLINK("x")')).toBe(`"'=HYPERLINK(""x"")"`)
+  expect(csvCell(-2.5)).toBe('-2.5')
 })

@@ -139,3 +139,35 @@
   .tw-study-table { font-size: 12px; }
   .tw-study-table th, .tw-study-table td { padding: 6px 4px; }
 }
+
+/* This session: compare every study asked in this dialog. */
+.tw-study-tools { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.tw-study-session { margin: 14px 0; padding: 10px 12px; border: 1px solid var(--study-border); border-radius: 8px; }
+.tw-study-session-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tw-study-session-top h4 { flex: 1 1 auto; margin: 0; }
+.tw-study-session-table th[scope='row'] { text-align: left; font-weight: 400; }
+.tw-study-session-table small { display: block; color: var(--study-muted); font-size: 12px; }
+.tw-study-session-pick { padding: 0; border: 0; background: none; color: #4a7dff; font: inherit; text-align: left; cursor: pointer; text-decoration: underline; }
+.tw-study-session-pick:disabled { color: var(--study-text); text-decoration: none; cursor: default; font-weight: 700; }
+.tw-study-session-current { background: rgba(74, 125, 255, 0.12); }
+
+/* Print view: hidden on screen; the only thing printed after "Print or PDF". */
+.tw-study-print { display: none; }
+@media print {
+  body.tw-study-printing { overflow: visible !important; background: #fff !important; }
+  body.tw-study-printing > *:not(.tw-study-print) { display: none !important; }
+  body.tw-study-printing > .tw-study-print { display: block; color: #000; background: #fff; font: 11pt/1.4 Arial, sans-serif; }
+  .tw-study-print h1 { font-size: 18pt; margin: 0 0 2pt; }
+  .tw-study-print h2 { font-size: 13pt; margin: 14pt 0 4pt; }
+  .tw-study-print p { margin: 2pt 0; }
+  .tw-study-print table { width: 100%; border-collapse: collapse; margin: 6pt 0; }
+  .tw-study-print th, .tw-study-print td { border-bottom: 0.5pt solid #bbb; padding: 2pt 4pt; text-align: left; }
+  .tw-study-print .tw-study-session-pick { color: #000; text-decoration: none; }
+  .tw-study-print-study { break-inside: avoid-page; }
+  .tw-study-print-years tr { break-inside: avoid; }
+  .tw-study-print-bar-cell { width: 35%; }
+  .tw-study-print-bar { display: block; height: 8pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .tw-study-print-bar.up { background: #2e9d4f; }
+  .tw-study-print-bar.down { background: #d0453a; }
+  .tw-study-print-date, .tw-study-print-note { color: #444; font-size: 9pt; }
+}
