@@ -805,14 +805,15 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
         {followUp ? 'Ask a follow-up' : 'Type your question'}
       </label>
       <div className="tw-study-ask-row">
-        <input
+        <textarea
           id="tw-study-question"
           ref={inputRef}
-          type="text"
+          rows={2}
           maxLength={300}
           value={text}
           placeholder={followUp ? 'Say only what changes, for example: what about XOM? or and January?' : typeHint(cleanSymbol)}
-          onChange={event => setText(event.target.value)}
+          onChange={event => setText(event.target.value.replace(/\s*\n\s*/g, ' '))}
+          onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) ask(event) }}
           autoComplete="off"
         />
         <button type="submit" className="tw-study-primary" disabled={busy || !ready || !text.trim()} aria-busy={asking}>
@@ -945,8 +946,8 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
                           {savedCurrent ? '★ Saved' : saving ? 'Saving...' : '☆ Save'}
                         </button>
                         <button type="button" className="tw-study-start-over" disabled={nothingToExport || makingPdf} onClick={savePdf}>{makingPdf ? 'Making PDF...' : 'Download PDF'}</button>
-                        <button type="button" className="tw-study-start-over" disabled={nothingToExport} onClick={() => setPrintCount(count => count + 1)}>Print</button>
-                        <button type="button" className="tw-study-start-over" disabled={nothingToExport} onClick={() => downloadCsv(session)}>Download CSV</button>
+                        <button type="button" className="tw-study-start-over tw-study-wide-only" disabled={nothingToExport} onClick={() => setPrintCount(count => count + 1)}>Print</button>
+                        <button type="button" className="tw-study-start-over tw-study-wide-only" disabled={nothingToExport} onClick={() => downloadCsv(session)}>Download CSV</button>
                         <button type="button" className="tw-study-start-over" onClick={startOver}>Start over</button>
                       </div>
                     </div>

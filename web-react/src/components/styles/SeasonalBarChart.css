@@ -155,6 +155,24 @@
     height:12%;
     align-items: center; /* vertical alignment */
     justify-content: space-evenly;
+    /* Phone portrait: wrap onto more lines so no control is cut off. */
+    flex-wrap: wrap;
+    height: auto;
+    gap: 6px 4px;
+    padding: 6px 4px;
+    box-sizing: border-box;
+    background-color: rgba(16, 24, 110, 0.96);
+}
+.second-layer-ask {
+    flex: 1 1 100%;
+    padding: 8px 10px;
+    border: 1px solid rgba(255, 255, 255, 0.55);
+    border-radius: 8px;
+    color: white;
+    background: rgba(255, 255, 255, 0.12);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
 }
 
 /* .barchart-controls-div2{

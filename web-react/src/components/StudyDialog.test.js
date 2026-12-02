@@ -130,7 +130,9 @@ test('a typed two-symbol question is read by /StudyQuestion, then answered by /S
     ? ok({ ok: true, study: typedStudy() })
     : ok({ ...fixture, request: { ...fixture.request, then_symbol: 'XOM', then_resourceID: '2' } })))
   renderDialog()
-  ask('if crude was down in November how did Exxon do in December')
+  // The question box is two lines tall; Enter asks (it does not add a new line).
+  fireEvent.change(screen.getByLabelText('Type your question'), { target: { value: 'if crude was down in November\nhow did Exxon do in December' } })
+  fireEvent.keyDown(screen.getByLabelText('Type your question'), { key: 'Enter' })
   await waitFor(() => expect(studyCalls()).toHaveLength(1))
   const [questionUrl, questionInit] = twFetch.mock.calls[0]
   expect(questionUrl).toBe('/appserver/StudyQuestion?token=test-token')
