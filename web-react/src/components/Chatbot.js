@@ -46,8 +46,9 @@ import {
   taraStarterQuestions,
 } from './taraGuidedQuestions';
 
-const TARA_INTRO_MESSAGE = "Hi, I'm <b>Tara</b>. Tell me what you want to accomplish, or choose a guided question below. I can help you find historical seasonal opportunities, study a ticker's evidence and weak periods, or learn the long-term Buy &amp; Hold workflow. Testing a what-if, like <i>when SPX was down in November, what did XOM do in December?</i> I'll open Ask a Question for it.";
-const TARA_GUIDED_QUESTIONS_EXPANDED_KEY = 'taraGuidedQuestionsExpanded';
+const TARA_INTRO_MESSAGE = "Hi, I'm <b>Tara</b>. Ask me anything, or tap <b>Ideas</b> to get started.";
+// Closed by default (owner 2026-12-02: the cards took space; open them with the Ideas button).
+const TARA_GUIDED_QUESTIONS_EXPANDED_KEY = 'taraIdeasOpen';
 
 const CHATBOT_DERIVED_STAT_KEYS = [
   'Trade Dir', 'Num Winners', 'Num Losers', 'Percent Profitable',
@@ -123,7 +124,7 @@ function Chatbot(props) {
     () => taraStarterQuestions(props.symbol),
   );
   const [guidedQuestionsExpanded, setGuidedQuestionsExpanded] = useState(
-    () => lsGet(TARA_GUIDED_QUESTIONS_EXPANDED_KEY, true) !== false,
+    () => lsGet(TARA_GUIDED_QUESTIONS_EXPANDED_KEY, false) === true,
   );
   const [isLoading, setIsLoading] = useState(false);
   const [pendingViewTransaction, setPendingViewTransaction] = useState(null);
@@ -178,7 +179,16 @@ function Chatbot(props) {
     cut_off_year: props.trimYear,
   });
 
+  // New cards from Tara while the panel is closed put a dot on the Ideas button.
+  const [hasNewIdeas, setHasNewIdeas] = useState(false);
+  const firstIdeasRef = useRef(true);
+  useEffect(() => {
+    if (firstIdeasRef.current) { firstIdeasRef.current = false; return; }
+    if (!guidedQuestionsExpanded && guidedQuestions.length > 0) setHasNewIdeas(true);
+  }, [guidedQuestions]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const toggleGuidedQuestions = () => {
+    setHasNewIdeas(false);
     setGuidedQuestionsExpanded((current) => {
       const next = !current;
       lsSet(TARA_GUIDED_QUESTIONS_EXPANDED_KEY, next);
@@ -1057,7 +1067,7 @@ function Chatbot(props) {
         )}
       </div>
 
-      {guidedQuestions.length > 0 && !isLoading && (
+      {guidedQuestionsExpanded && !isLoading && (
         <div
           aria-label="Suggested questions for Tara"
           className="tara-guided-questions"
@@ -1067,27 +1077,6 @@ function Chatbot(props) {
             borderRight: '1px solid ' + tc.inputBorder,
           }}
         >
-          <button
-            type="button"
-            className={`tara-guided-questions-toggle${guidedQuestionsExpanded ? ' is-expanded' : ' is-collapsed'}`}
-            onClick={toggleGuidedQuestions}
-            aria-expanded={guidedQuestionsExpanded}
-            aria-controls="tara-guided-questions-body"
-            aria-label={guidedQuestionsExpanded ? 'Hide suggested questions' : 'Show suggested questions'}
-            title={guidedQuestionsExpanded ? 'Hide suggested questions' : 'Show suggested questions'}
-            style={{
-              color: tc.textSecondary,
-              borderColor: tc.inputBorder,
-              backgroundColor: tc.panelBg,
-            }}
-          >
-            {guidedQuestionsExpanded && (
-              <span>What would you like to accomplish next?</span>
-            )}
-            <span className="tara-guided-questions-chevron" aria-hidden="true">
-              {guidedQuestionsExpanded ? '▼' : '▲'}
-            </span>
-          </button>
           <div
             id="tara-guided-questions-body"
             className={`tara-guided-questions-body${guidedQuestionsExpanded ? ' is-expanded' : ' is-collapsed'}`}
@@ -1152,12 +1141,12 @@ function Chatbot(props) {
                         textAlign: 'left',
                         cursor: isLoading ? 'default' : 'pointer',
                         color: tc.text,
-                        backgroundColor: tc.statValueBg,
-                        border: '1px solid ' + tc.inputBorder,
+                        backgroundColor: props.UITheme === 'dark' ? 'rgba(111,204,138,0.14)' : 'rgba(42,122,59,0.09)',
+                        border: '1px solid ' + botLabelColor,
                         borderRadius: '5px',
                       }}
                     >
-                      <span style={{ display: 'block', fontWeight: 700, fontSize: 'clamp(11px, 0.68vw, 13px)' }}>
+                      <span style={{ display: 'block', fontWeight: 700, color: botLabelColor, fontSize: 'clamp(11px, 0.68vw, 13px)' }}>
                         Test a what-if
                       </span>
                       <span style={{
@@ -1206,6 +1195,27 @@ function Chatbot(props) {
           onKeyDown={handleKeyDown}
           disabled={isLoading}
         />
+        <button
+          type="button"
+          className="tara-ideas-button"
+          onClick={toggleGuidedQuestions}
+          aria-expanded={guidedQuestionsExpanded}
+          aria-controls="tara-guided-questions-body"
+          aria-label={guidedQuestionsExpanded ? 'Hide ideas' : (hasNewIdeas ? 'Show new ideas' : 'Show ideas')}
+          title={guidedQuestionsExpanded ? 'Hide ideas' : 'Show ideas'}
+          style={{
+            padding: '5px 9px',
+            fontSize: '0.8vw',
+            fontWeight: 700,
+            backgroundColor: guidedQuestionsExpanded ? tc.statValueBg : tc.closeBtnBg,
+            color: botLabelColor,
+            border: '1px solid ' + (guidedQuestionsExpanded || hasNewIdeas ? botLabelColor : tc.inputBorder),
+            cursor: 'pointer',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {guidedQuestionsExpanded ? 'Ideas ▾' : (hasNewIdeas ? '● Ideas ▴' : 'Ideas ▴')}
+        </button>
         <button
           style={{
             width: '60px',

@@ -71,29 +71,20 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-test('collapses suggested questions without hiding Tara input and remembers the choice', () => {
+test('ideas stay closed until the Ideas button opens them, and the choice is remembered', () => {
   const view = renderTara(jest.fn());
-  const toggle = screen.getByRole('button', { name: /hide suggested questions/i });
-  const body = document.getElementById('tara-guided-questions-body');
-
-  expect(toggle).toHaveAttribute('aria-expanded', 'true');
-  expect(toggle).toHaveTextContent('▼');
-  expect(body).toHaveAttribute('aria-hidden', 'false');
+  const ideas = screen.getByRole('button', { name: /show ideas/i });
+  expect(ideas).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByTitle("Analyze AAPL's current seasonal pattern")).not.toBeInTheDocument();
   expect(screen.getByPlaceholderText(/ask tara about aapl/i)).toBeInTheDocument();
 
-  fireEvent.click(toggle);
-
-  const reopen = screen.getByRole('button', { name: /show suggested questions/i });
-  expect(reopen).toHaveAttribute('aria-expanded', 'false');
-  expect(reopen).toHaveTextContent('▲');
-  expect(reopen).not.toHaveTextContent(/suggested questions/i);
-  expect(body).toHaveAttribute('aria-hidden', 'true');
-  expect(screen.getByTitle("Analyze AAPL's current seasonal pattern")).toHaveAttribute('tabindex', '-1');
-  expect(screen.getByPlaceholderText(/ask tara about aapl/i)).toBeInTheDocument();
+  fireEvent.click(ideas);
+  expect(screen.getByRole('button', { name: /hide ideas/i })).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByTitle("Analyze AAPL's current seasonal pattern")).toBeInTheDocument();
 
   view.unmount();
   renderTara(jest.fn());
-  expect(screen.getByRole('button', { name: /show suggested questions/i })).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.getByRole('button', { name: /hide ideas/i })).toHaveAttribute('aria-expanded', 'true');
 });
 
 test('reveals server guidance only after the requested graph is verified', async () => {
@@ -107,6 +98,7 @@ test('reveals server guidance only after the requested graph is verified', async
   });
   const view = renderTara(beginAction);
 
+  fireEvent.click(screen.getByRole('button', { name: /show ideas/i }));
   fireEvent.click(screen.getByTitle("Analyze AAPL's current seasonal pattern"));
   await waitFor(() => expect(beginAction).toHaveBeenCalledTimes(1));
 
@@ -127,6 +119,29 @@ test('reveals server guidance only after the requested graph is verified', async
   expect(screen.getByText(/pattern and seasonal graph loaded/i)).toBeInTheDocument();
 });
 
+test('new ideas from Tara mark the closed Ideas button', async () => {
+  const beginAction = jest.fn().mockReturnValue({
+    ok: true,
+    transaction: { action_ids: ['action-3'], action_proofs: [], request_key: 'requested-view' },
+  });
+  const view = renderTara(beginAction);
+  fireEvent.click(screen.getByRole('button', { name: /show ideas/i }));
+  fireEvent.click(screen.getByTitle("Analyze AAPL's current seasonal pattern"));
+  fireEvent.click(screen.getByRole('button', { name: /hide ideas/i }));
+  await waitFor(() => expect(beginAction).toHaveBeenCalledTimes(1));
+  view.rerenderWithAction({
+    action_ids: ['action-3'],
+    status: 'succeeded',
+    requested_spec: serverTurn.actions[0].spec,
+    target: { symbol: 'AAPL' },
+    requires_chart_data: true,
+    observed_view: serverTurn.actions[0].spec,
+    data_points: 20,
+  });
+  expect(await screen.findByRole('button', { name: /show new ideas/i })).toBeInTheDocument();
+  expect(screen.queryByText('Judge reliability')).not.toBeInTheDocument();
+});
+
 test('a failed graph load offers retry guidance instead of advancing', async () => {
   const beginAction = jest.fn().mockReturnValue({
     ok: true,
@@ -138,6 +153,7 @@ test('a failed graph load offers retry guidance instead of advancing', async () 
   });
   const view = renderTara(beginAction);
 
+  fireEvent.click(screen.getByRole('button', { name: /show ideas/i }));
   fireEvent.click(screen.getByTitle("Analyze AAPL's current seasonal pattern"));
   await waitFor(() => expect(beginAction).toHaveBeenCalledTimes(1));
 
@@ -163,6 +179,7 @@ test('a Test a what-if card next to Tara\'s suggestions opens Ask a Question wit
       <Chatbot {...baseProps} BeginTaraViewAction={jest.fn()} OpenStudyQuestion={open} />
     </UserContext.Provider>,
   );
+  fireEvent.click(screen.getByRole('button', { name: /show ideas/i }));
   fireEvent.click(screen.getByRole('button', { name: /opens Ask a Question/ }));
   expect(open).toHaveBeenCalledWith('When AAPL was down in November, what did AAPL do in December?');
 });
