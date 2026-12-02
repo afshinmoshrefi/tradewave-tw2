@@ -1008,6 +1008,7 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
                     </div>
                     <p className="tw-study-question-text">{studySentence(cleanSymbol, ranQuery)}</p>
                     <p className="tw-study-question-meta">Looking back {yearsLabel}</p>
+                  </div>
                     {shareMessage && <p role="status" className="tw-study-share-message">{shareMessage}</p>}
                     {sharedCurrent && shareOpen && (
                       <div className="tw-study-share" role="region" aria-label="Share this study">
@@ -1031,7 +1032,6 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
                         </div>
                       </div>
                     )}
-                  </div>
                   <div className="tw-study-checked">
                     <div className="tw-study-markets">
                       {studySides(study).map(({ side, symbol: sideSymbol }) => {
