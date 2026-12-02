@@ -100,8 +100,12 @@ A Study answers "when SYMBOL was down (or up) in window A, what did it do in win
 Appserver route `GET /Study` (`appserver/appserver/study.py`, registered after
 Buy & Hold in `appserver.py`) takes `resourceID, symbol, condition=down|up,
 when_start=MM-DD, when_days, then_start=MM-DD, then_days` (inclusive calendar days),
-`years` 2..100 and `pe=cons|pe0..pe3`. It refuses markets outside the plan and
-date-locked tiers (403), like Buy & Hold.
+`years` 2..100, `pe=cons|pe0..pe3` and optional `since=YYYY` (first WHEN year; the
+lookback then covers every year from it). It refuses markets outside the plan and
+date-locked tiers (403), like Buy & Hold. Gotcha: ChartData4's `pe#-N` counts the
+unfinished current year when it is a cycle year, so the route asks for N+1 and keeps the
+last N finished pairs. The response returns `first_year`/`last_year` so the UI can say
+"15 midterm years since 1966".
 
 Calculation authority: Study never computes a return or a statistic. It calls the real
 `getChartData4` in-process (`inspect.unwrap` + `test_request_context`, the
@@ -149,12 +153,31 @@ Security resolution (`resolve_symbols` + `_study_lookup` / `_study_find_name` in
 - The answer returns `<side>_options` so the user can override a market.
 
 React: Analysis menu > "Ask a Question..." opens `StudyDialog.js`: a question box, three
-ready questions (these run without the AI), then the answer: an "I checked:" line with
-each symbol's market (a select when there is a choice), verdict sentence, comparison table,
-and year-by-year bars (matched years bright, others dimmed). Fetch is in `studyService.js`
-(`fetchStudy`, `askStudyQuestion`). Open in Wave Viewer is a same-tab `/app/?o=` deep link
-to the THEN symbol. Not built yet (design doc phases): Tara Challenge, save/remind,
-report/share, MCP `run_study`, size limits, path chart, scan.
+ready questions (these run without the AI), then the answer: a sticky question header
+(Print or PDF, Download CSV, Start over), each symbol's market (a select when there is a
+choice), verdict, "What this means" line, comparison table, and year-by-year bars split
+into matching and other years. Quick follow-up chips run without the AI. A cycle filter
+defaults to all history (`years=100`); the reader adds `since`. Fetch is in
+`studyService.js` (`fetchStudy`, `askStudyQuestion`). Open in Wave Viewer is a same-tab
+`/app/?o=` deep link to the THEN symbol.
+
+Session list, print, CSV (client only, no storage on the server): every answered study is
+kept in browser `sessionStorage` key `tw_study_session_v1` (max 20, same study moves to the
+end). With 2+ studies a compare table shows them; a row re-shows its kept answer with no
+new request. Print renders a print-only portal (`.tw-study-print`, body class
+`tw-study-printing`); "Save as PDF" in the browser's print window is the PDF. CSV is one
+row per year per study, percentages only, formula-like text cells prefixed with `'`.
+
+Tara handoff: Tara never answers a what-if Study in chat. `/chatbot/chat` runs
+`study_question.is_study_question` (cue when/if/after + condition word + named period +
+what/how ... do/did) before the model; on a match it returns a fixed reply and
+`open_study: {text}` (protocol trace `study_handoff`). `Chatbot.js` calls
+`OpenStudyQuestion(text)` (App state `studyRequest {text,id}`), `SeasonalBarChart` opens
+the dialog with `initialQuestion`, and the dialog asks it at once. The first Study screen
+shows "Not sure what to ask? Ask Tara" (desktop; Tara is not on mobile). Owner rule: Tara
+reads lists and opens screens; screens compute and save. Not built yet: saved studies
+(planned in appserver Redis db2 next to portfolios, key to be approved), remind/alerts,
+share, MCP `run_study`, Tara read access to saved studies, size limits.
 
 ## 2. TW1 (the system being replaced)
 
