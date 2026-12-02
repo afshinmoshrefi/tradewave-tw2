@@ -220,7 +220,9 @@ Doors (2026-12-02): an analysis expert advised moving Ask a Question next to Tar
 they overlap. Desktop now has a "Test a what-if" card after Tara's suggested-question cards
 (`.tara-what-if-card` in `Chatbot.js`) that calls `OpenStudyQuestion(example)` with
 "When {symbol} was down in November, what did {symbol} do in December?", so one tap runs a
-real study. (A first try, a loose line under the message box, read as confusing to the owner
+real study. Tara's suggestion cards stay closed until the Ideas button next to Send opens them
+(localStorage `taraIdeasOpen`, default closed; new cards from Tara put a dot on the closed button);
+the what-if card uses Tara's green; the greeting is one line (owner: Tara said too much). (A first try, a loose line under the message box, read as confusing to the owner
 and was removed; `OpenStudyQuestion('')` still opens the dialog empty.) The dialog title
 shows a "with Tara" tag when Tara exists. The Analysis menu entry stays for now (owner:
 "keep it in analysis for a day or two until this whole thing works well"); phones keep the
