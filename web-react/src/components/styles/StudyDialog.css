@@ -178,3 +178,8 @@
 /* Not sure what to ask? Ask Tara. */
 .tw-study-tara-hint { margin-top: 12px !important; color: var(--study-muted); font-size: 13.5px; }
 .tw-study-tara-hint .tw-study-start-over { margin-left: 6px; }
+
+/* Remove one study from this session's list. */
+.tw-study-session-remove { padding: 3px 9px; border: 1px solid var(--study-border); border-radius: 999px; color: var(--study-muted); background: none; font-size: 12px; cursor: pointer; }
+.tw-study-session-remove:hover { color: var(--study-negative); border-color: var(--study-negative); }
+.tw-study-start-over:disabled { opacity: 0.45; cursor: default; }

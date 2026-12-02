@@ -331,3 +331,24 @@ test('a question Tara hands over is asked at once, and the first screen offers A
   expect(sent.text).toBe('When CL was down in November, what did XOM do in December?')
   expect(await screen.findByText('When CL was down in November, what did XOM do in December?', { selector: '.tw-study-question-text' })).toBeInTheDocument()
 })
+
+test('a study can be removed from the list, and print and CSV use only what is left', async () => {
+  twFetch.mockResolvedValue(ok(fixture))
+  window.print = jest.fn()
+  renderDialog()
+  fireEvent.click(screen.getByRole('button', { name: 'When CL was down in November, what did CL do in December?' }))
+  await screen.findAllByTestId('study-chart')
+  fireEvent.click(screen.getByRole('button', { name: 'What if CL November was up?' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Remove: When CL was down in November, what did CL do in December?' }))
+  // One study left, and it is on screen: the list hides.
+  expect(screen.queryByRole('region', { name: 'Your studies this session' })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Print or PDF' }))
+  await waitFor(() => expect(window.print).toHaveBeenCalledTimes(1))
+  expect(screen.queryByRole('heading', { name: /^1\. / })).not.toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'When CL was up in November, what did CL do in December?' })).toBeInTheDocument()
+  expect(screen.queryByRole('heading', { name: 'When CL was down in November, what did CL do in December?' })).not.toBeInTheDocument()
+  // Removing the last one turns Print and CSV off.
+  fireEvent.click(screen.getByRole('button', { name: 'Start over' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Remove: When CL was up in November, what did CL do in December?' }))
+  expect(screen.queryByRole('region', { name: 'Your studies this session' })).not.toBeInTheDocument()
+})

@@ -418,11 +418,11 @@ const downloadCsv = (entries) => {
 }
 
 // The compare table: one row per study, the engine's own numbers.
-const SessionTable = ({ entries, currentId, onShow, busy }) => (
+const SessionTable = ({ entries, currentId, onShow, onRemove, busy }) => (
   <div className="tw-study-table-wrap">
     <table className="tw-study-table tw-study-session-table">
       <thead>
-        <tr><th scope="col">Question</th><th scope="col">Matched</th><th scope="col">% Up when matched</th><th scope="col">% Up other years</th><th scope="col">Average when matched</th></tr>
+        <tr><th scope="col">Question</th><th scope="col">Matched</th><th scope="col">% Up when matched</th><th scope="col">% Up other years</th><th scope="col">Average when matched</th>{onRemove && <th scope="col"><span className="tw-study-sr">Remove</span></th>}</tr>
       </thead>
       <tbody>
         {entries.map(entry => {
@@ -441,6 +441,11 @@ const SessionTable = ({ entries, currentId, onShow, busy }) => (
               <td>{matching ? wholePercent(matching.pct_up) : '-'}</td>
               <td>{others ? wholePercent(others.pct_up) : '-'}</td>
               <td>{matching ? signedPercent(matching.average) : '-'}</td>
+              {onRemove && (
+                <td>
+                  <button type="button" className="tw-study-session-remove" aria-label={`Remove: ${entry.sentence}`} title="Remove from this list" onClick={() => onRemove(entry)}>Remove</button>
+                </td>
+              )}
             </tr>
           )
         })}
@@ -608,6 +613,11 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
     setAskedCount(count => count + 1)
   }
   const clearSession = () => setSession(list => list.filter(item => item.id === currentId))
+  // Remove one study from the list (a mistake, or not wanted in the print or CSV).
+  const removeEntry = entry => setSession(list => list.filter(item => item.id !== entry.id))
+  // The list shows when it holds anything besides the answer on screen.
+  const showList = session.length > 1 || (session.length === 1 && session[0].id !== currentId)
+  const nothingToExport = session.length === 0
 
   useEffect(() => {
     try { window.sessionStorage.setItem(SESSION_KEY, JSON.stringify(session)) } catch (_) { /* storage full or blocked: the list still works */ }
@@ -785,7 +795,7 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
                     <button type="button" className="tw-study-start-over" onClick={() => downloadCsv(session)}>Download CSV</button>
                     <button type="button" className="tw-study-start-over" onClick={() => setSession([])}>Clear list</button>
                   </div>
-                  <SessionTable entries={session} currentId={null} onShow={showEntry} busy={busy} />
+                  <SessionTable entries={session} currentId={null} onShow={showEntry} onRemove={removeEntry} busy={busy} />
                 </div>
               )}
 
@@ -811,8 +821,8 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
                     <div className="tw-study-question-top">
                       <p className="tw-study-question-tag">{askedCount > 1 ? 'Your new question' : 'Your question'}</p>
                       <div className="tw-study-tools">
-                        <button type="button" className="tw-study-start-over" onClick={() => setPrintCount(count => count + 1)}>Print or PDF</button>
-                        <button type="button" className="tw-study-start-over" onClick={() => downloadCsv(session)}>Download CSV</button>
+                        <button type="button" className="tw-study-start-over" disabled={nothingToExport} onClick={() => setPrintCount(count => count + 1)}>Print or PDF</button>
+                        <button type="button" className="tw-study-start-over" disabled={nothingToExport} onClick={() => downloadCsv(session)}>Download CSV</button>
                         <button type="button" className="tw-study-start-over" onClick={startOver}>Start over</button>
                       </div>
                     </div>
@@ -855,13 +865,13 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
                     </p>
                   )}
                   {liveLine && <p className="tw-study-live">{liveLine}</p>}
-                  {session.length > 1 && (
+                  {showList && (
                     <div className="tw-study-session" aria-label="Your studies this session" role="region">
                       <div className="tw-study-session-top">
                         <h4>Your Studies This Session ({session.length})</h4>
                         <button type="button" className="tw-study-start-over" onClick={clearSession}>Clear list</button>
                       </div>
-                      <SessionTable entries={session} currentId={currentId} onShow={showEntry} busy={busy} />
+                      <SessionTable entries={session} currentId={currentId} onShow={showEntry} onRemove={removeEntry} busy={busy} />
                     </div>
                   )}
 
