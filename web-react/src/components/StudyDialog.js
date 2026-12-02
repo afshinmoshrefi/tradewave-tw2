@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import ReactDOM from 'react-dom'
 import { Bar } from 'react-chartjs-2'
 import { themeColors } from './Common'
-import { askStudyQuestion, fetchStudy } from './studyService'
+import { askStudyQuestion, deleteSavedStudy, fetchStudy, listSavedStudies, saveStudy } from './studyService'
 import { downloadStudyPdf } from './studyPdf'
 import './styles/StudyDialog.css'
 
@@ -497,6 +497,19 @@ const PrintView = ({ entries }) => (
   </div>
 )
 
+// ---- Saved studies: the question and its settings, never numbers.
+const SAVED_FIELDS = ['when_symbol', 'when_resourceID', 'when_label', 'then_symbol', 'then_resourceID', 'then_label',
+  'condition', 'when', 'then', 'years', 'since', 'pe']
+const SAME_FIELDS = ['when_symbol', 'when_resourceID', 'then_symbol', 'then_resourceID', 'condition', 'when', 'then', 'years', 'since', 'pe']
+export const savedStudyOf = study => Object.fromEntries(SAVED_FIELDS.map(key => [key, study[key] ?? null]))
+// The same question whatever the labels say ("since" missing = null; years as text).
+export const studyKey = study => JSON.stringify(SAME_FIELDS.map((key) => {
+  const value = study?.[key] ?? null
+  return key === 'years' && value !== null ? String(value) : value
+}))
+// How many saved studies are run fresh when the first screen opens (rate limit care).
+const SAVED_PREVIEW = 6
+
 const studySides = (study) => {
   const sides = [{ side: 'when', symbol: study.when_symbol }]
   if (study.then_symbol && study.then_symbol !== study.when_symbol) sides.push({ side: 'then', symbol: study.then_symbol })
@@ -521,6 +534,11 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
   const [currentId, setCurrentId] = useState(null)
   const [printCount, setPrintCount] = useState(0)
   const [makingPdf, setMakingPdf] = useState(false)
+  const [saved, setSaved] = useState([])
+  const [savedResults, setSavedResults] = useState({}) // id -> fresh /Study response
+  const [savedMessage, setSavedMessage] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(null)
   const abortRef = useRef(null)
   const dialogRef = useRef(null)
   const inputRef = useRef(null)
@@ -663,6 +681,59 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
     runStudy(next)
   }
 
+  // Saved studies load when the dialog opens; the newest few run fresh so each
+  // card shows this year's state and the engine's current numbers.
+  useEffect(() => {
+    if (!ready) return undefined
+    const controller = new AbortController()
+    listSavedStudies(token, controller.signal)
+      .then(async ({ studies }) => {
+        if (controller.signal.aborted) return
+        setSaved(studies)
+        for (const item of [...studies].reverse().slice(0, SAVED_PREVIEW)) {
+          if (controller.signal.aborted) return
+          try {
+            const query = studyToQuery(item.study)
+            const result = await fetchStudy({ ...query, resourceID: query.whenResourceID, symbol: query.whenSymbol, token }, controller.signal)
+            if (!controller.signal.aborted) setSavedResults(results => ({ ...results, [item.id]: result }))
+          } catch (_) { /* the card still offers Run */ }
+        }
+      })
+      .catch(() => { if (!controller.signal.aborted) setSavedMessage('Your saved studies could not be loaded.') })
+    return () => controller.abort()
+  }, [ready, token]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const currentKey = study ? studyKey(study) : ''
+  const savedCurrent = saved.find(item => studyKey(item.study) === currentKey)
+  const saveCurrent = () => {
+    if (!study || !answer || saving || savedCurrent) return
+    setSaving(true)
+    setSavedMessage('')
+    saveStudy({ question: studySentence(cleanSymbol, answer.query), study: savedStudyOf(study), token })
+      .then(({ studies, saved: record }) => {
+        setSaved(studies)
+        setSavedResults(results => ({ ...results, [record.id]: answer.response }))
+      })
+      .catch(err => setSavedMessage(err?.message || 'This study could not be saved.'))
+      .finally(() => setSaving(false))
+  }
+  const runSaved = (item) => {
+    const result = savedResults[item.id]
+    if (!result) { runStudy(item.study); return }
+    // Already run fresh when the dialog opened: show it without asking again.
+    const query = studyToQuery(item.study)
+    const entry = studySessionEntry(item.study, query, result)
+    setSession(list => addToSession(list, entry))
+    showEntry(entry)
+  }
+  const removeSaved = (item) => {
+    if (confirmDelete !== item.id) { setConfirmDelete(item.id); return }
+    setConfirmDelete(null)
+    deleteSavedStudy({ id: item.id, token })
+      .then(({ studies }) => setSaved(studies))
+      .catch(err => setSavedMessage(err?.message || 'This study could not be deleted.'))
+  }
+
   // A question Tara handed over is asked as soon as the dialog is ready.
   useEffect(() => {
     if (!initialQuestion?.text || !ready) return
@@ -801,6 +872,40 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
             <>
               {!followUp && askForm}
 
+              {!response && saved.length > 0 && (
+                <div className="tw-study-session tw-study-saved" aria-label="Your saved studies" role="region">
+                  <div className="tw-study-session-top"><h4>Your Saved Studies ({saved.length})</h4></div>
+                  <ul className="tw-study-saved-list">
+                    {[...saved].reverse().map((item) => {
+                      const result = savedResults[item.id]
+                      const query = studyToQuery(item.study)
+                      const matching = result?.summary?.matching
+                      const others = result?.summary?.others
+                      const live = result ? studyLiveLine(result.live, query) : ''
+                      const met = result?.live?.condition_met === true
+                      return (
+                        <li key={item.id} className={met ? 'tw-study-saved-met' : undefined}>
+                          <p className="tw-study-saved-question">★ {item.question}</p>
+                          {result && (
+                            <p className="tw-study-saved-meta">
+                              {query.whenSubject} was {query.condition} in {result.matched_count} of {result.pair_count} years. {query.thenSubject} rose {wholePercent(matching?.pct_up)} of the time then, against {wholePercent(others?.pct_up)} in the other years.
+                            </p>
+                          )}
+                          {live && <p className="tw-study-saved-live">{met ? 'Condition met this year. ' : ''}{live}</p>}
+                          <div className="tw-study-saved-actions">
+                            <button type="button" className="tw-study-primary" disabled={busy} onClick={() => runSaved(item)}>Run</button>
+                            <button type="button" className="tw-study-session-remove" aria-label={confirmDelete === item.id ? `Yes, delete: ${item.question}` : `Delete: ${item.question}`} onClick={() => removeSaved(item)}>
+                              {confirmDelete === item.id ? 'Yes, delete' : 'Delete'}
+                            </button>
+                          </div>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </div>
+              )}
+              {savedMessage && <p role="status" className="tw-study-message tw-study-error">{savedMessage}</p>}
+
               {!response && session.length > 0 && (
                 <div className="tw-study-session" aria-label="Your studies this session" role="region">
                   <div className="tw-study-session-top">
@@ -836,6 +941,9 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
                     <div className="tw-study-question-top">
                       <p className="tw-study-question-tag">{askedCount > 1 ? 'Your new question' : 'Your question'}</p>
                       <div className="tw-study-tools">
+                        <button type="button" className={`tw-study-start-over${savedCurrent ? ' tw-study-saved-on' : ''}`} disabled={saving || Boolean(savedCurrent)} onClick={saveCurrent}>
+                          {savedCurrent ? '★ Saved' : saving ? 'Saving...' : '☆ Save'}
+                        </button>
                         <button type="button" className="tw-study-start-over" disabled={nothingToExport || makingPdf} onClick={savePdf}>{makingPdf ? 'Making PDF...' : 'Download PDF'}</button>
                         <button type="button" className="tw-study-start-over" disabled={nothingToExport} onClick={() => setPrintCount(count => count + 1)}>Print</button>
                         <button type="button" className="tw-study-start-over" disabled={nothingToExport} onClick={() => downloadCsv(session)}>Download CSV</button>

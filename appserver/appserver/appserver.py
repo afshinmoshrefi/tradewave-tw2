@@ -9274,6 +9274,10 @@ register_study_question(
     lookup=_study_lookup, find_name=_study_find_name,
 )
 
+# Saved studies: Redis db2 user_studies_{userid} (TW-TASK-0038).
+from study_saved import register_study_saved
+register_study_saved(app, check_for_token=check_for_token, limiter=limiter, redis_db=redis_client2)
+
 if __name__ == '__main__':
     # get available resources by loading all the symbol csv files in the root of data
     app.run(host='0.0.0.0', debug=True)

@@ -5,6 +5,7 @@ import {
   quarterWindow, resolveWindow, studyChartData, studyChartGroups, studyChartRange, studyLiveLine, studyMeaning, studySentence, studyVerdict, studyViewerLink, studyYearsLabel,
 } from './StudyDialog'
 import { twFetch } from './twFetch'
+import { deleteSavedStudy, listSavedStudies, saveStudy } from './studyService'
 
 jest.mock('react-chartjs-2', () => {
   const React = require('react')
@@ -22,6 +23,12 @@ jest.mock('react-chartjs-2', () => {
   }
 })
 jest.mock('./twFetch', () => ({ twFetch: jest.fn() }))
+jest.mock('./studyService', () => ({
+  ...jest.requireActual('./studyService'),
+  listSavedStudies: jest.fn(async () => ({ studies: [] })),
+  saveStudy: jest.fn(),
+  deleteSavedStudy: jest.fn(),
+}))
 const pdfDoc = { texts: [] }
 jest.mock('jspdf', () => ({
   jsPDF: jest.fn().mockImplementation(() => {
@@ -62,6 +69,7 @@ const studyCalls = () => twFetch.mock.calls.filter(call => call[0].includes('/St
 const lastParams = () => new URLSearchParams(twFetch.mock.calls[twFetch.mock.calls.length - 1][0].split('?')[1])
 
 afterEach(() => { jest.clearAllMocks(); window.sessionStorage.clear() })
+beforeEach(() => { listSavedStudies.mockResolvedValue({ studies: [] }) })
 
 const STUDY_KEYS = { resourceID: '7', symbol: 'CL', then_resourceID: '7', then_symbol: 'CL' }
 const typedStudy = (extra = {}) => ({
@@ -384,4 +392,52 @@ test('Download PDF saves a real PDF file of every study in the list', async () =
   expect(pdfDoc.texts).toContain('+7.47%')
   expect(pdfDoc.texts).toContain('13 of 20')
   expect(screen.getByRole('button', { name: 'Download PDF' })).toBeEnabled()
+})
+
+
+test('saved studies: Save the answer, see it on the first screen with this year, Run and Delete', async () => {
+  const record = {
+    id: 'st_0123456789ab', created: '2026-12-02T16:40:00Z', alert: false,
+    question: 'When CL was down in November, what did CL do in December?',
+    study: { when_symbol: 'CL', when_resourceID: '7', when_label: '', then_symbol: 'CL', then_resourceID: '7', then_label: '',
+      condition: 'down', when: { mode: 'month', month: 11 }, then: null, years: '20', since: null, pe: 'cons' },
+  }
+  twFetch.mockResolvedValue(ok(fixture))
+  saveStudy.mockResolvedValue({ saved: record, already: false, studies: [record] })
+  const { unmount: closeFirst } = renderDialog()
+  fireEvent.click(screen.getByRole('button', { name: 'When CL was down in November, what did CL do in December?' }))
+  await screen.findAllByTestId('study-chart')
+  fireEvent.click(screen.getByRole('button', { name: '☆ Save' }))
+  expect(await screen.findByRole('button', { name: '★ Saved' })).toBeDisabled()
+  expect(saveStudy.mock.calls[0][0].study).toEqual({
+    when_symbol: 'CL', when_resourceID: '7', when_label: '', then_symbol: 'CL', then_resourceID: '7', then_label: '',
+    condition: 'down', when: { mode: 'month', month: 11 }, then: null, years: '20', since: null, pe: 'cons',
+  })
+  expect(saveStudy.mock.calls[0][0].question).toBe('When CL was down in November, what did CL do in December?')
+
+  closeFirst()
+  // A new dialog: the saved study is listed and run fresh, with this year's state.
+  window.sessionStorage.clear()
+  listSavedStudies.mockResolvedValueOnce({ studies: [record] })
+  twFetch.mockClear()
+  const view = renderDialog()
+  const region = await screen.findByRole('region', { name: 'Your saved studies' })
+  expect(await within(region).findByText(/rose 46% of the time then, against 71% in the other years/)).toBeInTheDocument()
+  expect(within(region).getByText(/^Condition met this year\. 2026: CL November was down/)).toBeInTheDocument()
+  expect(twFetch).toHaveBeenCalledTimes(1)
+  fireEvent.click(within(region).getByRole('button', { name: 'Run' }))
+  expect(await screen.findByText('When CL was down in November, what did CL do in December?', { selector: '.tw-study-question-text' })).toBeInTheDocument()
+  expect(twFetch).toHaveBeenCalledTimes(1)
+  expect(screen.getByRole('button', { name: '★ Saved' })).toBeInTheDocument()
+  view.unmount()
+
+  // Delete asks once more before it deletes.
+  listSavedStudies.mockResolvedValueOnce({ studies: [record] })
+  deleteSavedStudy.mockResolvedValue({ studies: [] })
+  renderDialog()
+  fireEvent.click(await screen.findByRole('button', { name: `Delete: ${record.question}` }))
+  expect(deleteSavedStudy).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: `Yes, delete: ${record.question}` }))
+  await waitFor(() => expect(deleteSavedStudy).toHaveBeenCalledWith({ id: record.id, token: 'test-token' }))
+  await waitFor(() => expect(screen.queryByRole('region', { name: 'Your saved studies' })).not.toBeInTheDocument())
 })

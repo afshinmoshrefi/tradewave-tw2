@@ -75,3 +75,24 @@ export const askStudyQuestion = async ({ text, symbol, resourceID, previous, tok
   }
   return body
 }
+
+// Saved studies (Redis db2 on the appserver). A saved study holds no numbers:
+// running it always calls /Study fresh.
+const savedRequest = async (path, token, options = {}) => {
+  const response = await twFetch(`${appserverURL()}/StudySaved${path}?${new URLSearchParams({ token: token || '' })}`, options)
+  let body = null
+  try { body = await response.json() } catch (_) { body = null }
+  if (!response.ok) {
+    const serverMessage = typeof body?.error === 'string' && body.error.trim() ? body.error.trim() : ''
+    throw new StudyError(serverMessage || FALLBACK_MESSAGES[response.status] || GENERIC_MESSAGE, response.status)
+  }
+  if (!body || !Array.isArray(body.studies)) throw new StudyError('The saved studies could not be read.', response.status)
+  return body
+}
+export const listSavedStudies = (token, signal) => savedRequest('', token, { signal })
+export const saveStudy = ({ question, study, token }) => savedRequest('', token, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ question, study }),
+})
+export const deleteSavedStudy = ({ id, token }) => savedRequest(`/${encodeURIComponent(id)}`, token, { method: 'DELETE' })

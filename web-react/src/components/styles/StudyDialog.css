@@ -183,3 +183,15 @@
 .tw-study-session-remove { padding: 3px 9px; border: 1px solid var(--study-border); border-radius: 999px; color: var(--study-muted); background: none; font-size: 12px; cursor: pointer; }
 .tw-study-session-remove:hover { color: var(--study-negative); border-color: var(--study-negative); }
 .tw-study-start-over:disabled { opacity: 0.45; cursor: default; }
+
+/* Saved studies on the first screen. */
+.tw-study-saved-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.tw-study-saved-list li { padding: 10px 0; border-top: 1px solid var(--study-border); }
+.tw-study-saved-list li:first-child { border-top: 0; }
+.tw-study-saved-question { font-weight: 700; }
+.tw-study-saved-meta { margin-top: 3px !important; color: var(--study-muted); font-size: 13px; }
+.tw-study-saved-live { margin-top: 3px !important; font-size: 13px; }
+.tw-study-saved-met .tw-study-saved-live { color: #e88928; font-weight: 700; }
+.tw-study-saved-actions { display: flex; gap: 8px; margin-top: 6px; }
+.tw-study-saved-actions .tw-study-primary { padding: 4px 14px; font-size: 13px; }
+.tw-study-saved-on { color: #e88928; border-color: #e88928; }
