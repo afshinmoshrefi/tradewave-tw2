@@ -109,7 +109,7 @@ def engine_numbers_for_view(view):
 
 VALID = {
     "format": "A",
-    "lead": "CL gained in 11 of the last 20 Decembers (2006\u20132025). The record is mixed.",
+    "lead": "CL gained in 11 of the last 20 Decembers (2006\u20132025). Most years were wins, but the average was not a gain.",
     "facts": "Average winning December: +6.16%.",
     "how": "Each yearly bar is one December (Dec 1 to Dec 31).",
     "what_if": "If you had held CL every December from 2006 to 2025: the worst finish was -22.80% (2014).",
@@ -211,7 +211,7 @@ def test_cl_overview_is_format_a_with_engine_values():
     parts = reply.reply_parts
     assert reply == parts_to_html(parts)
     assert parts["lead"] == ("CL gained in 11 of the last 20 Decembers (2006\u20132025). "
-                             "The record is mixed.")
+                             "Most years were wins, but the average was not a gain.")
     assert parts["facts"] == (
         "The losing Decembers lost more than the winning ones gained. "
         "Average winning December: +6.16%. Average losing December: -7.80%. "
@@ -348,7 +348,7 @@ def test_screen_parts_trace_every_number_to_the_engine(engine):
     tables = {call["day"].day for call in engine["opplist"]}
     allowed = screen_numbers(command) | {float(lead_count), 8.0, 10.0} | {float(d) for d in tables}
     allowed |= {17.0, 22.0}             # the screened window, Nov 17 to Nov 22
-    allowed.add(float(min(3, len(command["rows"]))))   # "the 3 steadiest": a row count
+    allowed.add(float(min(3, len(command["rows"]))))   # "the top 3": a row count
     for text in part_texts(parts):
         assert "\u2014" not in text and not BANNED_WORDS.search(text)
         for number in numbers_in(text.replace("S&P 500", "")):
@@ -403,12 +403,15 @@ def test_load_button_loads_exactly_the_top_row_window(engine, monkeypatch):
     command = research_tests.ask(SCREEN)
     best = command["rows"][0]
     button = command["reply_parts"]["buttons"][0]
-    assert button["kind"] == "ask" and button["label"] == "Load %s" % best["symbol"]
+    assert button["kind"] == "ask" and button["label"] == "Study %s" % best["symbol"]
     # WELL is also an English word, so the prompt marks it as a ticker.
     assert button["prompt"] == "Analyze $WELL from Nov 18 to Dec 22 over the last 10 years"
     _patch_well(monkeypatch, engine)
     loaded = research_tests.ask(button["prompt"])
     assert loaded["trace"]["event"] == "research_window_study"
+    # It gives the same format-A answer as "Study <symbol>" on a loaded chart.
+    assert loaded["reply_parts"]["format"] == "A"
+    assert loaded["reply_parts"]["lead"].startswith("%s " % best["symbol"])
     assert loaded["actions"] == [{"type": "set_view", "spec": {
         "symbol": best["symbol"], "market": "2", "entry_date": best["date"],
         "days_out": best["days_out"], "years": 10, "pe_cycle": "cons"}}]

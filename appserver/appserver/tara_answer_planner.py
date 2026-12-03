@@ -3431,13 +3431,13 @@ def _analysis_verdict_kind(facts: Mapping[str, Any]) -> str:
     win_rate = facts.get("win_rate_pct")
     payoff = facts.get("payoff_ratio")
     if avg_return is None or avg_return <= 0:
-        if win_rate is not None and win_rate >= 70:
+        if win_rate is not None and win_rate > 50:
             return "frequent_not_positive"
         return "mixed"
     if median is not None and median <= 0:
         return "typical_not_positive"
     if losses == 0:
-        return "no_losses"
+        return "no_losses" if not int(facts.get("flat_years") or 0) else "no_losses_flat"
     if losses == 1:
         return "one_loss"
     if (
@@ -4672,14 +4672,15 @@ def _analysis_read_line(facts: Mapping[str, Any]) -> str:
 
 # Plain-language versions of the analysis verdicts (same rule, _analysis_verdict_kind).
 _FORMAT_A_VERDICT_TEXT = {
-    "frequent_not_positive": "Most years were wins, but the average of all years was not a gain.",
-    "mixed": "The record is mixed.",
-    "typical_not_positive": "The average was a gain, but the typical year was not.",
-    "no_losses": "Every year finished with a gain.",
-    "one_loss": "Only one year finished with a loss.",
+    "frequent_not_positive": "Most years were wins, but the average was not a gain.",
+    "mixed": "The record was mixed.",
+    "typical_not_positive": "The average was a gain, but half or more of the years were not gains.",
+    "no_losses": "Every year was a win.",
+    "no_losses_flat": "No year was a loss.",
+    "one_loss": "Only one year was a loss.",
     "favorable": "Wins came often and were larger than the losses on average.",
-    "payoff_driven": "The gains came more from the size of the winning years than from how often it won.",
-    "uneven": "The record was positive but uneven.",
+    "payoff_driven": "It did not win in most years, but its winning years were bigger than its losing years.",
+    "uneven": "On average it gained, but it also lost in many years.",
 }
 FORMAT_A_PATTERN_DISCLAIMER = "Past results, before costs and taxes. Not a forecast."
 _EN_DASH = "–"
@@ -4801,6 +4802,8 @@ def build_pattern_overview_parts(
                 f"window ({span}).")
         how = f"Each yearly bar is one year's {window} result."
         every = f"in its {window} window every {cycle_year}"
+    if short:
+        lead = lead[:-1] + ", so TradeWave reads it as a short (bearish) pattern."
     lead += " " + _FORMAT_A_VERDICT_TEXT[_analysis_verdict_kind(facts)]
     if n < 10:
         lead += " The sample is small."
@@ -4834,36 +4837,64 @@ def build_pattern_overview_parts(
     # With no losing (or no winning) years the lead already says so; the engine averages
     # carry the facts line, and the plain sentence is used only when they are missing.
     fact_bits = [comparison] if wins and losses else []
+    side = " for the short" if short else ""
     if averages["win"] is not None:
-        fact_bits.append(f"Average winning {unit}: {_pct(averages['win'], signed=True, decimals=2)}.")
+        fact_bits.append(
+            f"Average winning {unit}{side}: {_pct(averages['win'], signed=True, decimals=2)}.")
     if averages["loss"] is not None:
-        fact_bits.append(f"Average losing {unit}: {_pct(averages['loss'], signed=True, decimals=2)}.")
+        fact_bits.append(
+            f"Average losing {unit}{side}: {_pct(averages['loss'], signed=True, decimals=2)}.")
     if averages["all"] is not None:
         fact_bits.append(
-            f"Average of all {n} {units}: {_pct(averages['all'], signed=True, decimals=2)}.")
+            f"Average of all {n} {units}{side}: {_pct(averages['all'], signed=True, decimals=2)}.")
     if not fact_bits:
         fact_bits.append(comparison)
     if averages["win"] is None and averages["loss"] is None:
         # The engine averages are left out (e.g. the window is open and the engine counts
         # the live row). Show engine row values instead so the facts line still has numbers.
+        # Row values are quoted as the chart bar shows them (the underlying's own move);
+        # a short's trade-side row value is the bar's value with the sign turned back.
+        bar = (lambda value: -value) if short else (lambda value: value)
         best, best_year = facts.get("best_trade_return_pct"), facts.get("best_year")
         if best is not None and best_year is not None and wins:
-            fact_bits.append(f"Best {unit}: {_pct(best, signed=True, decimals=2)} ({best_year}).")
+            if short:
+                fact_bits.append(f"Best {unit} for the short: {best_year}, when {symbol} moved "
+                                 f"{_pct(bar(best), signed=True, decimals=2)}.")
+            else:
+                fact_bits.append(f"Best {unit}: {_pct(best, signed=True, decimals=2)} ({best_year}).")
         latest = facts.get("latest_trade_return_pct")
         if latest is not None and last_year is not None:
-            fact_bits.append(f"Latest {unit} ({last_year}): {_pct(latest, signed=True, decimals=2)}.")
+            if short:
+                fact_bits.append(f"Latest {unit} ({last_year}): {symbol} moved "
+                                 f"{_pct(bar(latest), signed=True, decimals=2)}.")
+            else:
+                fact_bits.append(f"Latest {unit} ({last_year}): {_pct(latest, signed=True, decimals=2)}.")
+    if short and any(averages[key] is not None for key in ("win", "loss", "all")):
+        fact_bits.append(f"Figures for the short: a plus means {symbol} fell.")
 
     worst = facts.get("worst_trade_return_pct")
     worst_year = facts.get("worst_year")
     what_if = None
     if worst is not None and worst_year is not None:
-        held = "shorted" if short else "held"
-        what_if = (f"If you had {held} {symbol} {every} from {first_year} to {last_year}: "
-                   f"the worst finish was {_pct(worst, signed=True, decimals=2)} ({worst_year}).")
         worst_mae = facts.get("worst_mae_pct")
-        if worst_mae is not None and worst_mae < 0 and facts.get("worst_mae_year") is not None:
-            what_if += (f" The deepest drop along the way was "
-                        f"{_pct(worst_mae, signed=True, decimals=2)} ({facts['worst_mae_year']}).")
+        has_mae = worst_mae is not None and worst_mae < 0 and facts.get("worst_mae_year") is not None
+        if short:
+            # Quote the chart's own values: the stock's move in the worst year and its
+            # largest rise above the entry (the trade-side figures with the sign turned back).
+            what_if = (f"If you had shorted {symbol} {every} from {first_year} to {last_year}: "
+                       f"the worst year was {worst_year}, when {symbol} moved "
+                       f"{_pct(-worst, signed=True, decimals=2)}"
+                       + (" (a loss for the short)." if -worst > 0 else "."))
+            if has_mae:
+                what_if += (f" Along the way it rose as much as "
+                            f"{_pct(-worst_mae, signed=True, decimals=2)} above the entry "
+                            f"({facts['worst_mae_year']}).")
+        else:
+            what_if = (f"If you had held {symbol} {every} from {first_year} to {last_year}: "
+                       f"the worst finish was {_pct(worst, signed=True, decimals=2)} ({worst_year}).")
+            if has_mae:
+                what_if += (f" The deepest drop along the way was "
+                            f"{_pct(worst_mae, signed=True, decimals=2)} ({facts['worst_mae_year']}).")
 
     buttons: List[Dict[str, str]] = []
     if month is not None:

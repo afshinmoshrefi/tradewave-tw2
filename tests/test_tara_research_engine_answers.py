@@ -147,12 +147,12 @@ def test_bearish_week_screen_returns_a_ranked_list_for_the_whole_week(engine, me
         assert row["symbol"] == engine_row["symbol"]
         assert re.fullmatch(r"\+\d+(?:\.\d)?%", row["avg"]), "short-side returns are signed"
         assert re.search(r"^starts (?:Tue Nov 17|Wed Nov 18|Thu Nov 19|Fri Nov 20) · "
-                         r"\d+-day window · \d+ of \d+ years$", row["detail"])
+                         r"\d+-day window · fell in \d+ of \d+ years$", row["detail"])
         assert "%d of %d years" % (engine_row["wins"], engine_row["n"]) in row["detail"]
     sharpes = [row["sharpe"] for row in command["rows"]]
     assert sharpes == sorted(sharpes, reverse=True)
     assert parts["lead"].startswith("50 bearish S&P 500 patterns start between Nov 17 and Nov 22.")
-    assert "fell in" in parts["lead"] and "short-side" in parts["how"]
+    assert "fell in" in parts["lead"] and "Figures are for the short: a plus means the stock fell." in parts["lead"]
     assert "ranked by gain for the risk taken (Sharpe Ratio)" in parts["how"]
     assert parts["what_if"].startswith("If you had shorted %s" % rows[0]["symbol"])
     assert parts["disclaimer"] == "Research ideas, not sell or short advice. Past patterns may not repeat."
@@ -337,14 +337,15 @@ def test_apple_now_to_year_end_loads_and_reports_the_exact_study(engine):
                                 "days": 45, "years": "20", "params": {}}]
     stats = chart_payload(engine["chart"][0])["stats"]
     reply = text_of(command)
-    assert "Nov 17 – Dec 31, 2026" in reply and "45 calendar days" in reply
-    assert "profitable in %s of 20 completed consecutive years" % stats["Num Winners"] in reply
-    assert "Average return +%.1f%%" % float(stats["Avg Profit - All"].rstrip("%")) in reply
-    assert "median +%.1f%%" % float(stats["Median Profit"].rstrip("%")) in reply
-    assert "Sharpe Ratio %s" % stats["Sharpe Ratio"] in reply
-    assert "best year: 2007" in reply and "Worst year: 2018" in reply
-    assert "Largest rise inside the window (MFE)" in reply
-    assert "Deepest drop inside the window (MAE)" in reply
+    # Format A, the same answer as "Study <symbol>" on a loaded chart (owner, 2026-12-03).
+    assert command["reply_parts"]["format"] == "A"
+    assert ("AAPL gained in %s of the last 20 years in its Nov 17 to Dec 31 window (2006–2025)."
+            % stats["Num Winners"]) in reply
+    assert "Average of all 20 years: +%.2f%%" % float(stats["Avg Profit - All"].rstrip("%")) in reply
+    assert "the worst finish was" in reply and "(2018)" in reply
+    assert "The deepest drop along the way was" in reply
+    for banned in ("median", "typical", "MFE", "MAE", "Sharpe"):
+        assert banned not in reply
     # The chart Tara loads is the study she described (the live turn loaded 11 PE+0 years).
     assert command["actions"] == [{"type": "set_view", "spec": {
         "symbol": "AAPL", "market": "2", "entry_date": "2026-11-17", "days_out": 45,
@@ -357,7 +358,7 @@ def test_study_honors_cycle_and_named_index(engine):
     call = engine["chart"][0]
     assert (call["market"], call["symbol"], call["entry"], call["days"], call["years"]) == (
         "5", "SPX", "2026-11-01", 181, "pe2-24")
-    assert "midterm years (PE+2)" in text_of(command)
+    assert "SPX gained in 21 of 24 midterm years in its Nov 1 to Apr 30 window" in text_of(command)
     assert command["actions"][0]["spec"]["pe_cycle"] == "pe2"
 
 
@@ -374,8 +375,10 @@ def test_study_reports_the_engine_direction_and_effective_dates(engine):
     payload = chart_payload(call)
     reply = text_of(command)
     assert payload["stats"]["Trade Dir"] == "short"
-    assert "short-direction pattern" in reply and "fell in %s of 15 completed" % payload["stats"]["Num Winners"] in reply
-    assert "no January 1 entry" in reply and "Jan 2 – Mar 31, 2026" in reply
+    assert ("AAPL fell in %s of the last 15 years in its Jan 2 to Mar 31 window (2012–2026), so "
+            "TradeWave reads it as a short (bearish) pattern." % payload["stats"]["Num Winners"]) in reply
+    assert "a win for the short" in reply
+    assert "no January 1 entry" in reply
     assert command["actions"][0]["spec"]["entry_date"] == payload["request"]["entry_date"] == "2026-01-02"
     assert command["actions"][0]["spec"]["days_out"] == 89
 
@@ -591,7 +594,7 @@ def _post(app, message, view=None):
     ("which S&P500 stocks have the highest seasonal win rate over the next 10 days",
      "Top 10 by win rate", None),
     ("analyze apple historic return from now to year end over the last 20 years",
-     "20 completed consecutive years", "AAPL"),
+     "of the last 20 years in its Nov 17 to Dec 31 window", "AAPL"),
     ("compare the seasonal performance of technology and utilities ETFs for the 4th quarter",
      "<b>XLU</b>", "XLK"),
     ("what's the latest date that the 100 year pattern has bottomed", "Jun 2, 1931", "SPX"),
@@ -735,7 +738,7 @@ def test_post_election_question_is_one_study_not_a_comparison(engine):
     command = ask("how does the s&p 500 perform in post-election years from now to year end")
     assert command["trace"] == {"event": "research_window_study", "symbol": "SPX"}
     assert [(c["symbol"], c["years"]) for c in engine["chart"]] == [("SPX", "pe1-25")]
-    assert "post-election years (PE+1)" in text_of(command)
+    assert "of 25 post-election years in its Nov 17 to Dec 31 window" in text_of(command)
 
 
 @pytest.mark.parametrize("message,expected", [
@@ -958,7 +961,7 @@ def test_capped_plan_study_states_the_cap(engine):
     assert [call["years"] for call in engine["chart"]] == ["15"]
     reply = text_of(command)
     assert "your plan's lookback is capped at 15" in reply
-    assert "15 completed consecutive years" in reply
+    assert "of the last 15 years in its Nov 17 to Dec 31 window (2011–2025)" in reply
     assert command["actions"][0]["spec"]["years"] == 15
 
 
@@ -1014,8 +1017,11 @@ def test_short_pattern_labels_follow_the_engine_trade_direction(engine):
     command = ask("Analyze AAPL's historical return from January 1 to March 31 over the last 15 years.")
     assert chart_payload(engine["chart"][-1])["stats"]["Trade Dir"] == "short"
     reply = text_of(command)
-    assert "Largest rise inside the window (MAE)" in reply
-    assert "Deepest drop inside the window (MFE)" in reply
+    assert "If you had shorted AAPL" in reply
+    # Chart values (the stock's own move), never sign-flipped trade-side figures.
+    assert "the worst year was 2012, when AAPL moved +50.43% (a loss for the short)." in reply
+    assert "Along the way it rose as much as +51.12% above the entry (2012)." in reply
+    assert "deepest drop" not in reply.lower()
 
 
 @pytest.mark.parametrize("message,kind", [
@@ -1319,11 +1325,21 @@ def test_short_side_figures_are_engine_values_never_negated(engine):
     stats = chart_payload(engine["chart"][-1])["stats"]
     reply = text_of(command)
     assert "the underlying averaged" not in reply
-    assert "a positive figure means the underlying fell" in reply
-    assert "average %s" % tara_gateway._fmt_pct(float(stats["Avg Profit - All"].rstrip("%"))) in reply
+    assert "a win for the short" in reply
+    assert ("Average of all 15 years for the short: %+.2f%%" % float(stats["Avg Profit - All"].rstrip("%"))
+            in reply)
+    assert "Figures for the short: a plus means AAPL fell." in reply
 
     screen = ask("find s&p500 stocks entering seasonaly bearish patterns this week")
     by_symbol = {call["symbol"]: call for call in engine["chart"]}
     for line, row in zip(ranked_lines(screen), screen["rows"]):
         engine_avg = float(chart_payload(by_symbol[row["symbol"]])["stats"]["Avg Profit - All"].rstrip("%"))
         assert "avg short-side return %s" % tara_gateway._fmt_pct(engine_avg) in line
+
+
+def test_finished_window_note_does_not_claim_short_history(engine):
+    # 2026's Q1 is finished, so the 15-year study is read at 14 + the 2026 bar. That is
+    # not a history limit, and the answer must not say AAPL has only 14 years.
+    reply = text_of(ask("Analyze AAPL's historical return from January 1 to March 31 over the last 15 years."))
+    assert "2026 is one of the 15 years" in reply
+    assert "years of history" not in reply

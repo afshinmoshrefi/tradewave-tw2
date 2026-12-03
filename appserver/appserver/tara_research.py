@@ -38,6 +38,7 @@ from featured_patterns import (
 )
 from tw_dateformat import format_date_range
 from tara_reply_parts import reply_with_parts
+from tara_answer_planner import build_pattern_overview_parts, canonical_pattern_facts
 
 log = logging.getLogger("tara_research")
 
@@ -895,7 +896,7 @@ def screen_load_prompt(row, year1, today):
     """The chat prompt that loads exactly this screen row's window and lookback.
 
     It is answered by build_window_study_command (a deterministic engine study that queues
-    the exact set_view), so the "Load" button never depends on a model choosing a window.
+    the exact set_view), so the "Study <symbol>" button never depends on a model choosing a window.
     Returns None when the wording could not round-trip (a January 1 start is moved to
     January 2 by the study path).
     """
@@ -944,51 +945,53 @@ def _screen_parts(request, shown, screened, reached, label, today):
     if len(records) == 1:
         wins, n = records.pop()
         if len(top) == 1:
-            lead += " The steadiest %s in %d of the last %d years." % (moved, wins, n)
+            lead += " The top one %s in %d of the last %d years." % (moved, wins, n)
         else:
-            lead += " The %d steadiest each %s in %d of the last %d years." % (
+            lead += " The top %d each %s in %d of the last %d years." % (
                 len(top), moved, wins, n)
     else:
         lead += " Here are the top %d." % len(top)
+    if short:
+        lead += " Figures are for the short: a plus means the stock fell."
 
     rows = []
     for row in shown:
-        detail = "%d-day window · %d of %d years" % (row["days_out"], row["wins"], row["n"])
+        detail = "%d-day window · %s in %d of %d years" % (row["days_out"], moved, row["wins"], row["n"])
         if multi_day:
             detail = "starts %s · %s" % (_day_label(row["entry"], weekday=True), detail)
         rows.append({"symbol": row["symbol"], "avg": tg._fmt_pct(row["avg"]), "detail": detail})
 
     if all(row["wins"] >= reached and row["n"] == year1 for row in shown):
-        how = "Every pattern here %s in at least %d of the last %d years." % (moved, reached, year1)
+        how = "TradeWave kept patterns that %s in at least %d of the last %d years." % (
+            moved, reached, year1)
     else:
         how = ("TradeWave's detector listed patterns that %s in at least %d of the last %d "
                "years; each row shows its own record." % (moved, reached, year1))
-    if short:
-        how += " Returns are short-side: a plus means the stock fell."
     how += (" They are ranked by gain for the risk taken (Sharpe Ratio). "
-            "Name a ticker and I'll load its chart.")
+            "Name a ticker and I'll study it.")
 
     best = shown[0]
     if short:
         record = ("it fell every time" if best["wins"] == best["n"]
-                  else "it fell in %d of %d" % (best["wins"], best["n"]))
+                  else "it fell in %d of the %d years" % (best["wins"], best["n"]))
         what_if = ("If you had shorted %s for its %d-day window in each of the last %d years: "
-                   "%s, a %s average short-side return." % (
+                   "%s, an average gain of %s for the short." % (
                        best["symbol"], best["days_out"], best["n"], record,
                        tg._fmt_pct(best["avg"])))
     else:
         record = ("it gained every time" if best["wins"] == best["n"]
-                  else "it gained in %d of %d" % (best["wins"], best["n"]))
+                  else "it gained in %d of the %d years" % (best["wins"], best["n"]))
         what_if = ("If you had held %s for its %d-day window in each of the last %d years: "
                    "%s, %s on average." % (
                        best["symbol"], best["days_out"], best["n"], record,
                        tg._fmt_pct(best["avg"])))
-    what_if += " Load it to see the worst drop along the way."
+    what_if += " Tap Study %s to see %s along the way." % (
+        best["symbol"], "its largest rise against the short" if short else "the deepest drop")
 
     buttons = []
     prompt = screen_load_prompt(best, year1, today)
     if prompt:
-        buttons.append({"kind": "ask", "label": "Load %s" % best["symbol"], "prompt": prompt})
+        buttons.append({"kind": "ask", "label": "Study %s" % best["symbol"], "prompt": prompt})
     return {
         "format": "A",
         "lead": lead,
@@ -1861,7 +1864,66 @@ def build_window_study_command(message, current_view, user_token, *, today=None,
            _extremes_text(study["rows"], study["direction"]),
            (_ADVICE_BOUNDARY + " ") if _ADVICE_RE.search(text) else ""))
     actions = [{"type": "set_view", "spec": study["spec"]}] if study["spec"] else []
-    return {"reply": reply, "actions": actions, "trace": trace, "study": study}
+    # The same format-A answer as "Study <symbol>" on a loaded chart (owner, 2026-12-03):
+    # the facts come from this exact engine study, shaped like the Wave Viewer context.
+    reply_parts = None
+    notes = []
+    if study.get("includes_current_year"):
+        year = study["end"].year if study["end"].year == current.year else current.year
+        notes.append("%d's window has finished, so %d is one of the %d years (the chart's "
+                     "Years box shows %d plus the %d bar)." % (year, year, study["n"],
+                                                              study["years"], year))
+    if explicit and study["pe_cycle"] == "cons" and (asked_years > years or study["engine_capped"]):
+        notes.append("You asked for %d years; your plan's lookback is capped at %d."
+                     % (asked_years, study["years"]))
+    elif (explicit and not study.get("includes_current_year") and study["pe_cycle"] == "cons"
+          and study["years"] < study["requested_years"]):
+        notes.append("You asked for %d years; TradeWave has %d years of history for %s."
+                     % (study["requested_years"], study["years"], study["symbol"]))
+    if entry_note:
+        notes.append(entry_note)
+    if _ADVICE_RE.search(text):
+        notes.append(_ADVICE_BOUNDARY)
+    parts = _window_study_parts(study, current, " ".join(notes))
+    if parts is not None:
+        formatted = reply_with_parts(parts)
+        if formatted is not None:
+            reply, reply_parts = formatted, formatted.reply_parts
+    return {"reply": reply, "actions": actions, "trace": trace, "study": study,
+            "reply_parts": reply_parts}
+
+
+def _window_study_parts(study, current, notes=""):
+    """Format-A parts for one engine window study, built by the loaded-chart builder."""
+
+    payload = study.get("payload") if isinstance(study.get("payload"), dict) else {}
+    stats = payload.get("stats") if isinstance(payload.get("stats"), dict) else {}
+    yearly = []
+    for row in payload.get("ChartData4") or []:
+        if not isinstance(row, dict):
+            continue
+        pct = str(row.get("pct") or "").split(",")
+        values = []
+        for index in range(3):
+            try:
+                values.append(float(pct[index]))
+            except (IndexError, ValueError):
+                values.append(None)
+        yearly.append({"year": row.get("year"), "underlying_return_pct": values[0],
+                       "upside_excursion_pct": values[1], "downside_excursion_pct": values[2]})
+    view = {
+        "symbol": study["symbol"], "start_date": study["entry"].isoformat(),
+        "days_out": str(study["days"]), "years": str(study["years"]),
+        "pe_cycle": study["pe_cycle"], "direction": study["direction"],
+        "stats": stats, "yearly_results": yearly,
+    }
+    facts = canonical_pattern_facts(view, current_year=current.year)
+    if facts.get("symbol") != study["symbol"] or not facts.get("sample_size"):
+        return None
+    parts = build_pattern_overview_parts(facts, view)
+    if parts is not None and notes:
+        parts["how"] = (parts["how"] + " " + notes).strip()
+    return parts
 
 
 # ---------------------------------------------------------------------------
