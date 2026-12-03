@@ -218,7 +218,7 @@ its `after_this_request` hooks never run; ChartData4's single-flight lock then s
 for its 115 s TTL and the next identical study waited 10 s per engine call.
 Doors (2026-12-02): an analysis expert advised moving Ask a Question next to Tara because
 they overlap. Tara's input row is now [message box][What-if][Guided v][up-arrow Send].
-What-if (`.tara-what-if-button`, Tara green, always visible) calls `OpenStudyQuestion('')`
+What-if (`.tara-what-if-button`, purple since efc7bc7c, always visible) calls `OpenStudyQuestion('')`
 (empty text = open the dialog with no question). Guided (`.tara-ideas-button`) opens Tara's
 suggestion cards, closed by default (localStorage `taraIdeasOpen`); the open list has its own
 tint and a blue top edge, and new cards from Tara put a dot on the closed button. The greeting
@@ -227,6 +227,20 @@ card inside the list) were dropped on owner feedback. The dialog title
 shows a "with Tara" tag when Tara exists. The Analysis menu entry stays for now (owner:
 "keep it in analysis for a day or two until this whole thing works well"); phones keep the
 More-row button until Tara is on mobile.
+Tara answer format A (efc7bc7c, owner-picked 2026-12-03, reviewed by Fable + Astra): the
+loaded-pattern overview (`build_pattern_overview_parts`, tara_answer_planner.py), plain
+Sharpe-ranked screens (`build_screen_command`, tara_research.py) and the Buy & Hold workflow
+(tara_gateway.py) send `reply_parts` = {format:'A', lead, facts | rows+rows_shown, how, what_if,
+buttons[kind ask|cycle|study|popup, max 3], disclaimer}; `reply` is the HTML rendering of the same
+parts (`tara_reply_parts.parts_to_html`). `_finalize_chat_response` sends parts only while the final
+reply still equals their rendering (any post-processing drops them), and swaps in the full required
+disclaimer for advice-shaped questions. Client `TaraFormatA.js` renders parts as JSX (no innerHTML):
+white lead, blue facts, gray how, purple what-if + pills, small disclaimer. Rules: numbers are engine
+stats or engine row values only (engine Avg Profit/Avg Loss shown only when the engine sample equals the
+completed years; ChartData4 counts the live row, so during an open window the facts line shows best and
+latest year instead); no median/MFE/MAE/TWR; what-if is past tense. Model-written answers are unchanged
+(HTML only); overview questions that mention AI keep the older detailed answer
+(`build_pattern_overview_detail_reply`), which is also the fallback.
 Planned: remind/alerts via `alert`; MCP `run_study`; Tara read access to saved studies;
 a "My shared links" list in the dialog (the GET route exists).
 
