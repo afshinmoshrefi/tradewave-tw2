@@ -3,7 +3,7 @@ import Tippy from '@tippyjs/react'
 
 const BOTTOM_PANEL_LABELS = Object.freeze({
   trend_chart: 'Trend Chart',
-  wave_stats: 'Wave Stats',
+  wave_stats: 'Pattern Stats',
   ai_scores: 'AI Scores',
   price_chart: 'Price Chart',
 })

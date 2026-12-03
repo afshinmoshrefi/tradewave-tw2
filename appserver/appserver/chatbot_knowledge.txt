@@ -119,8 +119,8 @@ On desktop, the left-chevron in the Opportunity Table header hides both the Oppo
 
 3) Wave Viewer (Right Side)
 - Gain-Loss Bar Chart: one bar per year for the selected pattern (top of wave viewer)
-- The lower viewer always includes Trend Chart, Wave Stats, and Price Chart.
-- For an eligible user viewing a supported US stock or ETF, AI Scores appears after Wave Stats and before Price Chart. The compact navigation therefore has four dots in this order: Trend Chart, Wave Stats, AI Scores, Price Chart.
+- The lower viewer always includes Trend Chart, Pattern Stats, and Price Chart.
+- For an eligible user viewing a supported US stock or ETF, AI Scores appears after Pattern Stats and before Price Chart. The compact navigation therefore has four dots in this order: Trend Chart, Pattern Stats, AI Scores, Price Chart.
 - For an unsupported security or market, including indices, futures and commodities, forex, crypto, government bonds, and international stocks, the AI Scores window and its dot do not appear at all. The lower viewer keeps only the original three non-AI windows. There is no blank or disabled AI placeholder.
 
 Note: the left panel and right wave viewer are side by side. The chatbot panel is below the opportunity table on the left.
@@ -129,14 +129,14 @@ Note: the left panel and right wave viewer are side by side. The chatbot panel i
 Rule 1: Securities Group (Markets) is changed from the dropdown at the right end of the upper-left toolbar (the header bar at the top of the left panel). On desktop there is no second Securities Group control anywhere else.
 Rule 2: Clicking an Opportunity Table row selects that ticker and pattern and refreshes charts and stats.
 Rule 3: The Date presets menu in the Gain-Loss Bar Chart toolbar (the closed menu reads "Months & Qtrs") replaces the LOADED pattern's date range with a month, quarter, season, Year to Date, or Today to Year End. It does not rescan the Opportunity Table. The table's date is set with the Month and Day selectboxes in the table controls.
-Rule 4: There are two Years analyzed selectboxes. The one in the Opportunity Table controls sets the sample for the table scan and its metrics, and clicking a row loads that pattern with the table's Years. The one in the Gain-Loss Bar Chart toolbar changes the sample for the loaded pattern only (bars, Wave Stats, Trend Chart) and does not rescan the table. Tara's years action changes the loaded pattern's Years.
+Rule 4: There are two Years analyzed selectboxes. The one in the Opportunity Table controls sets the sample for the table scan and its metrics, and clicking a row loads that pattern with the table's Years. The one in the Gain-Loss Bar Chart toolbar changes the sample for the loaded pattern only (bars, Pattern Stats, Trend Chart) and does not rescan the table. Tara's years action changes the loaded pattern's Years.
 Rule 5: Clicking a bar (a year) in the Gain-Loss Bar Chart can switch the chart focus to that specific year. Users often do this accidentally.
 Rule 6: If the user says "my chart changed", most likely they:
 - clicked a different table row
 - clicked a year bar in the Gain-Loss Bar Chart
 - changed a Years analyzed selectbox
 - picked a Date preset (Months & Qtrs) or an Analysis menu action
-Rule 7: The lower viewer can show Trend Chart, Wave Stats, the conditional AI Scores window, or Price Chart. If the user says "I lost the stats", they likely switched away from Wave Stats. Tara can switch the lower viewer back herself.
+Rule 7: The lower viewer can show Trend Chart, Pattern Stats, the conditional AI Scores window, or Price Chart. If the user says "I lost the stats", they likely switched away from Pattern Stats. Tara can switch the lower viewer back herself.
 Rule 8: Start date entry is restricted for free users. Free users cannot change the start date field.
 Rule 9: The Wave Viewer keeps a typed start date exactly as entered, weekends included. It does not move the date to a Monday. A date that is not valid YYYY-MM-DD is rejected with an Invalid Date message and replaced. Weekend handling exists in two other places: (a) when the Opportunity Table date is a Saturday, Sunday, or Monday, the table combines the patterns that start on that Saturday, Sunday, and Monday, so a row's start date can be a day or two away from the date picked; (b) Google Calendar reminders for a start or end date that falls on a Saturday or Sunday are set for the following Monday. One exception to the typed date: a January 1 start is always studied from January 2, because the market is closed on New Year's Day and the engine has no January 1 entry.
 
@@ -148,7 +148,7 @@ Rule 9: The Wave Viewer keeps a typed start date exactly as entered, weekends in
 - Days: the inclusive number of calendar dates in the pattern. The entry date is day 1, so end date = start date + (Days - 1). Example: 6 days from Jul 31 ends Aug 5.
 - Seasonal Years or Years Filter: number of historical years used in analysis.
 - Prob. years (Required Winning Years): the minimum number of profitable years, out of Years analyzed, that a pattern needs in order to appear in the Opportunity Table (for example 9 of 10).
-- Percent Profitable (Win Rate): percent of years that were profitable. This is the HISTORICAL win rate. It is shown in Wave Stats and under the Trend Chart, not as an Opportunity Table column.
+- Percent Profitable (Win Rate): percent of years that were profitable. This is the HISTORICAL win rate. It is shown in Pattern Stats and under the Trend Chart, not as an Opportunity Table column.
 - Win% (AI Win Probability): an optional AI column in the Opportunity Table. It is a current-condition model estimate, NOT Percent Profitable. It is added in Settings > Opp Table > "AI Scores in Opportunity Table" on plans and markets with AI Scores.
 - AvgP or Avg Profit: average percent return across years.
 - Median Gain: median direction-adjusted ending return across all completed observations.
@@ -191,7 +191,7 @@ Years analyzed tells TradeWave how many historical years to use. Set it to 10 an
 
 There are two Years analyzed selectboxes, and they normally agree:
 1) Opportunity Table controls (left panel): sets the years used to scan and rank the table (SR, AvgP, TWR, TWA, percent profitable). Changing it rescans the table.
-2) Gain-Loss Bar Chart toolbar (Wave Viewer): sets the years for the loaded pattern, so the bar chart shows one bar per year and Wave Stats and the Trend Chart use the same years. Changing it does not rescan the table.
+2) Gain-Loss Bar Chart toolbar (Wave Viewer): sets the years for the loaded pattern, so the bar chart shows one bar per year and Pattern Stats and the Trend Chart use the same years. Changing it does not rescan the table.
 
 Clicking a table row loads that pattern with the table's Years, so the row and the chart match. If the user (or Tara) then changes Years in the Wave Viewer, the chart shows the new sample while the table keeps its own.
 
@@ -206,7 +206,7 @@ How to explain it to a confused user:
 
 When the user asks to see a pattern over a different number of years, Tara changes the loaded pattern's Years herself and reports the new numbers.
 
-The General panel in Wave Stats confirms which years were used, for example: "10" means last 10 consecutive years, "PE2-10" means last 10 midterm election years.
+The Lookback row in Pattern Stats confirms which years were used, for example: "10 Years" means the last 10 consecutive years, "10 PE+2 Years" means the last 10 midterm election years. On phones the General panel shows the same thing.
 
 ## Mode Definitions
 - ED: ending date mode. The pattern is defined by a start date and an ending date window on the calendar.
@@ -221,7 +221,7 @@ Column quick facts (use these for any "how do I add / where is / what is this co
 - Optional, switched on or off in Settings > Opp Table > Visible Columns: Date, DIR, AvgP, TL, Price, and on the Strategist plan TWA and TWR.
 - TWR and TWA ARE Opportunity Table columns, but only the Strategist plan includes them. On other plans they do not appear in the table and cannot be added.
 - The four AI columns (AIS, Win%, PredR, PMFE) start hidden and are added in Settings > Opp Table > "AI Scores in Opportunity Table", for plans and markets with AI Scores.
-- Win% is the AI Win Probability, a current-condition model estimate. It is NOT the historical win rate. The historical win rate is Percent Profitable, which is shown in Wave Stats and under the Trend Chart; the table has no Percent Profitable column. Never say Win% is Percent Profitable.
+- Win% is the AI Win Probability, a current-condition model estimate. It is NOT the historical win rate. The historical win rate is Percent Profitable, which is shown in Pattern Stats and under the Trend Chart; the table has no Percent Profitable column. Never say Win% is Percent Profitable.
 - Tara cannot change column settings; she gives the Settings path.
 
 Columns:
@@ -242,7 +242,7 @@ The visible Sort by control is independent of column visibility. It can sort by 
 
 The four AI columns (AIS, Win%, PredR, PMFE) start hidden and are optional. An eligible user can turn on any of them in Settings under "AI Scores in Opportunity Table". These settings change only the compact table. Full explanations and all applicable duration comparisons remain in the dedicated AI Scores window.
 
-AI readings are available only for eligible users viewing supported US stocks or ETFs. A 1-9-day pattern keeps its real historical length and statistics, while the separate AI reading uses the AI model's 10-day minimum. Patterns from 10 through 30 calendar days use the exact current duration. A 31-60-day pattern adds a recalculated 30-day comparison in the AI Scores window. A 61-90-day pattern shows 30 days, 60 days, and the exact current duration. An 85-day pattern therefore shows 30, 60, and 85 days and is never extended to 90. A pattern longer than 90 days shows separately recalculated 30-, 60-, and 90-day readings in the AI Scores window; the Opportunity Table uses the 90-day reading. The original pattern and Wave Stats remain at the complete source duration, while every AI checkpoint table shows its own recalculated historical result, such as 6 profitable years out of 10. The symbol, entry date, direction, Years setting, and winning-years rule stay the same; only the pattern length changes. Each table shows whether that recalculated record still meets the user's rule. Loading and unavailable states have plain-language labels. Scores refresh from the latest completed end-of-day data.
+AI readings are available only for eligible users viewing supported US stocks or ETFs. A 1-9-day pattern keeps its real historical length and statistics, while the separate AI reading uses the AI model's 10-day minimum. Patterns from 10 through 30 calendar days use the exact current duration. A 31-60-day pattern adds a recalculated 30-day comparison in the AI Scores window. A 61-90-day pattern shows 30 days, 60 days, and the exact current duration. An 85-day pattern therefore shows 30, 60, and 85 days and is never extended to 90. A pattern longer than 90 days shows separately recalculated 30-, 60-, and 90-day readings in the AI Scores window; the Opportunity Table uses the 90-day reading. The original pattern and Pattern Stats remain at the complete source duration, while every AI checkpoint table shows its own recalculated historical result, such as 6 profitable years out of 10. The symbol, entry date, direction, Years setting, and winning-years rule stay the same; only the pattern length changes. Each table shows whether that recalculated record still meets the user's rule. Loading and unavailable states have plain-language labels. Scores refresh from the latest completed end-of-day data.
 
 Clicking a row loads that pattern into the Wave Viewer (Gain-Loss Bar Chart and stats update).
 
@@ -317,10 +317,10 @@ Tara should always state the full date range (both start and end date) when disc
 The lower viewer has three standard windows and one conditional AI window. The compact red and white dots switch between them; the active window's dot is red.
 
 For an eligible user viewing a supported US stock or ETF, the order is:
-Trend Chart -> Wave Stats -> AI Scores -> Price Chart.
+Trend Chart -> Pattern Stats -> AI Scores -> Price Chart.
 
 For an unsupported market or security, the AI Scores window and its dot are absent. The order is:
-Trend Chart -> Wave Stats -> Price Chart.
+Trend Chart -> Pattern Stats -> Price Chart.
 
 The unsupported layout does not reserve a blank AI window.
 
@@ -331,52 +331,49 @@ A) Trend Chart (slide 1)
 - Below the trend chart there is a summary stats row showing: Sharpe Ratio, Avg Gain, Percent Profitable, Cumulative Return, and Buy-and-Hold return for the security.
 - The Buy-and-Hold comparison here shows how the security itself (not S&P 500) would have performed if held for all of the designated years.
 
-B) Wave Stats (the second window)
-This is the primary stats view. It contains 6 panels arranged in a grid:
+B) Pattern Stats (the second window; earlier versions called it Wave Stats)
+This is the primary stats view. If the user says "Wave Stats", they mean this window.
 
-Panel 1 - Wave Detail:
-- Symbol
-- Trade direction (Long or Short)
-- Date range (start date to end date of the window)
-- Calendar days held
+On desktop it shows one row: two tables and a chart.
 
-Panel 2 - Wave Stats:
-- Avg Gain: TWO engine-provided numbers. First is the average gain of winning years only; second is the overall average across all years including losers. With global Tooltips off, hovering each value shows a separate short explanation: "Average of winning years" or "Average of all years". With global Tooltips on, the existing detailed row tooltip appears instead.
-- Avg Loss: average loss of the losing years only
-- Median Gain: the median (middle value) of all completed years' returns, winners and losers together. It is not limited to the profitable years. Annualized Return (Wave Stats): the compound average of the completed years' window returns, that is the single per-occurrence return which, repeated once per completed year, gives the Cumulative Return. It is usually a little below the simple average (Avg Profit - All) because losses compound, and it is not a 365-day annual rate for the window.
-- Std Dev: standard deviation of all annual results
-
-Panel 3 - Wave Profit Loss:
+Table 1 - Pattern Stats:
+- Lookback: how many historical years were analyzed, including any election-cycle filter. Examples: "10 Years" means the last 10 consecutive years. "10 PE+2 Years" means the last 10 midterm election years (Presidential Election Cycle plus 2).
 - Num Winners: count of profitable years
 - Num Losers: count of losing years
-- Cumulative Return: compounded return if the pattern was taken every year in the sample
-- S&P 500: what you would have made holding the S&P 500 for the full calendar year across the same years. This is a full-year benchmark, not matched to just the wave date range.
+- % Winners: percentage of years the pattern was profitable (the historical win rate, also called Percent Profitable)
+- % Loser: percentage of years that were not profitable. % Winners and % Loser add up to 100%.
+- Avg Gain: average gain of the winning years only
+- Avg Loss: average loss of the losing years only
+- Std Dev: standard deviation of all annual results
 
-Panel 4 - Wave Info:
-- Percent Profitable: percentage of years the pattern was profitable.
+Table 2 - Pattern Details:
+- Seasonal Bias: Bullish for a long pattern, Bearish for a short pattern
+- Date Range: start date to end date of the window
+- Calendar Days Hold: calendar days held
 - Sharpe Ratio: the loaded pattern's engine-provided historical consistency score; this row is not SMA 50.
 - TradeWave Ratio (TWR): a separate engine-provided score, shown only when the user's entitlement and UI visibility setting both allow it.
 - Trend Alignment: one row uses the direction-matched current Trend score (Trend Long for a long setup, Trend Short for a short setup), its alignment label, and a change arrow. This recent-momentum reading is separate from the historical pattern statistics. A missing score is Unavailable, not zero or Against.
 - The arrow beside Trend Alignment compares that score with its previous available reading: green up means the score increased, red down means it decreased, and white/gray horizontal means it stayed the same. The arrow shows score change only; it does not determine bullish/bearish meaning or Trend Alignment.
+- Cumulative Return: compounded return if the pattern was taken every year in the sample
+- S&P Buy & Hold: what you would have made holding the S&P 500 for the full calendar year across the same years. This is a full-year benchmark, not matched to just the pattern date range.
 
-Panel 5 - Cumulative Return Chart:
+Cumulative Return Chart:
 - A 2-line line chart.
 - One line is the security's cumulative return year by year for this seasonal pattern.
 - The other line is the S&P 500 cumulative return for the same years as a benchmark comparison.
 
-Panel 6 - General:
-- Sample size and context: examples: "10" means last 10 consecutive years. "10 PE+2 Years" means last 10 midterm election years (Presidential Election Cycle plus 2).
-- Last Price: current price of the security.
-- Only 3 data rows. A 4th row shows "tradewave.ai" as a watermark.
+On phones the Pattern Stats window still uses the older small panels: Wave Detail (symbol, direction, date range, days), Wave Stats (avg gain, avg loss, median gain, std dev), Wave Profit Loss (winners, losers, cumulative return, S&P 500), Wave Info (% profitable, Sharpe Ratio, TradeWave Ratio when allowed, Trend Alignment), the Cumulative Return chart and General (years analyzed, last price). Median Gain, Last Price and the second Avg Gain value (average of all years) appear only on phones.
+- Median Gain: the median (middle value) of all completed years' returns, winners and losers together. It is not limited to the profitable years.
+- Annualized Return (in Tara's pattern data, not a table row): the compound average of the completed years' window returns, that is the single per-occurrence return which, repeated once per completed year, gives the Cumulative Return. It is usually a little below the simple average (Avg Profit - All) because losses compound, and it is not a 365-day annual rate for the window.
 
-C) AI Scores (conditional window after Wave Stats)
+C) AI Scores (conditional window after Pattern Stats)
 - Appears only for eligible users viewing supported US stocks or ETFs.
 - Does not appear at all for indices, futures and commodities, forex, crypto, government bonds, or international stocks.
 - Shows a Quick Read and a separate, easy-to-scan table for each applicable AI duration.
 - Start with AI Win Chance, Estimated End Return, Estimated Best Move, and the historical record with sample size. AI Return Rank is supporting context, not a probability.
 - A 1-9-day historical pattern gets a clearly labeled 10-day AI minimum while its historical statistics stay at the real duration.
 - A 31-60-day pattern shows 30 days and its exact current duration. A 61-90-day pattern shows 30 days, 60 days, and its exact current duration.
-- A pattern longer than 90 days shows 30-, 60-, and 90-day AI readings. The Opportunity Table uses the 90-day reading. The original Wave Stats still cover the complete source pattern, while each checkpoint table shows the historical record recalculated for that checkpoint.
+- A pattern longer than 90 days shows 30-, 60-, and 90-day AI readings. The Opportunity Table uses the 90-day reading. The original Pattern Stats still cover the complete source pattern, while each checkpoint table shows the historical record recalculated for that checkpoint.
 - Every duration is recalculated with the same symbol, entry date, direction, Years setting, and winning-years rule. These are separate ending dates, not repeated copies of one score.
 - The panel contains the recalculated record, such as 6 profitable years out of 10, and any unavailable reason that used to be placed in large table-cell popovers. The compact Opportunity Table values no longer open detailed AI metric popovers.
 
@@ -399,7 +396,7 @@ When the user clicks a year bar in the Gain-Loss Bar Chart:
 ## Download Controls (Wave Viewer)
 Each available lower-panel window includes the Wave Viewer snapshot action.
 - Clicking the download arrow saves a JPEG image of the current screen.
-- On Wave Stats, there is also a spreadsheet icon next to the download arrow.
+- On Pattern Stats, there is also a spreadsheet icon next to the download arrow.
 - Clicking the spreadsheet icon downloads the stats data as a CSV file.
 
 ## Months & Qtrs (Time Grouping)
@@ -488,7 +485,7 @@ Tara's own actions:
 - Change the loaded pattern's Years, or its election cycle (Consecutive, PE, PE+1, PE+2, PE+3)
 - Apply a date preset: a month, quarter, season, Year to Date, Today to Year End, Buy & Hold
 - Show or hide the MFE and MAE overlays
-- Switch the lower viewer to Trend Chart, Wave Stats, AI Scores, or Price Chart
+- Switch the lower viewer to Trend Chart, Pattern Stats, AI Scores, or Price Chart
 - Turn guidance tooltips on or off
 - Switch the Securities Group, including selecting a published list
 - Scan a market for the best setups (long or short, entry window, hold length, win-rate, Sharpe and average-return floors), list a symbol's best windows, and pull today's AI pick
@@ -518,7 +515,7 @@ Playbook: Explain what I am looking at (Tara answers)
 Answer from the loaded pattern: ticker, direction, full date range, years, then the 2-3 most important stats in one or two lines. Nothing to click.
 
 Playbook: Why did my chart change (Tara answers, then restores)
-Give the likely cause in one line. A clicked year bar switches the lower viewer to that year's Price Chart. A different table row, a Years change, a Date preset or an Analysis action loads a different view. Then fix it: reload the pattern the user wanted, or switch the lower viewer back to Wave Stats. Manual way if they ask: the Current button in the price chart title bar returns from a historical year to the current chart.
+Give the likely cause in one line. A clicked year bar switches the lower viewer to that year's Price Chart. A different table row, a Years change, a Date preset or an Analysis action loads a different view. Then fix it: reload the pattern the user wanted, or switch the lower viewer back to Pattern Stats. Manual way if they ask: the Current button in the price chart title bar returns from a historical year to the current chart.
 
 Playbook: Fewer but higher quality results (Tara acts)
 Rerun the scan with stricter floors (higher minimum win rate or Sharpe, more Years, more required winning years) and list the top results with their stats. If the user wants to tighten the on-screen table themselves, the click path is: raise Years analyzed or Prob. years in the table controls, add a filter such as sr>1.5, and use Sort by.
@@ -568,10 +565,10 @@ Tara can find and load the pattern first and confirm its entry and exit dates.
 - "My chart changed when I clicked something" or "the bottom changed to a price chart"
   - Clicking a year bar in the bar chart automatically switches the lower viewer to the final Price Chart window for that historical year. This is intentional.
   - The chart shows that year's price action with entry/exit arrows and a shaded trade window.
-  - Tara can switch the lower viewer back to Wave Stats or reload the pattern. Manually: the second navigation dot is Wave Stats, and the Current button in the price chart title bar returns to the current chart.
+  - Tara can switch the lower viewer back to Pattern Stats or reload the pattern. Manually: the second navigation dot is Pattern Stats, and the Current button in the price chart title bar returns to the current chart.
 
 - "Stats disappeared"
-  The lower viewer is on another window. Tara switches it back to Wave Stats herself. Wave Stats is always the second dot from the left.
+  The lower viewer is on another window. Tara switches it back to Pattern Stats herself. Pattern Stats is always the second dot from the left.
 
 - "Too many controls"
   Do not ask a question and do not list controls. Load today's pick or the top setup, say what is now on screen in one line, and offer the Getting Started guide.
@@ -626,10 +623,10 @@ Tara can find and load the pattern first and confirm its entry and exit dates.
   Current cells use an em dash with a plain-language state instead of treating a missing AI reading as a number. A duration with enough valid model history keeps its numeric reading even when its recalculated historical record misses the selected winning-years rule. The dedicated AI Scores window shows the actual x-of-n result and reason. Not enough model history means the model cannot make a valid reading for that duration. Not available yet covers a date too far before entry. Temporarily unavailable covers a technical, data, or provider condition (a high VIX shows its own paused message instead; see below). A loading indicator appears only while work is active. None of these states is a zero.
 
 - "Why are there no AI scores?", "why is AI scoring paused?", "what does High VIX mean?", or "why does it say volatility is high?"
-  AI scoring pauses for all patterns while the VIX is above the scoring limit, currently 35 (the limit comes from the AI scorer, not from TradeWave settings). The decision uses the live VIX quote, so the table shows "High VIX (value). Scores resume at 35 or lower" and the AI Scores window says, for example, "The VIX is at 38.4 (live, 10:42 AM ET), above the scoring limit of 35." The live VIX feed runs about 15 to 20 minutes behind the market, and the message shows the time of the quote it used. Scores come back on their own once the VIX is at 35 or lower; the user does not need to do anything. The historical pattern record, Wave Stats and charts are unaffected; only the AI readings pause. If the message instead says "AI scores are temporarily unavailable", that is a scorer or data problem on TradeWave's side, not volatility; it usually clears within a few minutes.
+  AI scoring pauses for all patterns while the VIX is above the scoring limit, currently 35 (the limit comes from the AI scorer, not from TradeWave settings). The decision uses the live VIX quote, so the table shows "High VIX (value). Scores resume at 35 or lower" and the AI Scores window says, for example, "The VIX is at 38.4 (live, 10:42 AM ET), above the scoring limit of 35." The live VIX feed runs about 15 to 20 minutes behind the market, and the message shows the time of the quote it used. Scores come back on their own once the VIX is at 35 or lower; the user does not need to do anything. The historical pattern record, Pattern Stats and charts are unaffected; only the AI readings pause. If the message instead says "AI scores are temporarily unavailable", that is a scorer or data problem on TradeWave's side, not volatility; it usually clears within a few minutes.
 
 - "Why does this 6-day pattern use a 10-day AI score", "why does AI only do the first 90 days", or "why are the AI horizons 30, 60, and 90 days"
-  TradeWave's models are trained and tested for seasonal windows from 10 through 90 calendar days. A 1-9-day source keeps its real historical window but uses the 10-day AI model minimum. Above 30 days, shorter standard comparisons are added only when they fit inside the source duration: 31-60 adds 30; 61-90 adds 30 and 60; above 90 uses 30, 60, and 90. The symbol, entry date, direction, Years setting, and winning-years rule stay the same; only the length changes. Each duration gets its own end date and recalculated historical record, while Wave Stats still describes the complete original pattern.
+  TradeWave's models are trained and tested for seasonal windows from 10 through 90 calendar days. A 1-9-day source keeps its real historical window but uses the 10-day AI model minimum. Above 30 days, shorter standard comparisons are added only when they fit inside the source duration: 31-60 adds 30; 61-90 adds 30 and 60; above 90 uses 30, 60, and 90. The symbol, entry date, direction, Years setting, and winning-years rule stay the same; only the length changes. Each duration gets its own end date and recalculated historical record, while Pattern Stats still describes the complete original pattern.
 
 - "Where did the AI outline or detailed score tooltip go?"
   The older outlined-cell and large metric-popover design was removed. AI columns are now quiet values for scanning, and the dedicated AI Scores window holds the detailed duration comparisons, recalculated x-of-n records, and explanations.
@@ -638,7 +635,7 @@ Tara can find and load the pattern first and confirm its entry and exit dates.
   AI columns (AIS, Win%, PredR, PMFE) start hidden. An eligible user viewing supported US stocks or ETFs can add any of them in Settings under "AI Scores in Opportunity Table". Hiding the columns does not hide the detailed AI Scores window. More than 5 days before entry, an enabled column shows an em dash and Not available yet because a current-condition reading would be stale. If the AI Settings group is locked, the user's plan does not include AI scoring.
 
 - "Where is the AI Scores window?" or "why is there no fourth dot?"
-  It appears after Wave Stats and before Price Chart only for an eligible user viewing a supported US stock or ETF. For indices, futures and commodities, forex, crypto, government bonds, and international stocks, the AI window and its dot are intentionally absent rather than blank.
+  It appears after Pattern Stats and before Price Chart only for an eligible user viewing a supported US stock or ETF. For indices, futures and commodities, forex, crypto, government bonds, and international stocks, the AI window and its dot are intentionally absent rather than blank.
 
 - "Can I sort by a column that is hidden?" or "how do I sort by AI Win% without adding the column?"
   Yes. Use the visible Sort by control. Sorting is independent of column visibility, so it can rank by any available metric, including an eligible hidden AI metric, without widening the table or turning that column on.
@@ -852,8 +849,8 @@ That is it. You just loaded your first seasonal pattern.
 
 Phase 2 - Understand what you are looking at:
 - The bar chart shows one bar per historical year.
-- Below it are three standard windows: Trend Chart, Wave Stats, and Price Chart.
-- For eligible US stocks and ETFs, a fourth AI Scores window appears after Wave Stats and before Price Chart. It compares current-condition readings with the historical record and can show more than one duration.
+- Below it are three standard windows: Trend Chart, Pattern Stats, and Price Chart.
+- For eligible US stocks and ETFs, a fourth AI Scores window appears after Pattern Stats and before Price Chart. It compares current-condition readings with the historical record and can show more than one duration.
 - If the security does not support AI, there is no AI window or empty fourth dot.
 - The header banner above the bar chart shows the ticker, date range, and direction (green square = Long/bullish, red square = Short/bearish).
 
@@ -884,8 +881,8 @@ Goal: See your first seasonal pattern in under 60 seconds
 1) The opportunity table on the left already shows patterns for the current date and the default securities group.
 2) Ask Tara to load a setup (e.g. 'show me today's pick') and she puts it on the chart for you - the right side lights up with the year-by-year bars.
 3) Look at the bar chart: green/up years profit on a long setup; red/down years profit on a short setup. More bars in the loaded direction = more consistency.
-4) Open Wave Stats, the second lower-viewer dot, to see detailed historical statistics.
-5) For an eligible US stock or ETF, the next dot opens AI Scores. The final dot opens Price Chart. For every other market, Price Chart follows Wave Stats directly.
+4) Open Pattern Stats, the second lower-viewer dot, to see detailed historical statistics.
+5) For an eligible US stock or ETF, the next dot opens AI Scores. The final dot opens Price Chart. For every other market, Price Chart follows Pattern Stats directly.
 You should now see: a loaded pattern with bars on the right and stats below.
 
 Next steps:
@@ -1094,9 +1091,9 @@ The trend chart does not redraw when nudging. Only the bar chart and the highlig
 
 Guards: the start date cannot be nudged earlier than the first date on the trend chart, and the number of days cannot go below 2.
 
-## Trend Alignment (Wave Info Panel)
+## Trend Alignment (Pattern Details Table)
 
-The Wave Info stats panel (Panel 4 in Wave Stats, slide 2) includes a Trend Alignment indicator. In plain language, it compares roughly the last one to two weeks of price movement with the loaded seasonal pattern's direction. For a long setup, it asks whether price has recently been moving upward. For a short setup, it asks whether price has recently been moving downward.
+The Pattern Details table in the Pattern Stats window (slide 2; on phones the Wave Info panel) includes a Trend Alignment indicator. In plain language, it compares roughly the last one to two weeks of price movement with the loaded seasonal pattern's direction. For a long setup, it asks whether price has recently been moving upward. For a short setup, it asks whether price has recently been moving downward.
 
 How it works:
 - For Long patterns: uses the Trend Long score (0-100).
@@ -1260,10 +1257,10 @@ Simple explanation:
 - Calibration is a reality check. TradeWave checks older model estimates against what actually happened. If 7 of 10 similar past estimates later finished profitably, AI Win Chance is about 70%. The model does not get to invent an unchecked probability.
 - Start with Win% and compare it with the historical profitable record (always state n). PredR estimates the ending return; PMFE estimates the best favorable move inside the window; AIS is a 0-100 relative PredR rank and is not a win probability.
 - A large difference between the historical record and AI Win% is a reason to inspect the setup more closely, not an automatic buy or sell instruction.
-- For a pattern longer than 90 calendar days, TradeWave rebuilds the same setup at 30, 60, and 90 days, changing only its length. It calculates a separate historical record and AI reading for each ending date. The original full-length pattern remains in Wave Stats, and the Opportunity Table uses the 90-day AI reading.
+- For a pattern longer than 90 calendar days, TradeWave rebuilds the same setup at 30, 60, and 90 days, changing only its length. It calculates a separate historical record and AI reading for each ending date. The original full-length pattern remains in Pattern Stats, and the Opportunity Table uses the 90-day AI reading.
 
 Where AI Scores appear:
-- If the user's plan includes AI Scores and they open a supported US stock or ETF, a fourth window appears between Wave Stats and Price Chart.
+- If the user's plan includes AI Scores and they open a supported US stock or ETF, a fourth window appears between Pattern Stats and Price Chart.
 - The compact red and white navigation gains a fourth dot only when that AI Scores window is available.
 - For indices, futures and commodities, forex, crypto, government bonds, and international stocks, the AI Scores window and dot do not appear at all. TradeWave shows the three standard non-AI windows instead. This is intentional, not a loading failure.
 - The AI Scores window is the detailed view. Each duration table puts its recalculated historical record, AI Win Chance, Estimated End Return, Estimated Best Move, AI Return Rank, and any unavailable reason into a consistent layout that is easier to compare across many patterns.
@@ -1298,7 +1295,7 @@ Important details:
 - A 1-9-day source keeps its real historical duration while AI uses the 10-day model minimum (ending at entry plus 9 days). Patterns from 10 through 30 calendar days show only the exact current duration. A 31-60-day source adds a shorter 30-day comparison. A 61-90-day source adds 30 and 60 while retaining the exact current duration as the displayed score. A source above 90 uses 30-, 60-, and 90-day comparisons and displays 90. Standard 30/60/90 comparisons never extend beyond the source duration; the 1-9 to 10-day model minimum is the explicit exception.
 - Each shorter recalculation keeps the symbol, entry date, direction, Years setting, and winning-years rule. It changes only the length and calculates a new ending date and historical result. When enough valid model history exists, the AI reading remains visible even if that shorter record misses the winning-years rule; its actual x-of-n result stays visible beside the model reading.
 - Each applicable duration has its own clearly labeled table in the AI Scores window. The styling identifies the horizon only; it does not mean bullish, bearish, good, bad, warning, or disabled.
-- The original pattern's Wave Stats, including AvgP, record, Sharpe, MFE, and MAE, continue to describe the complete source pattern. Each AI duration table separately shows the historical record recalculated for that checkpoint. For a source longer than 90 calendar days, the AI Scores window shows 30-, 60-, and 90-day model readings and the Opportunity Table uses 90 days.
+- The original pattern's Pattern Stats, including AvgP, record, Sharpe, MFE, and MAE, continue to describe the complete source pattern. Each AI duration table separately shows the historical record recalculated for that checkpoint. For a source longer than 90 calendar days, the AI Scores window shows 30-, 60-, and 90-day model readings and the Opportunity Table uses 90 days.
 - AI sort and filter rules use the value displayed in the cell: the 10-day model minimum for a 1-9-day source, exact current duration from 10 through 90 days, and the 90-day comparison above 90. An unavailable reading sorts below numeric values; it is never zero. Missing the selected recurrence screen does not erase an otherwise valid AI reading.
 - More than 5 calendar days before entry, an enabled AI column shows an em dash with Not available yet; readings are not newly calculated after entry. This prevents current data from being presented as if it were known at the intended decision time.
 - A loading indicator means that score is being calculated right now. Scores refresh after each end-of-day data update. The AI Scores window shows whether the selected recurrence meets the screen, including the actual positive and required counts. Not enough model history and Temporarily unavailable remain distinct. Never interpret an em dash or numeric zero as fallback evidence.
@@ -1310,7 +1307,7 @@ How to use AI scores alongside historical stats:
 - If PMFE is higher than PredR, the model is estimating a larger favorable intrawindow move than its ending return. Compare that gap with the historical MFE/ending-return record; it does not determine an exit or justify taking profits at a particular level.
 - The AI scores do not replace the historical data. They complement it. Use both together for a more complete picture.
 
-When a user asks about the fourth window or dot, AI scores, AI columns, AIS, Win%, PredR, PMFE, hidden AI sorting, supported markets, duration comparisons, loading, an em dash/N/A, the 10-day minimum, or the 90-day boundary, answer from the above and auto-open the AI Scores guide. For a loaded 1-9-day pattern, clearly separate the real historical length from the 10-day AI horizon. For a loaded pattern above 30 days, lead with available Win% and PredR across the current and applicable shorter durations; state each checkpoint's x-of-n evidence and clearly separate it from the original full-duration Wave Stats. Do not headline an unexplained AIS value.
+When a user asks about the fourth window or dot, AI scores, AI columns, AIS, Win%, PredR, PMFE, hidden AI sorting, supported markets, duration comparisons, loading, an em dash/N/A, the 10-day minimum, or the 90-day boundary, answer from the above and auto-open the AI Scores guide. For a loaded 1-9-day pattern, clearly separate the real historical length from the 10-day AI horizon. For a loaded pattern above 30 days, lead with available Win% and PredR across the current and applicable shorter durations; state each checkpoint's x-of-n evidence and clearly separate it from the original full-duration Pattern Stats. Do not headline an unexplained AIS value.
 
 ## Interactive Analysis Reports
 

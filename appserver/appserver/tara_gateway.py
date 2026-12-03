@@ -175,7 +175,7 @@ TOOLS = [
             "SEES it on screen, instead of telling them where to click. Call this when the user "
             "says show me / load / pull up / open / change the years / switch to the PE cycle, "
             "asks to show/hide the MFE or MAE overlays, or asks to show the Trend Chart, "
-            "Wave Stats, AI Scores, or Price Chart in the lower carousel. It can also show or hide the global "
+            "Pattern Stats, AI Scores, or Price Chart in the lower carousel. It can also show or hide the global "
             "guidance tooltips. "
             "Pass concrete fields. To show a date-range PRESET (a month/quarter/season), FIRST "
             "call analyze_symbol with period= to get the resolved entry_date + days_out, THEN "
@@ -5652,7 +5652,7 @@ def _execute_tara_tool(name, inp, user_id, actions, cards, card_list, *,
     return out
 
 
-_PANEL_LABELS = {"trend_chart": "Trend Chart", "wave_stats": "Wave Stats",
+_PANEL_LABELS = {"trend_chart": "Trend Chart", "wave_stats": "Pattern Stats",
                  "ai_scores": "AI Scores", "price_chart": "Price Chart"}
 _CYCLE_LABELS = {"cons": "consecutive years", "pe0": "PE (election years)",
                  "pe1": "PE+1 (post-election years)", "pe2": "PE+2 (midterm years)",
@@ -5663,7 +5663,7 @@ def _describe_view_actions(actions):
     """Status-neutral description of queued view changes that carry no symbol.
 
     Used only when the model left no usable text. It names what was requested (the same
-    "Showing Wave Stats." style as the deterministic view commands) and claims nothing
+    "Showing Pattern Stats." style as the deterministic view commands) and claims nothing
     about completion, which the browser confirms.
     """
     merged = {}

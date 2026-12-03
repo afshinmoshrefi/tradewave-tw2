@@ -2006,7 +2006,9 @@ not this, before touching it).** The pieces and where they live:
   WorkOS identity, cannot log in normally). Double-gated: hard 404 unless
   `config.tw2_env == 'dev'`, plus gunicorn binds 127.0.0.1:5500 with no nginx
   location - unreachable off-box even on dev.
-- **Desktop Wave Stats view (TW-TASK-0040, 2026-12-03)**: `TradeDetail.js` renders ONE row:
+- **Desktop Pattern Stats view (TW-TASK-0040, 2026-12-03; formerly "Wave Stats")**: the user-facing
+  view name is Pattern Stats everywhere (dots, empty state, lessons, Tara replies/KB); the
+  internal id stays `wave_stats` (stable action contract - never rename it). `TradeDetail.js` renders ONE row:
   `PatternTable` "Pattern Stats" + "Pattern Details" (rows built in `patternStatsRows.js`)
   + the Cumulative Return chart. The old six boxes remain only on the phone
   (`TradeDetailMobile.js`). INVARIANT: the `StockLastPrice` fetch lives in
@@ -3277,8 +3279,8 @@ and days to end while excluding the partial live row; completed replies state wh
 entry-year row is present in the completed `n`. Occurrence status never shifts a weekend entry to
 Monday. Reminder delivery may move separately, but the analytical window does not.
 
-Direct lower-carousel commands are deterministic UI actions: Trend Chart, Wave Stats (including
-“show me the stats”), AI Scores, and Price Chart map to the semantic
+Direct lower-carousel commands are deterministic UI actions: Trend Chart, Pattern Stats (formerly
+Wave Stats; both names and “show me the stats” route there), AI Scores, and Price Chart map to the semantic
 `bottom_slide=trend_chart|wave_stats|ai_scores|price_chart` contract. `DesktopLayout` owns the
 physical Swiper indices and acknowledges the exact semantic slide before the signed action can
 complete. These commands do not reload the symbol or clear the opportunity table. Concept questions

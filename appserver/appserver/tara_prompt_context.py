@@ -176,14 +176,14 @@ _TOPIC_ROUTES: Sequence[Tuple[re.Pattern[str], Tuple[str, ...]]] = (
     ),
     (
         re.compile(r"\b(?:trend long|trend short|trend score|\btl\b|\bts\b|trend alignment)\b", re.I),
-        ("Trend Long / Trend Short Scores (TL / TS columns in Opportunity Table)", "Trend Alignment (Wave Info Panel)"),
+        ("Trend Long / Trend Short Scores (TL / TS columns in Opportunity Table)", "Trend Alignment (Pattern Details Table)"),
     ),
     (
         re.compile(r"\b(?:gain[- ]loss|bar chart|year[- ]by[- ]year|green bars?|red bars?|bar colors?)\b", re.I),
         ("Gain-Loss Bar Chart (Top Right, Wave Viewer)", "Current Year Bar: Three Possible States"),
     ),
     (
-        re.compile(r"\b(?:wave stats|stats (?:view|slide|panel)|lower panel|cumulative return chart)\b", re.I),
+        re.compile(r"\b(?:wave stats|wave info|wave detail|wave profit loss|pattern stats|pattern details|stats (?:view|slide|panel)|lower panel|cumulative return chart)\b", re.I),
         ("Lower Panel Views (below the Gain-Loss Bar Chart)",),
     ),
     (

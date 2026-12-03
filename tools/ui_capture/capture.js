@@ -67,11 +67,11 @@ const DISPLAY_SLIDE_INDEX = { seasonal: 0, tradeDetail: 1, aiScores: 1, price: 2
 const SLIDE_INDEX_DISPLAY = ['seasonal', 'tradeDetail', 'price'];
 const DISPLAY_BOTTOM_PANEL = {
   seasonal: { semantic: 'trend_chart', label: 'Trend Chart' },
-  tradeDetail: { semantic: 'wave_stats', label: 'Wave Stats' },
+  tradeDetail: { semantic: 'wave_stats', label: 'Pattern Stats' },
   aiScores: { semantic: 'ai_scores', label: 'AI Scores' },
   price: { semantic: 'price_chart', label: 'Price Chart' },
 };
-const AI_BOTTOM_PANEL_LABELS = ['Trend Chart', 'Wave Stats', 'AI Scores', 'Price Chart'];
+const AI_BOTTOM_PANEL_LABELS = ['Trend Chart', 'Pattern Stats', 'AI Scores', 'Price Chart'];
 
 // Internal dev-only route that renders the authenticated app shell for the
 // capture-bot service account (web/app.py:1718, capture_app()). Only live

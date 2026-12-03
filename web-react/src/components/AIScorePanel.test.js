@@ -514,7 +514,7 @@ test('distinguishes a service failure from a failed history filter', () => {
 
   expect(screen.getByText('This time length did not pass your history filter')).toBeInTheDocument()
   expect(within(screen.getByRole('region', { name: 'AI Scores' })).queryAllByRole('table')).toHaveLength(0)
-  expect(screen.getByText(/Historical results remain available in Wave Stats/i)).toBeInTheDocument()
+  expect(screen.getByText(/Historical results remain available in Pattern Stats/i)).toBeInTheDocument()
   expect(screen.getByRole('region', { name: 'AI Scores' })).toHaveAttribute('data-theme', 'dark')
   expect(screen.getByRole('region', { name: 'AI Scores' })).toHaveStyle({ '--ai-negative': '#f87171' })
 })

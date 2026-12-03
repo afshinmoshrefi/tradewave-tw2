@@ -439,7 +439,10 @@ One vertical bar per analyzed year showing the underlying price return inside th
 Compresses many overlapping yearly price paths into a single **most-typical path** through the year, with the seasonal window **shaded/highlighted** as a band and **left/right (< >) navigation arrows** to step through years. Labeled by sample, e.g. `20-Year Trend Chart for Northrop Grumman`, `8 PE+2 Year Trend Chart for Biogen Inc`, `25 Year Trend Chart for Tyler Technologies`. It marks **recurring weak zones** (red-shaded danger stretches, e.g. ADI's late-July-to-mid-October weak window) and the **pivot zone** where a move actually begins. Two concrete behavioral uses: (1) **prevent panic-exits** — check the path before bailing on a normal red pullback (the AVGO case: it was historically green and recovered); (2) **prevent overstaying** — exit as seasonal strength fades near/after the peak. Used for **window alignment** (shifting the start to the pivot zone, e.g. BA Jan-23→Jan-27 raised Sharpe 0.8→1.14 and Avg Gain 4.54%→5.85%) — which is honest "alignment," NOT "curve-fitting" (searching the whole calendar for the best Sharpe).
 
 **(C) Stats Table** — quantified reliability & risk. "Charts help you see; the Stats Table helps you measure."
-Organized into labeled blue-headed panels:
+Desktop (since 2026-12-03, TW-TASK-0040; the view is named **Pattern Stats**, formerly Wave Stats): two grid tables beside the chart.
+- **Pattern Stats:** Lookback (years, incl. PE filter), Num Winners, Num Losers, % Winners, % Loser, Avg Gain (winning years only), Avg Loss, Std Dev.
+- **Pattern Details:** Seasonal Bias (Bullish/Bearish), Date Range, Calendar Days Hold, Sharpe Ratio, TradeWave Ratio (entitled only), **Trend Alignment** (direction-matched Trend score + change arrow), Cumulative Return, **S&P Buy & Hold** (benchmark).
+Phones still show the older labeled blue-headed panels:
 - **Wave Detail:** Symbol, Trade Direction (long/short), Date Range, Calendar Days Hold.
 - **Wave Profit Loss:** Num Winners, Num Losers, Cumulative Return, **S&P 500 Buy & Hold** (benchmark).
 - **Wave Stats:** Avg Loss, Avg Gain, Median Gain, Std Dev.
@@ -745,7 +748,7 @@ Compresses many years of price paths into one average path. Its value is not the
 
 ### 3.4 Stats Table — quantify reliability
 
-Five blue-headed panels: **Wave Detail** (Symbol, Trade Direction, Date Range, Calendar Days Hold), **Wave Profit Loss** (Num Winners, Num Losers, Cumulative Return, S&P 500 Buy & Hold), **Wave Stats** (Avg Loss, Avg Gain, Median Gain, Std Dev), **Wave Info** (Percent Profitable, Sharpe Ratio, Trend Long, Trend Short), **General** (Years Filter, Securities Group, Last Price), plus a Cumulative Return mini-chart (ticker vs S&P 500).
+Desktop: **Pattern Stats** + **Pattern Details** tables and the Cumulative Return chart (see 2.2 C). Phones: five blue-headed panels: **Wave Detail** (Symbol, Trade Direction, Date Range, Calendar Days Hold), **Wave Profit Loss** (Num Winners, Num Losers, Cumulative Return, S&P 500 Buy & Hold), **Wave Stats** (Avg Loss, Avg Gain, Median Gain, Std Dev), **Wave Info** (Percent Profitable, Sharpe Ratio, Trend Long, Trend Short), **General** (Years Filter, Securities Group, Last Price), plus a Cumulative Return mini-chart (ticker vs S&P 500).
 
 Key reads for an active trader:
 - **% Profitable / Win Rate** — share of years the window finished in the trade's direction.
@@ -1074,7 +1077,7 @@ Long windows demand more scrutiny than short ones because a perfect-looking mult
 ### The three-tool validation stack, applied long-term
 1. **Profit Bar Chart** — is the long edge stable across decades or carried by a couple of "hero years"? (e.g. TYL's only losing years in 25 were 2002 and 2009; AMD's one red year ~2018.) Toggle **MFE/MAE** to read upside potential vs. drawdown pain per year.
 2. **Trend Chart** — the most-typical-path map; read where strength builds, peaks, and the recurring weak zone (ADI's 20-yr chart: strong climb first half, weak late-July-to-mid-October zone). Use it as a **bias filter**, then manage entries/exits with normal risk rules — a perfect Success Rate still contains pullbacks.
-3. **Stats Table** — the five-block readout: **Wave Detail, Wave Profit Loss, Wave Stats, Wave Info, General**. Read Percent Profitable, Sharpe, Avg Gain vs Avg Loss, Median Gain (less outlier-distorted than the mean), Std Dev, and Cumulative Return vs S&P 500 B&H.
+3. **Stats Table** (the Pattern Stats view) — desktop: **Pattern Stats** + **Pattern Details** tables; phones: **Wave Detail, Wave Profit Loss, Wave Stats, Wave Info, General**. Read Percent Profitable, Sharpe, Avg Gain vs Avg Loss, Median Gain (less outlier-distorted than the mean), Std Dev, and Cumulative Return vs S&P 500 B&H.
 
 ### Robustness checks specific to long horizons
 - **Verify across 10-year AND 20-to-30-year views.** A strong pattern should not collapse when you zoom out; if it only works in one narrow slice, treat it as **fragile**.

@@ -155,8 +155,9 @@ def test_tooltip_parser_does_not_steal_unrelated_questions(message):
     "message, slide, label",
     [
         ("show me the trend chart", "trend_chart", "Trend Chart"),
-        ("Can you show me the stats?", "wave_stats", "Wave Stats"),
-        ("open Wave Stats", "wave_stats", "Wave Stats"),
+        ("Can you show me the stats?", "wave_stats", "Pattern Stats"),
+        ("open Wave Stats", "wave_stats", "Pattern Stats"),
+        ("open Pattern Stats", "wave_stats", "Pattern Stats"),
         ("open the AI Scores panel", "ai_scores", "AI Scores"),
         ("switch me over to the price chart", "price_chart", "Price Chart"),
     ],
@@ -1407,7 +1408,7 @@ def test_ai_horizon_explanation_is_deterministic_positive_and_pattern_specific()
     assert "30-, 60-, and 90-day AI-calibrated outlooks" in reply
     assert "same entry date and direction" in reply
     assert "Opportunity Table uses the 90-day reading" in reply
-    assert "original Wave Stats still describe the complete 133-day pattern" in reply
+    assert "original Pattern Stats still describe the complete 133-day pattern" in reply
     assert "Each checkpoint recalculates its own end date and count of profitable years" in reply
     assert "AI Win Probability and predicted return" in reply
     assert 'data-action="open-aiscores-popup"' in reply

@@ -96,8 +96,8 @@ def test_recent_wave_viewer_ui_questions_select_current_knowledge():
     assert titles.headings == ("Bar Chart Toolbar Titles",)
     assert "Settings > General > Show toolbar titles" in titles.text
     assert "Tara has no action for the toolbar-title setting" in titles.text
-    assert "Average of winning years" in avg_gain.text
-    assert "Average of all years" in avg_gain.text
+    assert "Avg Gain: average gain of the winning years only" in avg_gain.text
+    assert "average of all years" in avg_gain.text
     assert "one row uses the direction-matched current Trend score" in wave_info.text
     assert "TradeWave Ratio (TWR)" in wave_info.text
 
@@ -108,12 +108,12 @@ def test_ai_scores_ui_knowledge_describes_conditional_fourth_window_and_long_hor
     selection = select_topic_knowledge("What is the fourth window?", sections)
 
     assert selection.headings[0] == "AI Scores (AIS, Win%, PredR, PMFE)"
-    assert "a fourth window appears between Wave Stats and Price Chart" in selection.text
+    assert "a fourth window appears between Pattern Stats and Price Chart" in selection.text
     assert "AI Scores window and dot do not appear at all" in selection.text
     assert "source longer than 90 calendar days" in selection.text
     assert "30-, 60-, and 90-day model readings" in selection.text
     assert "Opportunity Table uses 90 days" in selection.text
-    assert "original pattern's Wave Stats" in selection.text
+    assert "original pattern's Pattern Stats" in selection.text
     assert "complete source pattern" in selection.text
     assert "historical record recalculated for that checkpoint" in selection.text
 
@@ -213,7 +213,7 @@ def test_trend_arrow_question_loads_the_change_and_alignment_contract():
     )
 
     assert "Trend Long / Trend Short Scores (TL / TS columns in Opportunity Table)" in selection.headings
-    assert "Trend Alignment (Wave Info Panel)" in selection.headings
+    assert "Trend Alignment (Pattern Details Table)" in selection.headings
     assert "Red down arrow" in selection.text
     assert "score level determines alignment" in selection.text
     assert "red down arrow can therefore sit beside an Aligned score" in selection.text

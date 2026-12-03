@@ -1062,7 +1062,7 @@ const StockLineChart = (props) => {
 
                             <Tippy placement={'top'} content={
                                 <div theme="tw" >
-                                    {'Wave Stats'}
+                                    {'Pattern Stats'}
                                 </div>
                             }>
 

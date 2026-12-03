@@ -115,7 +115,7 @@ def test_stable_prompt_uses_semantic_lower_viewer_positions():
     prompt = "\n".join(block["text"] for block in blocks)
 
     assert "Price Chart is the final lower-viewer dot" in prompt
-    assert "Wave Stats is the second lower-viewer dot" in prompt
+    assert "Pattern Stats is the second lower-viewer dot" in prompt
     assert "Price Chart is slide 3" not in prompt
     assert "3-slide menu" not in prompt
 

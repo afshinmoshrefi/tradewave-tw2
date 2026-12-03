@@ -608,7 +608,7 @@ _BOTTOM_SLIDE_TARGETS = (
     ),
     (
         "wave_stats",
-        "Wave Stats",
+        "Pattern Stats",
         re.compile(
             r"\b(?:the\s+)?(?:(?:wave|pattern|trade)\s+)?stat(?:s|istics)"
             r"(?:\s+(?:panel|slide|chart))?\b",
@@ -2877,7 +2877,7 @@ def _bottom_panel_line(screen: Mapping[str, Any], facts: Mapping[str, Any]) -> s
         n = int(facts.get("sample_size") or 0)
         sample = f" across the same {n} completed years" if n else ""
         return (
-            "<b>Bottom Wave Stats:</b> it breaks down the loaded window's returns, consistency, "
+            "<b>Bottom Pattern Stats:</b> it breaks down the loaded window's returns, consistency, "
             f"risk and cumulative performance{sample}."
         )
     if slide == "trend_chart":
@@ -2891,7 +2891,7 @@ def _bottom_panel_line(screen: Mapping[str, Any], facts: Mapping[str, Any]) -> s
             "including its estimated chance of profit, ending return, best move and 0-100 return rank."
         )
     return (
-        "<b>Bottom viewer:</b> it has Trend Chart, Wave Stats and Price Chart slides, plus AI "
+        "<b>Bottom viewer:</b> it has Trend Chart, Pattern Stats and Price Chart slides, plus AI "
         "Scores when the selected market supports them. The current client did not identify which "
         "slide is active."
     )
@@ -4431,7 +4431,7 @@ def build_ai_horizon_explanation_reply(
             f"<b>For this {full_days}-calendar-day pattern:</b> The AI Scores window shows "
             "separate 30-, 60-, and 90-day AI-calibrated outlooks from the same entry date "
             "and direction. The Opportunity Table uses the 90-day reading, while the "
-            f"original Wave Stats still describe the complete {full_days}-day pattern. Each "
+            f"original Pattern Stats still describe the complete {full_days}-day pattern. Each "
             "checkpoint recalculates its own end date and count of profitable years in the sample."
         )
     elif full_days > 60:

@@ -1151,7 +1151,7 @@ const SeasonalChart = (props) => {
 
                         <Tippy placement={'top'} content={
                             <div theme="tw" >
-                                {'Wave Stats'}
+                                {'Pattern Stats'}
                             </div>
                         }>
 

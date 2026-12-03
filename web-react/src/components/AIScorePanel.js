@@ -154,7 +154,7 @@ const statusDetails = (display, fallbackReason) => {
     return {
       kind: 'history',
       title: 'This time length did not pass your history filter',
-      copy: 'Historical results remain available in Wave Stats, but no AI reading was assigned for this time length.',
+      copy: 'Historical results remain available in Pattern Stats, but no AI reading was assigned for this time length.',
     }
   }
   if (serviceFailure) {
@@ -205,7 +205,7 @@ const ToolbarAction = ({ label, tooltip, tooltipsEnabled, onClick, children }) =
 const PanelNavigationDots = ({ onNavigate }) => {
   const destinations = [
     ['Trend Chart', 'trend_chart'],
-    ['Wave Stats', 'wave_stats'],
+    ['Pattern Stats', 'wave_stats'],
     ['AI Scores', 'ai_scores'],
     ['Price Chart', 'price_chart'],
   ]

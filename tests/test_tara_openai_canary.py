@@ -741,7 +741,7 @@ def test_chat_route_uses_current_visible_googl_row_not_stale_history(monkeypatch
     "message, expected_slide, expected_reply",
     [
         ("show me the trend chart", "trend_chart", "Trend Chart"),
-        ("show me the stats", "wave_stats", "Wave Stats"),
+        ("show me the stats", "wave_stats", "Pattern Stats"),
         ("show me AI Scores", "ai_scores", "AI Scores"),
         ("open the price chart", "price_chart", "Price Chart"),
     ],

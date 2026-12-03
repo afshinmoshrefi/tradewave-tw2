@@ -236,7 +236,7 @@ export const userlist_article = [
 export var brand = {
   'seasonal chart': 'Trend Chart',
   'barchart': 'Gain-Loss Bar Chart',
-  'strategy stats': 'Wave Stats',
+  'strategy stats': 'Pattern Stats',
   'price chart': 'Price Chart'
 
 }

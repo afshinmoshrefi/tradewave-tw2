@@ -85,7 +85,7 @@ test('uses roving focus and activates adjacent tabs with Left and Right arrows',
 test('Home and End move directly to the first and last tabs', () => {
   render(<StatefulTabs initialSlide="wave_stats" />)
 
-  const statsTab = screen.getByRole('tab', { name: 'Wave Stats' })
+  const statsTab = screen.getByRole('tab', { name: 'Pattern Stats' })
   statsTab.focus()
   fireEvent.keyDown(statsTab, { key: 'End' })
   expect(screen.getByRole('tab', { name: 'Price Chart' })).toHaveFocus()

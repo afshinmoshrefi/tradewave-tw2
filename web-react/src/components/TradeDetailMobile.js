@@ -239,7 +239,7 @@ const TradeDetailMobile = (props) => {
                 </div>
 
                 : <div className="trade-detail-m trade-detail-blank-m" style={{ ...tradeDetailStyle, backgroundColor: darkBg }}>
-                    <span style={{ fontSize: svFont, color: 'rgb(153, 196, 210)' }} >Wave Stats</span>
+                    <span style={{ fontSize: svFont, color: 'rgb(153, 196, 210)' }} >Pattern Stats</span>
                 </div>
             }
         </div>

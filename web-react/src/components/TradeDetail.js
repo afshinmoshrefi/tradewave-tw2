@@ -463,7 +463,7 @@ const TradeDetail = (props) => {
 
                     <Tippy placement={'top'} content={
                         <div theme="tw" >
-                            {'Wave Stats'}
+                            {'Pattern Stats'}
                         </div>
                     }>
                         <div style={{ marginLeft: '1vw', display: 'flex', alignItems: 'center', width: '20%' }}> <BsFillCircleFill size={12} style={{ fill: "red" }} /></div>

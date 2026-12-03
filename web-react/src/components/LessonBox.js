@@ -141,11 +141,11 @@ const LessonBox = (props) => {
   //  - Mobile portrait: bar chart and Wave Stats are both SLIDES of one carousel, so you
   //    SWIPE LEFT to the Wave Stats view (there is no "below the chart").
   const statsIntro = isMobile
-    ? 'The chart panel swipes between views - swipe left until the stats table comes up (Wave Stats).'
-    : 'Now look just above the bottom chart, on its right side - three small dots, two white and one red. The red one is the view you\'re on now. Click the middle dot - that opens the Wave Stats table.';
+    ? 'The chart panel swipes between views - swipe left until the stats table comes up (Pattern Stats).'
+    : 'Now look just above the bottom chart, on its right side - three small dots, two white and one red. The red one is the view you\'re on now. Click the middle dot - that opens the Pattern Stats table.';
   const statsOpen = isMobile
-    ? 'Swipe left to the stats table - the Wave Stats view'
-    : "Click the middle of the three dots above the bottom chart, on its right side - that's the Wave Stats table";
+    ? 'Swipe left to the stats table - the Pattern Stats view'
+    : "Click the middle of the three dots above the bottom chart, on its right side - that's the Pattern Stats table";
   const statsAt = isMobile
     ? 'in the stats panel (swipe left to it)'
     : 'behind the middle dot above the bottom chart';
