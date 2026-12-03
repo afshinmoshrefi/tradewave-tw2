@@ -832,7 +832,10 @@ const SeasonalChart = (props) => {
                 }
 
 
-                if (daysChanged) {
+                if (daysChanged) unstable_batchedUpdates(() => {
+                    // One render for the whole move (owner 2026-12-03): a native mouse-up
+                    // is not batched, so start date and days used to render separately and
+                    // fire a throwaway ChartData4 request that the second render cancelled.
                     props.SetStartDate(new_opp_date);
                     props.SetDaysOut(days);
                     props.SetMonthsAndQtrs('Months & Qtrs');
@@ -859,7 +862,7 @@ const SeasonalChart = (props) => {
                         props.SetPEselected(pendingPEKey);
                     }
 
-                }
+                });
                 else {
                     if (rdd.isIOS) SetOppDivLTWH([0, 0, 0, 0, 0]);
                 }

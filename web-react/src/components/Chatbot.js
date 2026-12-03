@@ -697,7 +697,10 @@ function Chatbot(props) {
           if (reply.includes('data-action="open-years-popup"')) setShowYearsRangePopup(true);
           if (reply.includes('data-action="open-filtering-popup"')) setShowFilteringPopup(true);
           if (reply.includes('data-action="open-aiscores-popup"')) setShowAIScoresPopup(true);
-        } else if (!hasMFEMAEViewAction && !opts.guided && !data.reply_parts) {
+        } else if (!hasMFEMAEViewAction && !opts.guided && !data.reply_parts
+          && !(Array.isArray(data.actions) && data.actions.length)) {
+          // A reply that already changed the screen ("open the Trend Chart") does not also
+          // cover it with a help window (owner 2026-12-03).
           // Guided cards and format-A answers never auto-open a help popup (owner 2026-12-03:
           // "Study CL" says "seasonal pattern" and covered the chart with the help window).
           // Fallback: match user question keywords to auto-open the most relevant popup

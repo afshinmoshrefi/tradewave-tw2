@@ -751,6 +751,20 @@ const SeasonalBarChart = (props) => {
   }, [props.startDate, props.daysOut])
 
   //-----------------------------------------------------------------------------------------------------------------------
+  // A user change made while a Tara load is still running is skipped by the gate below.
+  // Nothing re-ran it once Tara finished, so the bars stayed blank (owner 2026-12-03).
+  // Remember the skip and retry once when the gate opens.
+  const taraBlockedRef = useRef(false)
+  const [taraRetry, setTaraRetry] = useState(0)
+  useEffect(() => {
+    if (!taraBlockedRef.current) return
+    if (taraActionAllowsViewerRequest(props.taraActionState, chartViewSnapshot(),
+      Number(props.taraLoadGeneration || 0))) {
+      taraBlockedRef.current = false
+      setTaraRetry(n => n + 1)
+    }
+  }, [props.taraActionState]) // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => { // fetch barchart data (stable: abort + latest response wins)
     if (!token || token.length === 0) return
     if (!props.symbol || props.symbol.length === 0) return
@@ -765,7 +779,11 @@ const SeasonalBarChart = (props) => {
       props.taraActionState,
       requestView,
       loadGeneration,
-    )) return
+    )) {
+      taraBlockedRef.current = true
+      return
+    }
+    taraBlockedRef.current = false
 
     const reqId = ++reqChartRef.current
     const controller = new AbortController()
@@ -960,7 +978,7 @@ const SeasonalBarChart = (props) => {
       unregisterAbort()
       abortRequest()
     }
-  }, [props.refreshKey, props.taraLoadGeneration, marketId, props.startDate, props.symbol, props.daysOut, props.seasonalYears, props.PEselected, props.trimYear, props.monthsAndQtrs, props.chartDirection, token])
+  }, [props.refreshKey, props.taraLoadGeneration, marketId, props.startDate, props.symbol, props.daysOut, props.seasonalYears, props.PEselected, props.trimYear, props.monthsAndQtrs, props.chartDirection, token, taraRetry])
 
   // Pair the original snapshot with the exact successful ChartData4 response
   // for the range produced by the protected Reverse Date Range branch.
