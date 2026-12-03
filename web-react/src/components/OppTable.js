@@ -1977,8 +1977,6 @@ const OppTable = (props) => {
   }
   const StyleoppFilterSpan = {
     width: spanDivWidth,
-    minWidth: 0,
-    textAlign: 'right',
     backgroundColor: 'transparent'
   }
 
