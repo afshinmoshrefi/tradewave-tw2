@@ -3428,6 +3428,8 @@ _ANALYSIS_VERDICT_TEXT = {
     "favorable": "Win frequency and payoff were favorable",
     "payoff_driven": "The positive history was driven more by payoff size than win frequency",
     "uneven": "The loaded sample was positive but uneven",
+    "no_losses_flat": "No completed observation was a loss",
+    "frequent_bigger_losses": "Most completed observations were profitable, but the losses were larger than the gains",
 }
 
 
@@ -3461,6 +3463,8 @@ def _analysis_verdict_kind(facts: Mapping[str, Any]) -> str:
         return "favorable"
     if wins >= 2 and losses >= 2 and payoff is not None and payoff >= 1.5:
         return "payoff_driven"
+    if win_rate is not None and win_rate >= 60 and payoff is not None and payoff < 1:
+        return "frequent_bigger_losses"
     return "uneven"
 
 
@@ -4691,6 +4695,7 @@ _FORMAT_A_VERDICT_TEXT = {
     "favorable": "Wins came often and were larger than the losses on average.",
     "payoff_driven": "It did not win in most years, but its winning years were bigger than its losing years.",
     "uneven": "On average it gained, but it also lost in many years.",
+    "frequent_bigger_losses": "It gained in most years, but its losing years were bigger than its winning years.",
 }
 FORMAT_A_PATTERN_DISCLAIMER = "Past results, before costs and taxes. Not a forecast."
 _EN_DASH = "–"
@@ -4850,7 +4855,8 @@ def build_pattern_overview_parts(
             comparison = f"The {win_word} gained more than the losing ones lost."
     # With no losing (or no winning) years the lead already says so; the engine averages
     # carry the facts line, and the plain sentence is used only when they are missing.
-    fact_bits = [comparison] if wins and losses else []
+    # The verdict may already say which side was bigger; then the sentence is left out.
+    fact_bits = [comparison] if wins and losses and verdict_kind != "frequent_bigger_losses" else []
     side = " for the short" if short else ""
     if averages["win"] is not None and (losses or averages["all"] is None):
         fact_bits.append(

@@ -546,3 +546,15 @@ def test_full_history_load_answers_with_the_window_study(monkeypatch):
     assert study["reply_parts"] == {"format": "A"}
     assert seen["prompt"] == "Analyze CIEN from Dec 3 to Jan 17 over the last 23 years"
     assert seen["securities"] == [{"symbol": "CIEN", "market": "2", "name": ""}]
+
+
+def test_every_verdict_kind_has_text_in_both_answer_styles():
+    import inspect
+    import re
+    import tara_answer_planner as planner
+
+    kinds = set(re.findall(r'return "([a-z_]+)"', inspect.getsource(planner._analysis_verdict_kind)))
+    kinds |= set(re.findall(r'"([a-z_]+)" if not', inspect.getsource(planner._analysis_verdict_kind)))
+    kinds |= set(re.findall(r'else "([a-z_]+)"', inspect.getsource(planner._analysis_verdict_kind)))
+    assert kinds <= set(planner._ANALYSIS_VERDICT_TEXT) and kinds <= set(planner._FORMAT_A_VERDICT_TEXT)
+    assert {"no_losses_flat", "frequent_bigger_losses"} <= kinds
