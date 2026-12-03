@@ -63,3 +63,15 @@ export const taraRetryQuestions = (currentSymbol, originalPrompt = '') => {
     },
   ]);
 };
+
+// "Study SYMBOL" stays the first card while a chart is loaded (owner 2026-12-03: Tara's
+// follow-up cards replaced it). Still at most MAX_GUIDED_QUESTIONS cards.
+export const withStudyCard = (questions, currentSymbol) => {
+  const symbol = cleanSymbol(currentSymbol);
+  const list = Array.isArray(questions) ? questions : [];
+  if (!symbol) return list;
+  const study = { label: `Study ${symbol}`, prompt: `Analyze ${symbol}'s current seasonal pattern` };
+  const rest = list.filter((q) => q.prompt.toLowerCase() !== study.prompt.toLowerCase()
+    && q.label.toLowerCase() !== study.label.toLowerCase());
+  return [study, ...rest].slice(0, MAX_GUIDED_QUESTIONS);
+};

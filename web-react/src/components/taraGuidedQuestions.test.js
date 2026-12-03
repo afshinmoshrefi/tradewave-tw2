@@ -48,3 +48,16 @@ test('retry questions preserve the failed question and provide a safe next path'
     { label: 'Choose another path', prompt: 'What can I research with Tara right now?' },
   ]);
 });
+
+test('Study SYMBOL stays the first of at most three cards', () => {
+  const { withStudyCard } = require('./taraGuidedQuestions');
+  const cards = withStudyCard([
+    { label: 'Judge reliability', prompt: 'How reliable?' },
+    { label: 'Find weak dates', prompt: 'Weak dates?' },
+    { label: 'Study long-term holding', prompt: 'Hold?' },
+  ], 'cien');
+  expect(cards.map((c) => c.label)).toEqual(['Study CIEN', 'Judge reliability', 'Find weak dates']);
+  expect(withStudyCard([{ label: 'Study CIEN', prompt: "Analyze CIEN's current seasonal pattern" }], 'CIEN'))
+    .toHaveLength(1);
+  expect(withStudyCard([{ label: 'A', prompt: 'B' }], '')).toEqual([{ label: 'A', prompt: 'B' }]);
+});

@@ -43,6 +43,7 @@ import {
 } from './taraConversationContext';
 import {
   normalizeTaraGuidedQuestions,
+  withStudyCard,
   taraRetryQuestions,
   taraStarterQuestions,
 } from './taraGuidedQuestions';
@@ -425,7 +426,7 @@ function Chatbot(props) {
       // chart that just loaded, so "Study SYMBOL" stays available (owner 2026-12-03).
       const loadedGuided = pendingViewTransaction.guidedQuestions || [];
       setGuidedQuestions(loadedGuided.length
-        ? loadedGuided
+        ? withStudyCard(loadedGuided, symbol || currentPatternContext.symbol)
         : taraStarterQuestions(symbol || currentPatternContext.symbol));
     } else {
       const symbol = state.target?.symbol;
@@ -786,7 +787,7 @@ function Chatbot(props) {
 
         displayMessage('bot', reply, data.reply_parts);
         setGuidedQuestions(nextGuidedQuestions.length
-          ? nextGuidedQuestions
+          ? withStudyCard(nextGuidedQuestions, currentPatternContext.symbol)
           : taraStarterQuestions(currentPatternContext.symbol));
         // Keep history in plain text (strip HTML tags for history context)
         const plainReply = reply.replace(/<[^>]*>/g, '');
