@@ -535,11 +535,21 @@ _TREND_ARROW_PATTERN = re.compile(
     re.I,
 )
 
+_FULL_HISTORY_TARGET = (
+    r"(?:max(?:imum)?(?:\s+available)?\s+(?:years?|history|data|lookback)|"
+    r"all(?:\s+(?:the|available|consecutive|presidential))?\s+(?:years?|data|history)|"
+    r"(?:the\s+)?full(?:\s+available)?\s+(?:history|data|lookback)|"
+    r"(?:the\s+)?longest\s+(?:history|lookback)|"
+    r"as\s+far\s+back\s+as\s+(?:possible|it\s+goes|you\s+can|there\s+is\s+data))"
+)
+# A command ("show all years") or a short follow-up on the loaded chart ("how about all
+# the data", "what about max years?", owner 2026-12-03: the short form went unanswered).
 _FULL_HISTORY_COMMAND_PATTERN = re.compile(
     r"\b(?:load|show(?:\s+me)?|use|set|change|switch|expand|extend|run|"
-    r"analy[sz]e|review|look)\b.{0,60}\b(?:max(?:imum)?(?:\s+available)?\s+years?|"
-    r"all(?:\s+(?:available|consecutive|presidential))?\s+years?|"
-    r"full(?:\s+available)?\s+history)\b",
+    r"analy[sz]e|review|look|try|go|study)\b.{0,60}\b" + _FULL_HISTORY_TARGET + r"\b"
+    r"|^\s*(?:(?:and\s+|so\s+|ok(?:ay)?,?\s+)?(?:how|what)\s+about|and|now|ok(?:ay)?,?|then)?"
+    r"\s*(?:with\s+|using\s+|over\s+|for\s+)?" + _FULL_HISTORY_TARGET
+    + r"(?:\s+(?:for\s+this|for\s+it|instead|please))?\s*[?.!]*\s*$",
     re.I,
 )
 

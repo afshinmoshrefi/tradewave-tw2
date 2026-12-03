@@ -73,7 +73,7 @@ from tara_gateway import (
 )
 from tara_security_lists import build_security_list_command
 from tara_gateway import _loopback_json, _market_today
-from tara_research import build_research_command
+from tara_research import build_research_command, build_window_study_command, screen_load_prompt
 from tara_reply_parts import parts_matching_reply, reply_parts_of, reply_with_parts
 from tara_answer_planner import DISCLAIMER_TEXT as REQUIRED_DISCLAIMER_TEXT
 from tara_answer_planner import (
@@ -2280,6 +2280,34 @@ def _ensure_strength_answered(user_message, wave_viewer, reply):
         return reply
 
 
+def _full_history_study(spec, user_token):
+    """The format-A window study for a full-history load, or None."""
+
+    try:
+        if not user_token or not spec.get("symbol") or not spec.get("entry_date"):
+            return None
+        try:
+            years_cap = config.num_years_allowed_by_level.get(
+                str((getattr(g, 'chatbot_jwt', None) or {}).get('user_level', '')), None)
+        except Exception:
+            years_cap = None
+        today = _market_today()
+        prompt = screen_load_prompt(
+            {"date": spec["entry_date"], "days_out": spec["days_out"], "symbol": spec["symbol"]},
+            int(spec["years"]), today)
+        if not prompt:
+            return None
+        security = {"symbol": str(spec["symbol"]).upper(), "market": str(spec["market"]), "name": ""}
+        study = build_window_study_command(prompt, {}, user_token, today=today,
+                                           years_cap=years_cap, securities=[security])
+        if not study or not study.get("reply_parts"):
+            return None
+        return study
+    except Exception:
+        logging.exception("Tara full-history study failed; using the plain load reply")
+        return None
+
+
 def _loaded_full_history_request(years, wave_viewer, market):
     """Build the exact loaded-window override used for a full-history tool turn.
 
@@ -3160,6 +3188,19 @@ def chat():
                     'event': 'full_history_view',
                     'years': cleaned["years"],
                 })
+                # Answer for the longer sample too, from the same engine study that the
+                # chart loads (owner 2026-12-03: "how about all the data" only said
+                # "Loading..."). Falls back to the plain load reply when it cannot.
+                full_study = _full_history_study(cleaned, user_token)
+                if full_study is not None:
+                    study_actions = []
+                    for study_action in full_study.get("actions") or []:
+                        study_spec = _validate_view_spec(study_action.get("spec"))
+                        if study_spec:
+                            study_actions.append({"type": "set_view", "spec": study_spec})
+                    if study_actions:
+                        return finish(full_study["reply"], study_actions,
+                                      reply_parts=full_study.get("reply_parts"))
                 return finish(reply, [{"type": "set_view", "spec": cleaned}])
         # The viewer caps the years control by PLAN and steps a larger value DOWN to it
         # (config.num_years_allowed_by_level: Explorer 10, Navigator 15, Analyst+ none).

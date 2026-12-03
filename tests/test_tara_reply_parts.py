@@ -512,3 +512,37 @@ def test_screen_lead_never_doubles_each():
     import inspect
     source = inspect.getsource(tara_research._screen_parts)
     assert '"all" if wins == n else "each"' in source
+
+
+def test_short_all_years_follow_ups_are_full_history_commands():
+    from tara_answer_planner import _FULL_HISTORY_COMMAND_PATTERN as pattern
+
+    for text in ("how about all the data", "what about max years?", "all years",
+                 "as far back as possible", "show me the full history"):
+        assert pattern.search(text), text
+    for text in ("all the data for this table looks wrong", "what is all the data based on",
+                 "how did it do in all years with a loss"):
+        assert not pattern.search(text), text
+
+
+def test_full_history_load_answers_with_the_window_study(monkeypatch):
+    import datetime
+    from flask import Flask
+    import chatbot
+
+    seen = {}
+
+    def fake_study(prompt, view, token, **kwargs):
+        seen.update(prompt=prompt, securities=kwargs.get("securities"))
+        return {"reply": "<div>study</div>", "reply_parts": {"format": "A"},
+                "actions": [{"type": "set_view", "spec": {}}]}
+
+    monkeypatch.setattr(chatbot, "build_window_study_command", fake_study)
+    monkeypatch.setattr(chatbot, "_market_today", lambda: datetime.date(2026, 12, 3))
+    with Flask(__name__).test_request_context("/"):
+        study = chatbot._full_history_study(
+            {"symbol": "CIEN", "market": "2", "entry_date": "2026-12-03", "days_out": 46,
+             "years": 23}, "token")
+    assert study["reply_parts"] == {"format": "A"}
+    assert seen["prompt"] == "Analyze CIEN from Dec 3 to Jan 17 over the last 23 years"
+    assert seen["securities"] == [{"symbol": "CIEN", "market": "2", "name": ""}]
