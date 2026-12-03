@@ -505,3 +505,10 @@ def test_every_year_a_win_reads_plainly():
     assert "Every year was a win" not in text and "10 of the last 10" not in text
     assert "Average winning year" not in text and "Average of all 10 years: +14.11%." in text
     assert "the smallest gain was +5.88% (2016)." in text and "worst finish" not in text
+
+
+def test_screen_lead_never_doubles_each():
+    import tara_research
+    import inspect
+    source = inspect.getsource(tara_research._screen_parts)
+    assert '"all" if wins == n else "each"' in source

@@ -949,7 +949,8 @@ def _screen_parts(request, shown, screened, reached, label, today):
         if len(top) == 1:
             lead += " The top one %s in %s." % (moved, record)
         else:
-            lead += " The top %d each %s in %s." % (len(top), moved, record)
+            lead += " The top %d %s %s in %s." % (
+                len(top), "all" if wins == n else "each", moved, record)
     else:
         lead += " Here are the top %d." % len(top)
     if short:
