@@ -2829,6 +2829,18 @@ from completed aggregates until its inclusive window ends. Tara resolves book/si
 requests deterministically before either model provider, loads that same canonical ViewSpec, and
 states the completed `n`, entry-year range, historical record, and current-row status.
 
+Signed report links are the second exact-view exception (TW-BUG-0039, owner rule 2026-12-03: the
+reader only needs an account, a free account is fine). `web/report_renderer.py` appends
+`&s=<sig>` to a Date Range Report's `/app/?o=` link; `shared_pattern_link.py` (repo root, used by
+both tiers) signs the five link fields with an HMAC key derived from `APPSERVER_JWT_SECRET`. The
+viewer carries the signature only while the view still equals the link and sends `share`,
+`share_date`, `share_days` on ChartData4; `getChartData4` then bypasses the market, date-lock and
+years-cap checks for that exact view and its current-year Buy & Hold baseline. Any other request
+in the market still returns 403 `market_not_in_plan`, which the viewer shows as "Unlock This
+Market". Invariant: locked dropdown entries carry their REAL market id (a placeholder id made every
+deep-link fetch fail as "symbol not found"). Reports rendered before 2026-12-03 have no signature
+until they are re-rendered.
+
 Tara can also compare any explicitly named security with the 100-Year Pattern's dates and PE+2
 position. This does not widen the public SPX entitlement. Tara resolves the ticker through the local
 `ResolveSymbol` contract, uses descriptive words such as `index` or `crude oil` to disambiguate
