@@ -944,11 +944,12 @@ def _screen_parts(request, shown, screened, reached, label, today):
     records = {(row["wins"], row["n"]) for row in top}
     if len(records) == 1:
         wins, n = records.pop()
+        record = ("each of the last %d years" % n if wins == n
+                  else "%d of the last %d years" % (wins, n))
         if len(top) == 1:
-            lead += " The top one %s in %d of the last %d years." % (moved, wins, n)
+            lead += " The top one %s in %s." % (moved, record)
         else:
-            lead += " The top %d each %s in %d of the last %d years." % (
-                len(top), moved, wins, n)
+            lead += " The top %d each %s in %s." % (len(top), moved, record)
     else:
         lead += " Here are the top %d." % len(top)
     if short:
