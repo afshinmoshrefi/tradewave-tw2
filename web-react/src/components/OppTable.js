@@ -1958,8 +1958,12 @@ const OppTable = (props) => {
     marginRight: "7px"
   }
 
+  // The desktop Tara icon (24px + 5px padding) must keep its own room: at a narrow table
+  // 5% is thinner than the icon and a wrapped count line slid under it (owner 2026-12-03).
+  const taraIconInFooter = rdd.isDesktop && props.chatbotEnabled
   const StyleoppFilterLeftSpace = {
     width: leftSpaceDivWidth,
+    ...(taraIconInFooter ? { minWidth: '36px', flexShrink: 0 } : {}),
     backgroundColor: 'transparent'
   }
 
@@ -1973,6 +1977,8 @@ const OppTable = (props) => {
   }
   const StyleoppFilterSpan = {
     width: spanDivWidth,
+    minWidth: 0,
+    textAlign: 'right',
     backgroundColor: 'transparent'
   }
 
