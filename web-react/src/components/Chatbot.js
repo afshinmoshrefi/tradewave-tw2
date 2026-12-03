@@ -46,7 +46,7 @@ import {
   taraStarterQuestions,
 } from './taraGuidedQuestions';
 
-const TARA_INTRO_MESSAGE = "Hi, I'm <b>Tara</b>. Ask me anything, or tap <b>Guided questions</b> to get started.";
+const TARA_INTRO_MESSAGE = "Hi, I'm <b>Tara</b>. Ask me anything, or tap <b>Guided</b> for ideas.";
 // Closed by default (owner 2026-12-02: the cards took space; open them with the Guided questions button).
 const TARA_GUIDED_QUESTIONS_EXPANDED_KEY = 'taraIdeasOpen';
 
@@ -1198,13 +1198,18 @@ function Chatbot(props) {
             whiteSpace: 'nowrap',
           }}
         >
-          {guidedQuestionsExpanded ? 'Guided questions ▾' : (hasNewIdeas ? '● Guided questions ▴' : 'Guided questions ▴')}
+          {guidedQuestionsExpanded ? 'Guided ▾' : (hasNewIdeas ? '● Guided ▴' : 'Guided ▴')}
         </button>
         <button
+          type="button"
+          aria-label="Send"
+          title="Send (Enter)"
           style={{
-            width: '60px',
-            padding: '5px',
-            fontSize: '0.8vw',
+            width: '34px',
+            padding: '3px 0',
+            fontSize: '16px',
+            fontWeight: 700,
+            lineHeight: 1,
             backgroundColor: tc.closeBtnBg,
             color: tc.text,
             border: '1px solid ' + tc.inputBorder,
@@ -1213,7 +1218,7 @@ function Chatbot(props) {
           onClick={handleSend}
           disabled={isLoading}
         >
-          Send
+          ↑
         </button>
       </div>
 
