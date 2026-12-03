@@ -1122,45 +1122,6 @@ function Chatbot(props) {
                     </span>
                   </button>
                 ))}
-                {typeof props.OpenStudyQuestion === 'function' && (() => {
-                  const symbol = currentPatternContext?.symbol || 'SPX';
-                  const example = `When ${symbol} was down in November, what did ${symbol} do in December?`;
-                  return (
-                    <button
-                      key="tara-what-if"
-                      type="button"
-                      className="tara-what-if-card"
-                      onClick={() => props.OpenStudyQuestion(example)}
-                      disabled={isLoading}
-                      tabIndex={guidedQuestionsExpanded ? 0 : -1}
-                      title={`${example} (opens Ask a Question)`}
-                      style={{
-                        flex: '1 1 150px',
-                        minWidth: 0,
-                        padding: '5px 7px',
-                        textAlign: 'left',
-                        cursor: isLoading ? 'default' : 'pointer',
-                        color: tc.text,
-                        backgroundColor: props.UITheme === 'dark' ? 'rgba(111,204,138,0.14)' : 'rgba(42,122,59,0.09)',
-                        border: '1px solid ' + botLabelColor,
-                        borderRadius: '5px',
-                      }}
-                    >
-                      <span style={{ display: 'block', fontWeight: 700, color: botLabelColor, fontSize: 'clamp(11px, 0.68vw, 13px)' }}>
-                        Test a what-if
-                      </span>
-                      <span style={{
-                        display: 'block',
-                        marginTop: '2px',
-                        color: tc.textSecondary,
-                        fontSize: 'clamp(10px, 0.62vw, 12px)',
-                        lineHeight: 1.25,
-                      }}>
-                        {`"${example}"`}
-                      </span>
-                    </button>
-                  );
-                })()}
               </div>
             </div>
           </div>
@@ -1195,6 +1156,26 @@ function Chatbot(props) {
           onKeyDown={handleKeyDown}
           disabled={isLoading}
         />
+        {typeof props.OpenStudyQuestion === 'function' && (
+          <button
+            type="button"
+            className="tara-what-if-button"
+            onClick={() => props.OpenStudyQuestion('')}
+            title={`Test a what-if, like "When ${currentPatternContext?.symbol || 'SPX'} was down in November, what did ${currentPatternContext?.symbol || 'SPX'} do in December?"`}
+            style={{
+              padding: '5px 10px',
+              fontSize: '0.8vw',
+              fontWeight: 700,
+              backgroundColor: botLabelColor,
+              color: props.UITheme === 'dark' ? '#0f1a12' : '#ffffff',
+              border: '1px solid ' + botLabelColor,
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            What-if
+          </button>
+        )}
         <button
           type="button"
           className="tara-ideas-button"
@@ -1208,8 +1189,8 @@ function Chatbot(props) {
             fontSize: '0.8vw',
             fontWeight: 700,
             backgroundColor: guidedQuestionsExpanded ? tc.statValueBg : tc.closeBtnBg,
-            color: botLabelColor,
-            border: '1px solid ' + (guidedQuestionsExpanded || hasNewIdeas ? botLabelColor : tc.inputBorder),
+            color: tc.text,
+            border: '1px solid ' + (hasNewIdeas ? botLabelColor : tc.inputBorder),
             cursor: 'pointer',
             whiteSpace: 'nowrap',
           }}
