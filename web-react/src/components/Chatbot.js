@@ -17,6 +17,7 @@ import DaysOutPopup from './DaysOutPopup';
 import YearsRangePopup from './YearsRangePopup';
 import FilteringPopup from './FilteringPopup';
 import AIScoresPopup from './AIScoresPopup';
+import TaraFormatA, { validateTaraParts } from './TaraFormatA';
 import './styles/Chatbot.css';
 import {
   buildChatbotScreenContext,
@@ -298,8 +299,10 @@ function Chatbot(props) {
   }, [messages, isLoading]);
 
   //--------------------------------------------------------------------------------------------------------
-  const displayMessage = (role, text) => {
-    setMessages((prev) => [...prev, { role, text }]);
+  const displayMessage = (role, text, parts, note) => {
+    const msg = { role, text };
+    if (parts && validateTaraParts(parts)) { msg.parts = parts; if (note) msg.note = note; }
+    setMessages((prev) => [...prev, msg]);
   };
 
   const postActionResult = (pending, actionState, status, reason, displayedResponse) => {
@@ -379,6 +382,8 @@ function Chatbot(props) {
     }
 
     let finalReply;
+    let finalParts = null;
+    let finalNote = '';
     let auditStatus;
     if (state.status === 'succeeded') {
       const requested = state.requested_spec || {};
@@ -388,6 +393,8 @@ function Chatbot(props) {
         : (requested.published_list ? 'Securities list selected in the dropdown.'
           : (requested.market ? 'Market selection updated.' : 'View settings updated.'));
       finalReply = `${pendingViewTransaction.reply || ''}${pendingViewTransaction.reply ? '<br><br>' : ''}${confirmation}`;
+      finalParts = pendingViewTransaction.replyParts || null;
+      finalNote = confirmation;
       auditStatus = 'succeeded';
       setGuidedQuestions(pendingViewTransaction.guidedQuestions || []);
     } else {
@@ -417,7 +424,7 @@ function Chatbot(props) {
       reason: state.reason || '',
       displayedResponse: plainReply,
     };
-    displayMessage('bot', finalReply);
+    displayMessage('bot', finalReply, finalParts, finalNote);
     setHistory([
       ...pendingViewTransaction.updatedHistory,
       { role: 'assistant', content: plainReply },
@@ -732,6 +739,7 @@ function Chatbot(props) {
             actionIds: accepted.transaction.action_ids,
             actionProofs: accepted.transaction.action_proofs,
             reply,
+            replyParts: data.reply_parts || null,
             guidedQuestions: nextGuidedQuestions,
             userPrompt: text,
             updatedHistory,
@@ -744,7 +752,7 @@ function Chatbot(props) {
           return;
         }
 
-        displayMessage('bot', reply);
+        displayMessage('bot', reply, data.reply_parts);
         setGuidedQuestions(nextGuidedQuestions);
         // Keep history in plain text (strip HTML tags for history context)
         const plainReply = reply.replace(/<[^>]*>/g, '');
@@ -870,36 +878,39 @@ function Chatbot(props) {
   };
 
   //--------------------------------------------------------------------------------------------------------
+  const runViewerAction = (action, cycleArg) => {
+    if (action === 'open-sharpe-popup') setShowSharpePopup(true);
+    else if (action === 'open-trend-popup') setShowTrendPopup(true);
+    else if (action === 'open-seasonal-popup') setShowSeasonalPopup(true);
+    else if (action === 'open-trendchart-popup') setShowTrendChartPopup(true);
+    else if (action === 'open-barchart-popup') setShowBarChartPopup(true);
+    else if (action === 'open-projection-popup') setShowProjectionPopup(true);
+    else if (action === 'open-pecycle-popup') setShowPECyclePopup(true);
+    else if (action === 'open-mfemae-popup') setShowMFEMAEPopup(true);
+    else if (action === 'open-twr-popup') setShowTWRPopup(true);
+    else if (action === 'open-watchlist-popup') setShowWatchlistPopup(true);
+    else if (action === 'open-opptable-popup') setShowOppTablePopup(true);
+    else if (action === 'open-gettingstarted-popup') setShowGettingStartedPopup(true);
+    else if (action === 'open-daysout-popup') setShowDaysOutPopup(true);
+    else if (action === 'open-years-popup') setShowYearsRangePopup(true);
+    else if (action === 'open-filtering-popup') setShowFilteringPopup(true);
+    else if (action === 'open-aiscores-popup') setShowAIScoresPopup(true);
+    else if (action === 'switch-viewer-cycle') {
+      const nextCycle = cycleArg;
+      if (isViewerCycle(nextCycle)) {
+        window.dispatchEvent(new CustomEvent(VIEWER_CYCLE_CHANGE_EVENT, {
+          detail: { cycle: nextCycle },
+        }));
+      }
+    }
+  };
+
   const handleRowClick = (event) => {
     // Handle action links (e.g. open-sharpe-popup, open-trend-popup)
     const actionLink = event.target.closest('[data-action]');
     if (actionLink) {
       event.preventDefault();
-      const action = actionLink.dataset.action;
-      if (action === 'open-sharpe-popup') setShowSharpePopup(true);
-      else if (action === 'open-trend-popup') setShowTrendPopup(true);
-      else if (action === 'open-seasonal-popup') setShowSeasonalPopup(true);
-      else if (action === 'open-trendchart-popup') setShowTrendChartPopup(true);
-      else if (action === 'open-barchart-popup') setShowBarChartPopup(true);
-      else if (action === 'open-projection-popup') setShowProjectionPopup(true);
-      else if (action === 'open-pecycle-popup') setShowPECyclePopup(true);
-      else if (action === 'open-mfemae-popup') setShowMFEMAEPopup(true);
-      else if (action === 'open-twr-popup') setShowTWRPopup(true);
-      else if (action === 'open-watchlist-popup') setShowWatchlistPopup(true);
-      else if (action === 'open-opptable-popup') setShowOppTablePopup(true);
-      else if (action === 'open-gettingstarted-popup') setShowGettingStartedPopup(true);
-      else if (action === 'open-daysout-popup') setShowDaysOutPopup(true);
-      else if (action === 'open-years-popup') setShowYearsRangePopup(true);
-      else if (action === 'open-filtering-popup') setShowFilteringPopup(true);
-      else if (action === 'open-aiscores-popup') setShowAIScoresPopup(true);
-      else if (action === 'switch-viewer-cycle') {
-        const nextCycle = actionLink.dataset.cycle;
-        if (isViewerCycle(nextCycle)) {
-          window.dispatchEvent(new CustomEvent(VIEWER_CYCLE_CHANGE_EVENT, {
-            detail: { cycle: nextCycle },
-          }));
-        }
-      }
+      runViewerAction(actionLink.dataset.action, actionLink.dataset.cycle);
       return;
     }
 
@@ -1059,7 +1070,22 @@ function Chatbot(props) {
             <strong style={{ color: msg.role === 'user' ? userLabelColor : botLabelColor }}>
               {msg.role === 'user' ? 'You' : 'Tara'}:
             </strong>
-            <div className="tara-message-body" dangerouslySetInnerHTML={{ __html: sanitizeBotHtml(msg.text) }} />
+            {msg.parts && validateTaraParts(msg.parts) ? (
+              <div className="tara-message-body">
+                <TaraFormatA
+                  parts={msg.parts}
+                  theme={props.UITheme}
+                  isLoading={isLoading}
+                  onAsk={(prompt) => handleSend(prompt, { guided: true })}
+                  onCycle={(cycle) => runViewerAction('switch-viewer-cycle', cycle)}
+                  onStudy={typeof props.OpenStudyQuestion === 'function' ? props.OpenStudyQuestion : undefined}
+                  onPopup={(id) => runViewerAction(id)}
+                />
+                {msg.note && <div dangerouslySetInnerHTML={{ __html: sanitizeBotHtml(msg.note) }} />}
+              </div>
+            ) : (
+              <div className="tara-message-body" dangerouslySetInnerHTML={{ __html: sanitizeBotHtml(msg.text) }} />
+            )}
           </div>
         ))}
         {isLoading && (
@@ -1169,9 +1195,9 @@ function Chatbot(props) {
               padding: '5px 10px',
               fontSize: '0.8vw',
               fontWeight: 700,
-              backgroundColor: botLabelColor,
-              color: props.UITheme === 'dark' ? '#0f1a12' : '#ffffff',
-              border: '1px solid ' + botLabelColor,
+              backgroundColor: props.UITheme === 'dark' ? '#b48cff' : '#6b3fc4',
+              color: props.UITheme === 'dark' ? '#1a1030' : '#ffffff',
+              border: '1px solid ' + (props.UITheme === 'dark' ? '#b48cff' : '#6b3fc4'),
               cursor: 'pointer',
               whiteSpace: 'nowrap',
             }}

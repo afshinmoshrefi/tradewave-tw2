@@ -41,6 +41,7 @@ from featured_patterns import (
 from AI_tools_appserver import AnthropicConfigurationError, send_claude_messages
 from tara_runtime_policy import CLAUDE_EFFORT
 from tara_draft_lead import compose as compose_lead, validate_lead
+from tara_reply_parts import reply_with_parts
 from openai_tools_appserver import (
     OpenAIAPIError,
     OpenAIConfigurationError,
@@ -1265,28 +1266,21 @@ def investor_guidance_response(intent):
             "investment fits your goals, risk, fees, taxes, or diversification needs."
         )
     if intent == "buy_hold_study":
-        return (
-            "<b>1. Open the Buy &amp; Hold study</b><br>"
-            "In the Wave Viewer, enter the first ticker you want to study. After its chart loads, "
-            "open <b>Analysis &rarr; Buy &amp; Hold</b>. This is TradeWave's Jan 1-to-Jan 1, "
-            "always-invested baseline across completed years.<br><br>"
-            "<b>2. Read historical growth</b><br>"
-            "Use the green and red yearly bars to see each year's gain or loss, the Trend Chart "
-            "to see the typical path through the calendar, and Cumulative Return to see the "
-            "compounded result across the selected history.<br><br>"
-            "<b>3. Compare securities</b><br>"
-            "With that Buy &amp; Hold study still loaded, open <b>Analysis &rarr; Compare "
-            "Symbols&hellip;</b>. For example, load MSFT first and enter WMT and AVGO. The report "
-            "uses the same full-year dates, direction, and common historical years for a fair "
-            "side-by-side comparison.<br><br>"
-            "<b>4. Advanced: measure a weak period</b><br>"
-            "Set the exact weak date range you found in the yearly evidence or Trend Chart, then "
-            "open <b>Analysis &rarr; Exclude Current Range</b>. After it loads, select "
-            "<b>View Exclusion Report</b> to see how excluding those dates changed cumulative "
-            "return versus Buy &amp; Hold over the same completed years.<br><br>"
-            "This is historical research, not a promise that timing will outperform or a decision "
-            "about which investment is suitable for you."
-        )
+        # Format A (owner-approved 2026-12-03). No buttons: nothing in Tara or the client
+        # opens Buy & Hold or Compare Symbols today, so the menu path is named instead.
+        return reply_with_parts({
+            "format": "A",
+            "lead": ("Buy & Hold shows how a stock did if you had held it all year, every "
+                     "year (Jan 1 to Jan 1)."),
+            "facts": ("You see each year's gain or loss, the usual path through the year, "
+                      "and the total growth over the years."),
+            "how": ("Load a ticker, then open Analysis \u2192 Buy & Hold. To compare stocks, "
+                    "keep it open and use Analysis \u2192 Compare Symbols."),
+            "what_if": ("What if you had sat out a weak stretch each year? Set those dates, "
+                        "then Analysis \u2192 Exclude Current Range shows how the total "
+                        "changed versus holding all year."),
+            "disclaimer": "History only. Not a promise that timing beats holding.",
+        })
     if intent == "seasonal_current":
         return (
             "I can screen historical seasonal candidates without choosing one for you. Do you "

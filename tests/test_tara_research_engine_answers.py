@@ -22,6 +22,7 @@ sys.path.insert(0, str(ROOT / "appserver/appserver"))
 import chatbot  # noqa: E402
 import tara_gateway  # noqa: E402
 import tara_research as research  # noqa: E402
+from tara_reply_parts import parts_to_html  # noqa: E402
 
 FIXTURE = json.loads((ROOT / "tests/fixtures/tara_research_engine_20261117.json").read_text())
 TODAY = datetime.date.fromisoformat(FIXTURE["today"])          # Tuesday 2026-11-17
@@ -134,17 +135,27 @@ def test_bearish_week_screen_returns_a_ranked_list_for_the_whole_week(engine, me
     # The widest in-band detector table (S&P 500 at 10 years = at least 8 winners).
     assert {(call["year1"], call["year2"]) for call in engine["opplist"]} == {(10, 8)}
 
-    lines = ranked_lines(command)
-    assert len(lines) == 10, "a one-name 'list' was the reported failure"
-    symbols = [re.match(r"\d+\. (\S+)", line).group(1) for line in lines]
-    assert len(set(symbols)) == 10
-    for line in lines:
-        assert re.search(r"fell in \d+ of \d+ years \(\d+%\)", line)
-        assert "Sharpe" in line and re.search(r"avg short-side return \+\d", line)
-        assert re.search(r"starts (?:Tue Nov 17|Wed Nov 18|Thu Nov 19|Fri Nov 20)", line)
-    sharpes = [float(re.search(r"Sharpe (-?\d+\.\d+)", line).group(1)) for line in lines]
+    # Format A (owner-approved 2026-12-03): the rows travel as plain-text parts and the
+    # reply is their rendering.
+    parts = command["reply_parts"]
+    assert command["reply"] == parts_to_html(parts)
+    rows = parts["rows"]
+    assert len(rows) == 10, "a one-name 'list' was the reported failure"
+    assert parts["rows_shown"] == 3
+    assert len({row["symbol"] for row in rows}) == 10
+    for row, engine_row in zip(rows, command["rows"]):
+        assert row["symbol"] == engine_row["symbol"]
+        assert re.fullmatch(r"\+\d+(?:\.\d)?%", row["avg"]), "short-side returns are signed"
+        assert re.search(r"^starts (?:Tue Nov 17|Wed Nov 18|Thu Nov 19|Fri Nov 20) · "
+                         r"\d+-day window · \d+ of \d+ years$", row["detail"])
+        assert "%d of %d years" % (engine_row["wins"], engine_row["n"]) in row["detail"]
+    sharpes = [row["sharpe"] for row in command["rows"]]
     assert sharpes == sorted(sharpes, reverse=True)
-    assert "not sell or short recommendations" in text_of(command)
+    assert parts["lead"].startswith("50 bearish S&P 500 patterns start between Nov 17 and Nov 22.")
+    assert "fell in" in parts["lead"] and "short-side" in parts["how"]
+    assert "ranked by gain for the risk taken (Sharpe Ratio)" in parts["how"]
+    assert parts["what_if"].startswith("If you had shorted %s" % rows[0]["symbol"])
+    assert parts["disclaimer"] == "Research ideas, not sell or short advice. Past patterns may not repeat."
 
 
 def test_weekend_dated_patterns_are_shown_on_their_first_session(engine):
@@ -576,7 +587,7 @@ def _post(app, message, view=None):
 
 
 @pytest.mark.parametrize("message,needle,action_symbol", [
-    ("find s&p500 stocks entering seasonaly bearish patterns this week", "10. <b>", None),
+    ("find s&p500 stocks entering seasonaly bearish patterns this week", '<div class="tara-a-rows">', None),
     ("which S&P500 stocks have the highest seasonal win rate over the next 10 days",
      "Top 10 by win rate", None),
     ("analyze apple historic return from now to year end over the last 20 years",

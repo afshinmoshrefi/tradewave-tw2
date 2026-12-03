@@ -25,6 +25,7 @@ from tara_answer_planner import (  # noqa: E402
     build_metric_definitions_reply,
     build_opportunity_row_load_command,
     build_pattern_analysis_reply,
+    build_pattern_overview_detail_reply,
     build_per_year_excursion_reply,
     build_rank_reply,
     build_seasonality_value_reply,
@@ -624,9 +625,7 @@ def test_volume_boundary_uses_only_an_explicit_current_summary_when_available():
 
 
 def test_explicit_loaded_pattern_analysis_is_compact_path_aware_and_non_advisory():
-    reply = build_pattern_analysis_reply(
-        "Analyze this pattern",
-        _peg_short_context(),
+    reply = build_pattern_overview_detail_reply(_peg_short_context(),
         _price_screen(),
         current_year=2026,
     )
@@ -709,7 +708,7 @@ def test_lone_losing_year_surfaces_favorable_path_and_twr_context():
     losing_row["downside_excursion_pct"] = -5.44
 
     facts = canonical_pattern_facts(wave, current_year=2026)
-    reply = build_pattern_analysis_reply("Analyze", wave, {}, current_year=2026)
+    reply = build_pattern_overview_detail_reply(wave, {}, current_year=2026)
 
     assert facts["only_losing_year"] == 2021
     assert facts["only_losing_mfe_pct"] == 11.97
@@ -729,8 +728,7 @@ def test_upcoming_consecutive_analysis_names_dates_and_relevant_pe_phase():
     wave = _analysis_context([2.0, 3.0, -2.0, 1.0] * 5, years="20", origin="scanner")
     wave.update({"symbol": "ROST", "start_date": "2026-08-03", "days_out": "17"})
 
-    reply = build_pattern_analysis_reply(
-        "How do I analyze this?", wave, {}, current_year=2026
+    reply = build_pattern_overview_detail_reply(wave, {}, current_year=2026
     )
 
     assert "<b>Timing:</b> Upcoming: starts Aug 3, 2026 in 2 calendar days" in reply
@@ -753,7 +751,7 @@ def test_against_trend_is_translated_into_recent_movement_for_a_long_setup():
     })
 
     facts = canonical_pattern_facts(wave, current_year=2026)
-    reply = build_pattern_analysis_reply("Analyze this pattern", wave, {}, current_year=2026)
+    reply = build_pattern_overview_detail_reply(wave, {}, current_year=2026)
 
     assert facts["trend_score"] == 0
     assert facts["trend_alignment"] == "against"
@@ -794,7 +792,7 @@ def test_unavailable_trend_score_is_never_described_as_zero_or_against():
     })
 
     facts = canonical_pattern_facts(wave, current_year=2026)
-    reply = build_pattern_analysis_reply("Analyze this pattern", wave, {}, current_year=2026)
+    reply = build_pattern_overview_detail_reply(wave, {}, current_year=2026)
     explanation = build_trend_alignment_reply(
         "Why does the trend say against?", wave, current_year=2026
     )
@@ -837,8 +835,7 @@ def test_analysis_compares_ai_probability_with_same_window_historical_rate():
         ],
     }
 
-    reply = build_pattern_analysis_reply(
-        "Analyze this pattern", wave, {}, current_year=2026
+    reply = build_pattern_overview_detail_reply(wave, {}, current_year=2026
     )
 
     assert "Current-condition model for this same 17-calendar-day window" in reply
@@ -869,8 +866,7 @@ def test_short_pattern_analysis_labels_ten_day_ai_minimum_without_false_rate_com
         }],
     }
 
-    reply = build_pattern_analysis_reply(
-        "Analyze this pattern", wave, {}, current_year=2026
+    reply = build_pattern_overview_detail_reply(wave, {}, current_year=2026
     )
 
     assert "historical analysis stays based on the real 6-calendar-day pattern" in reply
@@ -904,8 +900,7 @@ def test_long_pattern_analysis_presents_ai_horizons_as_a_positive_calibrated_out
         ],
     }
 
-    reply = build_pattern_analysis_reply(
-        "Give me your analysis", wave, {}, current_year=2026
+    reply = build_pattern_overview_detail_reply(wave, {}, current_year=2026
     )
 
     assert "<b>AI-calibrated outlook:</b>" in reply
@@ -941,8 +936,7 @@ def test_367_day_long_pattern_keeps_its_end_date_and_checkpoint_analysis():
         ],
     }
 
-    reply = build_pattern_analysis_reply(
-        "Analyze this pattern", wave, {}, current_year=2026
+    reply = build_pattern_overview_detail_reply(wave, {}, current_year=2026
     )
 
     assert planner._inclusive_end_date("2026-01-01", "367") == "2027-01-02"
@@ -959,8 +953,7 @@ def test_analysis_explains_why_ai_is_not_shown_too_far_before_entry():
         "days_to_entry": 12,
     }
 
-    reply = build_pattern_analysis_reply(
-        "Analyze this pattern", wave, {}, current_year=2026
+    reply = build_pattern_overview_detail_reply(wave, {}, current_year=2026
     )
 
     assert "entry is 12 calendar days away" in reply
@@ -986,8 +979,7 @@ def test_exact_window_analysis_explains_structured_vix_state_without_calling_it_
         ],
     }
 
-    reply = build_pattern_analysis_reply(
-        "Analyze this pattern", wave, {}, current_year=2026
+    reply = build_pattern_overview_detail_reply(wave, {}, current_year=2026
     )
 
     assert "AI scoring is paused while volatility is high" in reply
@@ -1013,8 +1005,7 @@ def test_noncurrent_pe_occurrence_is_identified_and_compared_to_current_phase():
         ],
     }
 
-    reply = build_pattern_analysis_reply(
-        "Analyze this pattern", wave, {}, current_year=2026
+    reply = build_pattern_overview_detail_reply(wave, {}, current_year=2026
     )
 
     assert "already isolates PE+3 (pre-election) observations and matches the 2027 occurrence" in reply
@@ -1040,8 +1031,7 @@ def test_cycle_cohort_occurrence_mismatch_is_flagged_instead_of_blended():
         ],
     }
 
-    reply = build_pattern_analysis_reply(
-        "Analyze this pattern", wave, {}, current_year=2026
+    reply = build_pattern_overview_detail_reply(wave, {}, current_year=2026
     )
 
     assert "loaded sample isolates PE+2 (midterm) observations" in reply
@@ -1060,8 +1050,7 @@ def test_historical_price_chart_names_viewed_year_phase_and_separates_aggregate(
         "price_chart_year": "2011",
     }
 
-    reply = build_pattern_analysis_reply(
-        "Analyze this pattern", wave, screen, current_year=2026
+    reply = build_pattern_overview_detail_reply(wave, screen, current_year=2026
     )
 
     assert "Price Chart is showing the 2011 occurrence (PE+3, pre-election year)" in reply
@@ -1078,8 +1067,7 @@ def test_completed_occurrence_states_if_its_finalized_row_is_included():
         {"year": 2026, "underlying_return_pct": 3.0},
     ]
 
-    reply = build_pattern_analysis_reply(
-        "Analyze this pattern", wave, {}, current_year=2026
+    reply = build_pattern_overview_detail_reply(wave, {}, current_year=2026
     )
 
     assert "<b>Timing:</b> Completed: the Jan 1 to Jan 31, 2026 window" in reply
@@ -1103,8 +1091,7 @@ def test_active_cross_year_occurrence_uses_entry_year_cycle(monkeypatch):
         ],
     }
 
-    reply = build_pattern_analysis_reply(
-        "Analyze this pattern", wave, {}, current_year=2026
+    reply = build_pattern_overview_detail_reply(wave, {}, current_year=2026
     )
 
     assert "calendar day 17 of 30" in reply
@@ -1118,8 +1105,7 @@ def test_active_cross_year_occurrence_uses_entry_year_cycle(monkeypatch):
 
 def test_high_hit_rate_does_not_hide_negative_gross_expectancy():
     wave = _analysis_context([0.5] * 8 + [-5.0] * 2)
-    reply = build_pattern_analysis_reply(
-        "Analyze this pattern", wave, {}, current_year=2026
+    reply = build_pattern_overview_detail_reply(wave, {}, current_year=2026
     )
 
     assert "profitable in 8 of 10 completed years (80%" in reply
@@ -1132,8 +1118,7 @@ def test_high_hit_rate_does_not_hide_negative_gross_expectancy():
 
 def test_low_hit_rate_with_positive_payoff_is_not_dismissed_by_win_rate_alone():
     wave = _analysis_context([8.0] * 4 + [-2.0] * 6)
-    reply = build_pattern_analysis_reply(
-        "Analyze this pattern", wave, {}, current_year=2026
+    reply = build_pattern_overview_detail_reply(wave, {}, current_year=2026
     )
 
     assert "profitable in 4 of 10 completed years (40%" in reply
@@ -1151,8 +1136,7 @@ def test_small_pe_cycle_sample_is_labeled_as_observations_not_consecutive_years(
         {"year": 2022, "underlying_return_pct": 4.0, "upside_excursion_pct": 6.0, "downside_excursion_pct": -3.0},
         {"year": 2026, "underlying_return_pct": 0.0, "upside_excursion_pct": 0.0, "downside_excursion_pct": 0.0},
     ]
-    reply = build_pattern_analysis_reply(
-        "Analyze this pattern", wave, {}, current_year=2026
+    reply = build_pattern_overview_detail_reply(wave, {}, current_year=2026
     )
 
     assert "3 completed PE+2 (midterm) observations" in reply
@@ -1171,8 +1155,7 @@ def test_sparse_pe_history_does_not_claim_a_complete_cycle_span():
         {"year": 2026, "underlying_return_pct": 0.0},
     ]
 
-    reply = build_pattern_analysis_reply(
-        "Analyze this pattern", wave, {}, current_year=2026
+    reply = build_pattern_overview_detail_reply(wave, {}, current_year=2026
     )
 
     assert "3 completed PE+2 (midterm) observations" in reply
@@ -1203,8 +1186,7 @@ def test_high_sharpe_does_not_erase_severe_intrawindow_mae_or_imply_smooth_path(
     for row in wave["yearly_results"][:-1]:
         row["upside_excursion_pct"] = 3.0
         row["downside_excursion_pct"] = -15.0
-    reply = build_pattern_analysis_reply(
-        "Analyze this pattern", wave, {}, current_year=2026
+    reply = build_pattern_overview_detail_reply(wave, {}, current_year=2026
     )
 
     assert "Sharpe 2.50 for cross-year consistency" in reply
@@ -1250,8 +1232,9 @@ def test_terse_analysis_commands_build_the_same_full_brief(message):
     reply = build_pattern_analysis_reply(message, wave, {}, current_year=2026)
 
     assert reply == expected
-    assert reply.startswith('<div class="tara-analysis">')
-    assert "<b>Payoff and path:</b>" in reply
+    assert reply.reply_parts == expected.reply_parts
+    assert reply.startswith('<div class="tara-a">')
+    assert reply.reply_parts["format"] == "A"
 
 
 @pytest.mark.parametrize(
@@ -1275,13 +1258,13 @@ def test_polite_loaded_pattern_analysis_variants_use_verified_full_reply(message
         current_year=2026,
     )
 
-    assert reply.startswith('<div class="tara-analysis">')
-    assert "<b>Read:</b> PEG short, Jul 31 to Aug 5" in reply
-    assert "<b>Payoff and path:</b>" in reply
-    assert "<b>Timing:</b>" in reply
-    assert "<b>Cycle context:</b>" in reply
-    assert "<b>Next check:</b>" in reply
-    assert "<b>Scope:</b>" in reply
+    # The overview is format A (owner-approved 2026-12-03): short, plain-text parts.
+    assert reply.startswith('<div class="tara-a">')
+    parts = reply.reply_parts
+    assert parts["lead"].startswith("PEG fell in 14 of the last 17 years in its Jul 31 to Aug 5 window")
+    assert "a win for the short" in parts["how"]
+    assert parts["what_if"].startswith("If you had shorted PEG")
+    assert parts["disclaimer"] == "Past results, before costs and taxes. Not a forecast."
 
 
 def test_seasonality_value_question_uses_loaded_pattern_as_a_compact_demonstration():
@@ -1776,8 +1759,7 @@ def test_pe_cycle_analysis_names_cycle_observations_not_consecutive_years():
         {"year": year, "underlying_return_pct": -2.51}
         for year in range(1986, 2026, 4)
     ] + [{"year": 2026, "underlying_return_pct": 0.0}]
-    reply = build_pattern_analysis_reply(
-        "Give me the bottom line", wave, _price_screen(), current_year=2026
+    reply = build_pattern_overview_detail_reply(wave, _price_screen(), current_year=2026
     )
 
     assert "10 completed PE+2 (midterm) observations" in reply

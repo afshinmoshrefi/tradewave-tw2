@@ -181,6 +181,7 @@ test('a green What-if button next to Send opens Ask a Question', () => {
   );
   const button = screen.getByRole('button', { name: /Test a what-if/ });
   expect(button).toHaveTextContent('What-if');
+  expect(button).toHaveStyle({ backgroundColor: '#6b3fc4', color: '#ffffff' });
   fireEvent.click(button);
   expect(open).toHaveBeenCalledWith('');
 });

@@ -74,6 +74,8 @@ from tara_gateway import (
 from tara_security_lists import build_security_list_command
 from tara_gateway import _loopback_json, _market_today
 from tara_research import build_research_command
+from tara_reply_parts import parts_matching_reply, reply_parts_of, reply_with_parts
+from tara_answer_planner import DISCLAIMER_TEXT as REQUIRED_DISCLAIMER_TEXT
 from tara_answer_planner import (
     build_bottom_slide_command,
     build_excursion_overlay_command,
@@ -1245,8 +1247,18 @@ def _prepare_audited_actions(user_id, turn_id, actions):
 def _finalize_chat_response(user_id, turn_id, question, reply, wave_viewer,
                             actions=None, messages_or_text=None,
                             protocol_trace=None, provider='unknown',
-                            analysis_report=None, open_study=None):
+                            analysis_report=None, open_study=None,
+                            reply_parts=None):
     """Audit and return one consistent Tara response envelope."""
+    # Format A: a builder's plain-text parts ride along with the HTML reply they render.
+    if reply_parts is None:
+        reply_parts = reply_parts_of(reply)
+    if reply_parts and is_advice_shaped_question(question):
+        # An advice-shaped question gets the full required disclaimer, also in format A:
+        # it replaces the short parts disclaimer, and the reply is rendered again.
+        advised = reply_with_parts({**reply_parts, 'disclaimer': REQUIRED_DISCLAIMER_TEXT})
+        if advised is not None:
+            reply, reply_parts = advised, reply_parts_of(advised)
     # Every answer leaves through here, so this is where an advice-shaped question is
     # guaranteed its required disclaimer whichever path produced the reply.
     reply = normalize_reply_markup(reply)
@@ -1257,6 +1269,12 @@ def _finalize_chat_response(user_id, turn_id, question, reply, wave_viewer,
             protocol_trace.append({'event': 'protocol_violation', 'reason': 'bare_verdict'})
         reply = verdict_floor_reply(wave_viewer)
     reply = disclaimer_last(ensure_required_disclaimer(question, reply))
+    # Parts are sent only while the reply is still exactly their rendering: any
+    # post-processing above (markup normalization, verdict floor, appended disclaimer)
+    # or a model lead changed what the user reads, so the HTML reply alone goes out.
+    reply_parts = parts_matching_reply(reply_parts, reply) if reply_parts else None
+    if isinstance(reply, str):
+        reply = str(reply)
     prepared_actions = _prepare_audited_actions(user_id, turn_id, actions or [])
     if _write_question_audit(
         user_id,
@@ -1282,6 +1300,7 @@ def _finalize_chat_response(user_id, turn_id, question, reply, wave_viewer,
         'turn_id': turn_id,
         # Tara -> Ask a Question: the app opens the Study screen with this text.
         **({'open_study': open_study} if open_study else {}),
+        **({'reply_parts': reply_parts} if reply_parts else {}),
     })
 
 #-------------------------------------------------------------------------------------------------------------------
@@ -2691,7 +2710,7 @@ def chat():
 
     try:
         def finish(reply, response_actions=None, provider='deterministic',
-                   messages_or_text=None):
+                   messages_or_text=None, reply_parts=None):
             return _finalize_chat_response(
                 user_id,
                 turn_id,
@@ -2705,9 +2724,11 @@ def chat():
                 protocol_trace=protocol_trace,
                 provider=provider,
                 analysis_report=analysis_report,
+                reply_parts=reply_parts if reply_parts is not None else reply_parts_of(reply),
             )
 
-        def finish_draft(reply, response_actions=None, messages_or_text=None):
+        def finish_draft(reply, response_actions=None, messages_or_text=None,
+                         reply_parts=None):
             """Send an engine route's reply, with a validated model lead above it.
 
             The engine reply goes out word for word and its chart actions are never
@@ -2719,6 +2740,8 @@ def chat():
             """
 
             draft_actions = response_actions or []
+            if reply_parts is None:
+                reply_parts = reply_parts_of(reply)
             final_reply, provider_label = reply, 'deterministic'
             if TARA_TOOLS_ENABLED and draft_is_rewritable(reply, draft_actions):
                 try:
@@ -2751,6 +2774,8 @@ def chat():
                 draft_actions,
                 provider=provider_label,
                 messages_or_text=messages_or_text,
+                # A model lead changed the text: the parts no longer describe it.
+                reply_parts=reply_parts if final_reply == reply else None,
             )
 
         if capability_reply:
@@ -2820,6 +2845,7 @@ def chat():
                 research_command["reply"],
                 actions,
                 messages_or_text=investor_messages,
+                reply_parts=research_command.get("reply_parts"),
             )
 
         # These questions map to exact TradeWave data and an exact chart transaction.

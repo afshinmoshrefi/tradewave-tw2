@@ -18,6 +18,7 @@ import statistics
 from collections.abc import Iterable
 from typing import Any, Dict, List, Mapping, Optional
 
+from tara_reply_parts import reply_with_parts
 from featured_patterns import (
     HUNDRED_YEAR_DISPLAY_DAYS,
     hundred_year_completed_count,
@@ -3408,6 +3409,51 @@ def _analysis_path_line(facts: Mapping[str, Any], screen: Mapping[str, Any]) -> 
     return "<b>Current context:</b> " + "; ".join(details) + "."
 
 
+_ANALYSIS_VERDICT_TEXT = {
+    "frequent_not_positive": "Frequent winners did not produce a positive gross average",
+    "mixed": "The historical evidence is mixed",
+    "typical_not_positive": "The gross average was positive, but the typical observation was not",
+    "no_losses": "Every completed observation was profitable",
+    "one_loss": "The historical record was positive in all but one completed observation",
+    "favorable": "Win frequency and payoff were favorable",
+    "payoff_driven": "The positive history was driven more by payoff size than win frequency",
+    "uneven": "The loaded sample was positive but uneven",
+}
+
+
+def _analysis_verdict_kind(facts: Mapping[str, Any]) -> str:
+    """Classify the completed record; the one rule behind every analysis verdict wording."""
+
+    wins = int(facts.get("profitable_years") or 0)
+    losses = int(facts.get("losing_years") or 0)
+    avg_return = facts.get("avg_trade_return_pct")
+    median = facts.get("median_trade_return_pct")
+    win_rate = facts.get("win_rate_pct")
+    payoff = facts.get("payoff_ratio")
+    if avg_return is None or avg_return <= 0:
+        if win_rate is not None and win_rate >= 70:
+            return "frequent_not_positive"
+        return "mixed"
+    if median is not None and median <= 0:
+        return "typical_not_positive"
+    if losses == 0:
+        return "no_losses"
+    if losses == 1:
+        return "one_loss"
+    if (
+        win_rate is not None
+        and win_rate >= 75
+        and wins >= 2
+        and losses >= 2
+        and payoff is not None
+        and payoff >= 1
+    ):
+        return "favorable"
+    if wins >= 2 and losses >= 2 and payoff is not None and payoff >= 1.5:
+        return "payoff_driven"
+    return "uneven"
+
+
 def _analysis_compact_read_line(facts: Mapping[str, Any]) -> str:
     """Lead a broad analysis with the decision-relevant record, not a metric dump."""
 
@@ -3461,32 +3507,7 @@ def _analysis_compact_read_line(facts: Mapping[str, Any]) -> str:
         else:
             clauses.append(f"Sharpe {sharpe:.2f} for cross-year consistency")
 
-    win_rate = facts.get("win_rate_pct")
-    payoff = facts.get("payoff_ratio")
-    if avg_return is None or avg_return <= 0:
-        if win_rate is not None and win_rate >= 70:
-            verdict = "Frequent winners did not produce a positive gross average"
-        else:
-            verdict = "The historical evidence is mixed"
-    elif median is not None and median <= 0:
-        verdict = "The gross average was positive, but the typical observation was not"
-    elif losses == 0:
-        verdict = "Every completed observation was profitable"
-    elif losses == 1:
-        verdict = "The historical record was positive in all but one completed observation"
-    elif (
-        win_rate is not None
-        and win_rate >= 75
-        and wins >= 2
-        and losses >= 2
-        and payoff is not None
-        and payoff >= 1
-    ):
-        verdict = "Win frequency and payoff were favorable"
-    elif wins >= 2 and losses >= 2 and payoff is not None and payoff >= 1.5:
-        verdict = "The positive history was driven more by payoff size than win frequency"
-    else:
-        verdict = "The loaded sample was positive but uneven"
+    verdict = _ANALYSIS_VERDICT_TEXT[_analysis_verdict_kind(facts)]
 
     if n < 10:
         verdict += "; the sample is small."
@@ -4642,6 +4663,270 @@ def _analysis_read_line(facts: Mapping[str, Any]) -> str:
     return "<b>Read:</b> " + text
 
 
+# ---------------------------------------------------------------------------
+# Format A (owner-approved 2026-12-03): the "Analyze {SYM}'s current seasonal pattern"
+# overview as four short plain-text lines plus buttons. Every number is an engine value:
+# an engine stat, one engine yearly row, or a count of engine rows. No median, MFE, MAE,
+# TWR or payoff ratio is shown; Python-derived figures only choose words.
+# ---------------------------------------------------------------------------
+
+# Plain-language versions of the analysis verdicts (same rule, _analysis_verdict_kind).
+_FORMAT_A_VERDICT_TEXT = {
+    "frequent_not_positive": "Most years were wins, but the average of all years was not a gain.",
+    "mixed": "The record is mixed.",
+    "typical_not_positive": "The average was a gain, but the typical year was not.",
+    "no_losses": "Every year finished with a gain.",
+    "one_loss": "Only one year finished with a loss.",
+    "favorable": "Wins came often and were larger than the losses on average.",
+    "payoff_driven": "The gains came more from the size of the winning years than from how often it won.",
+    "uneven": "The record was positive but uneven.",
+}
+FORMAT_A_PATTERN_DISCLAIMER = "Past results, before costs and taxes. Not a forecast."
+_EN_DASH = "–"
+
+
+def _full_calendar_month(start_date: str, days: str) -> Optional[_datetime.date]:
+    """The window's month when it is exactly one whole calendar month, else None."""
+
+    end_text = _inclusive_end_date(start_date, days)
+    if not end_text:
+        return None
+    try:
+        start = _datetime.datetime.strptime(start_date, "%Y-%m-%d").date()
+        end = _datetime.datetime.strptime(end_text, "%Y-%m-%d").date()
+    except (TypeError, ValueError):
+        return None
+    next_month_first = (start.replace(day=28) + _datetime.timedelta(days=4)).replace(day=1)
+    if start.day == 1 and end == next_month_first - _datetime.timedelta(days=1):
+        return start
+    return None
+
+
+def _engine_pct_stat(stats: Mapping[str, Any], key: str) -> Optional[float]:
+    value = stats.get(key)
+    if value is None or value == "":
+        return None
+    return _percent_number(value)
+
+
+def _format_a_engine_averages(
+    facts: Mapping[str, Any], wave_viewer: Mapping[str, Any]
+) -> Dict[str, Optional[float]]:
+    """Engine Avg Profit / Avg Loss / Avg Profit - All, only when they describe this sample.
+
+    ChartData4 computes them over every non-placeholder row (an active current-year row
+    included), picks its own long/short side, and counts a flat year as a winner. Each is
+    quoted only when the engine's sample, side and win/loss counts are the completed
+    sample shown here; otherwise the sentence is left out rather than replaced by a
+    Python-derived figure.
+    """
+
+    empty = {"win": None, "loss": None, "all": None}
+    stats = wave_viewer.get("stats") if isinstance(wave_viewer.get("stats"), Mapping) else {}
+    if not stats or facts.get("stats_include_incomplete_observation"):
+        return empty
+    side = str(stats.get("Trade Dir") or "").strip().lower()
+    if side and side != facts.get("direction"):
+        return empty
+    wins = int(facts.get("profitable_years") or 0)
+    losses = int(facts.get("losing_years") or 0)
+    if int(facts.get("flat_years") or 0):
+        return empty
+    for key, expected in (("Num Winners", wins), ("Num Losers", losses)):
+        value = _number(stats.get(key))
+        if value is not None and int(value) != expected:
+            return empty
+    return {
+        "win": _engine_pct_stat(stats, "Avg Profit") if wins else None,
+        "loss": _engine_pct_stat(stats, "Avg Loss") if losses else None,
+        "all": _engine_pct_stat(stats, "Avg Profit - All"),
+    }
+
+
+def _format_a_cycle_button(facts: Mapping[str, Any]) -> Optional[Dict[str, str]]:
+    if str(facts.get("pe_cycle") or "cons") != "cons":
+        return None
+    year = facts.get("occurrence_year") or facts.get("current_year")
+    cycle = _pe_cycle_for_year(year)
+    if cycle not in _PE_YEAR_DESCRIPTIONS:
+        return None
+    return {
+        "kind": "cycle",
+        "label": f"Only {_PE_YEAR_DESCRIPTIONS[cycle]}s, like {year}",
+        "cycle": cycle,
+    }
+
+
+def build_pattern_overview_parts(
+    facts: Mapping[str, Any], wave_viewer: Any
+) -> Optional[Dict[str, Any]]:
+    """Format-A parts for the loaded-pattern overview, or None when a fact is missing."""
+
+    wv = wave_viewer if isinstance(wave_viewer, Mapping) else {}
+    symbol = str(facts.get("symbol") or "")
+    start_date = str(facts.get("start_date") or "")
+    days = str(facts.get("days") or "")
+    n = int(facts.get("sample_size") or 0)
+    wins = int(facts.get("profitable_years") or 0)
+    losses = int(facts.get("losing_years") or 0)
+    first_year = facts.get("first_completed_year")
+    last_year = facts.get("latest_completed_year")
+    start_md = _month_day(start_date)
+    end_md = _month_day(_inclusive_end_date(start_date, days) or "")
+    if not (symbol and n and start_md and end_md and first_year and last_year):
+        return None
+
+    short = facts.get("direction") == "short"
+    cycle = str(facts.get("pe_cycle") or "cons")
+    cycle_words = ""
+    if cycle in _PE_YEAR_DESCRIPTIONS:
+        cycle_words = _PE_YEAR_DESCRIPTIONS[cycle].replace(" year", "-year") + " "
+    month = _full_calendar_month(start_date, days)
+    window = f"{start_md} to {end_md}"
+    span = f"{first_year}{_EN_DASH}{last_year}"
+    moved = "fell" if short else "gained"
+    # "the last n" only for a consecutive lookback; a PE slice can be sparse.
+    last = "the last " if cycle == "cons" else ""
+
+    if month is not None:
+        month_name = month.strftime("%B")
+        unit, units = month_name, month_name + "s"
+        lead = f"{symbol} {moved} in {wins} of {last}{n} {cycle_words}{units} ({span})."
+        how = f"Each yearly bar is one {month_name} ({window})."
+        every = f"every {cycle_words}{month_name}"
+    else:
+        unit, units = "year", "years"
+        cycle_year = _PE_YEAR_DESCRIPTIONS.get(cycle, "year")
+        lead = (f"{symbol} {moved} in {wins} of {last}{n} {cycle_year}s in its {window} "
+                f"window ({span}).")
+        how = f"Each yearly bar is one year's {window} result."
+        every = f"in its {window} window every {cycle_year}"
+    lead += " " + _FORMAT_A_VERDICT_TEXT[_analysis_verdict_kind(facts)]
+    if n < 10:
+        lead += " The sample is small."
+
+    # Bar colour = the underlying's own move (web-react barChartSeries.js: close < 0 is
+    # red, otherwise green), whatever the pattern's direction.
+    if short:
+        how += f" A red bar means {symbol} finished lower that year, a win for the short."
+    else:
+        how += f" A green bar means {symbol} finished higher that year."
+
+    # Facts: the comparison is words only; the figures are engine stats.
+    win_word, loss_word = f"winning {units}", f"losing {units}"
+    averages = _format_a_engine_averages(facts, wv)
+    if wins == 0:
+        comparison = f"There were no winning {units}."
+    elif losses == 0:
+        comparison = f"There were no losing {units}."
+    else:
+        avg_win = averages["win"]
+        avg_loss = averages["loss"]
+        if avg_win is None or avg_loss is None:
+            avg_win = facts.get("avg_profitable_return_pct")
+            avg_loss = facts.get("avg_losing_return_pct")
+        if avg_win is None or avg_loss is None or round(avg_win, 2) == round(abs(avg_loss), 2):
+            comparison = f"The {win_word} and the losing ones were about the same size on average."
+        elif abs(avg_loss) > avg_win:
+            comparison = f"The {loss_word} lost more than the winning ones gained."
+        else:
+            comparison = f"The {win_word} gained more than the losing ones lost."
+    # With no losing (or no winning) years the lead already says so; the engine averages
+    # carry the facts line, and the plain sentence is used only when they are missing.
+    fact_bits = [comparison] if wins and losses else []
+    if averages["win"] is not None:
+        fact_bits.append(f"Average winning {unit}: {_pct(averages['win'], signed=True, decimals=2)}.")
+    if averages["loss"] is not None:
+        fact_bits.append(f"Average losing {unit}: {_pct(averages['loss'], signed=True, decimals=2)}.")
+    if averages["all"] is not None:
+        fact_bits.append(
+            f"Average of all {n} {units}: {_pct(averages['all'], signed=True, decimals=2)}.")
+    if not fact_bits:
+        fact_bits.append(comparison)
+    if averages["win"] is None and averages["loss"] is None:
+        # The engine averages are left out (e.g. the window is open and the engine counts
+        # the live row). Show engine row values instead so the facts line still has numbers.
+        best, best_year = facts.get("best_trade_return_pct"), facts.get("best_year")
+        if best is not None and best_year is not None and wins:
+            fact_bits.append(f"Best {unit}: {_pct(best, signed=True, decimals=2)} ({best_year}).")
+        latest = facts.get("latest_trade_return_pct")
+        if latest is not None and last_year is not None:
+            fact_bits.append(f"Latest {unit} ({last_year}): {_pct(latest, signed=True, decimals=2)}.")
+
+    worst = facts.get("worst_trade_return_pct")
+    worst_year = facts.get("worst_year")
+    what_if = None
+    if worst is not None and worst_year is not None:
+        held = "shorted" if short else "held"
+        what_if = (f"If you had {held} {symbol} {every} from {first_year} to {last_year}: "
+                   f"the worst finish was {_pct(worst, signed=True, decimals=2)} ({worst_year}).")
+        worst_mae = facts.get("worst_mae_pct")
+        if worst_mae is not None and worst_mae < 0 and facts.get("worst_mae_year") is not None:
+            what_if += (f" The deepest drop along the way was "
+                        f"{_pct(worst_mae, signed=True, decimals=2)} ({facts['worst_mae_year']}).")
+
+    buttons: List[Dict[str, str]] = []
+    if month is not None:
+        previous = (month.replace(day=1) - _datetime.timedelta(days=1)).strftime("%B")
+        text = f"When {symbol} was down in {previous}, what did {symbol} do in {month.strftime('%B')}?"
+        try:
+            from study_question import is_study_question
+            accepted = is_study_question(text)
+        except Exception:
+            accepted = False
+        if accepted:
+            buttons.append({"kind": "study", "label": f"After a down {previous}", "text": text})
+    cycle_button = _format_a_cycle_button(facts)
+    if cycle_button:
+        buttons.append(cycle_button)
+    buttons.append({"kind": "ask", "label": "Open Trend Chart", "prompt": "open the Trend Chart"})
+
+    return {
+        "format": "A",
+        "lead": lead,
+        "facts": " ".join(fact_bits),
+        "how": how,
+        **({"what_if": what_if} if what_if else {}),
+        "buttons": buttons[:3],
+        "disclaimer": FORMAT_A_PATTERN_DISCLAIMER,
+    }
+
+
+def _pattern_overview_detail(
+    facts: Mapping[str, Any], wave_viewer: Any, screen: Mapping[str, Any]
+) -> str:
+    """The labelled-section overview used before format A.
+
+    Since 2026-12-03 the overview answer is format A (owner wants it short). This longer
+    brief (AI context, timing, cycle context, next check) is now only the fallback when
+    format-A parts cannot be built from the loaded facts.
+    """
+
+    lines = [
+        _analysis_compact_read_line(facts),
+        _analysis_ai_context_line(facts, wave_viewer),
+        _analysis_chart_context_line(facts, screen),
+        _analysis_payoff_and_path_line(facts),
+        _analysis_occurrence_line(facts),
+        _analysis_compact_context_line(facts, screen),
+        _analysis_cycle_context_line(facts, screen),
+        _analysis_compact_next_check_line(facts, screen),
+        _analysis_scope_line(facts),
+    ]
+    return _render_analysis_sections(lines)
+
+
+def build_pattern_overview_detail_reply(
+    wave_viewer: Any, screen_context: Any = None, *, current_year: Optional[int] = None
+) -> Optional[str]:
+    """The pre-format-A labelled overview for a loaded pattern (fallback renderer)."""
+
+    facts = canonical_pattern_facts(wave_viewer, current_year=current_year)
+    if not facts.get("symbol") or not facts.get("sample_size"):
+        return None
+    return _pattern_overview_detail(facts, wave_viewer, normalize_screen_context(screen_context))
+
+
 def build_pattern_analysis_reply(
     message: Any,
     wave_viewer: Any,
@@ -4668,18 +4953,13 @@ def build_pattern_analysis_reply(
     screen = normalize_screen_context(screen_context)
 
     if focus == "overview":
-        lines = [
-            _analysis_compact_read_line(facts),
-            _analysis_ai_context_line(facts, wave_viewer),
-            _analysis_chart_context_line(facts, screen),
-            _analysis_payoff_and_path_line(facts),
-            _analysis_occurrence_line(facts),
-            _analysis_compact_context_line(facts, screen),
-            _analysis_cycle_context_line(facts, screen),
-            _analysis_compact_next_check_line(facts, screen),
-            _analysis_scope_line(facts),
-        ]
-        return _render_analysis_sections(lines)
+        # Format A leaves out the AI reading (owner wants it short). A question that asks
+        # about the AI probability itself keeps the detailed brief, which carries it.
+        if not _AI_QUESTION_PATTERN.search(str(message or "")):
+            overview = reply_with_parts(build_pattern_overview_parts(facts, wave_viewer))
+            if overview is not None:
+                return overview
+        return _pattern_overview_detail(facts, wave_viewer, screen)
 
     lines = [_analysis_bottom_line(facts), _analysis_record_line(facts)]
     if focus == "recent":

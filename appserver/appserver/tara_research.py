@@ -37,6 +37,7 @@ from featured_patterns import (
     hundred_year_years_value,
 )
 from tw_dateformat import format_date_range
+from tara_reply_parts import reply_with_parts
 
 log = logging.getLogger("tara_research")
 
@@ -890,6 +891,117 @@ def _market_label(request):
         request["market"], "market %s" % request["market"]).title()
 
 
+def screen_load_prompt(row, year1, today):
+    """The chat prompt that loads exactly this screen row's window and lookback.
+
+    It is answered by build_window_study_command (a deterministic engine study that queues
+    the exact set_view), so the "Load" button never depends on a model choosing a window.
+    Returns None when the wording could not round-trip (a January 1 start is moved to
+    January 2 by the study path).
+    """
+
+    start = datetime.date.fromisoformat(row["date"])
+    days_out = int(row["days_out"])
+    end = start + datetime.timedelta(days=days_out - 1)
+    if (start.month, start.day) == (1, 1) or end <= start:
+        return None
+    symbol = row["symbol"]
+    for name in (symbol, "$" + symbol):     # "$" marks a ticker that is also a word (WELL, NOW)
+        prompt = "Analyze %s from %s to %s over the last %d years" % (
+            name, _day_label(start), _day_label(end), int(year1))
+        if _explicit_tickers(prompt) != [symbol]:
+            continue
+        # The study path must read back exactly this window and lookback.
+        period = _parse_period(prompt, today)
+        if (period is None or (period[0].month, period[0].day) != (start.month, start.day)
+                or (period[1] - period[0]).days + 1 != days_out
+                or _lookback_years(prompt) != int(year1) or not _STUDY_VERB_RE.search(prompt)):
+            return None
+        return prompt
+    return None
+
+
+def _screen_parts(request, shown, screened, reached, label, today):
+    """Format-A parts for a plain Sharpe-ranked screen (owner-approved 2026-12-03).
+
+    Every number is an engine value: the detector's count, the detector band, and each
+    row's engine record (Num Winners / Num Losers / Avg Profit - All).
+    """
+
+    short = request["direction"] == "short"
+    side = "bearish" if short else "bullish"
+    moved = "fell" if short else "gained"
+    year1 = int(request["year1"])
+    first, last = request["first"], request["last"]
+    multi_day = first != last
+    noun = "pattern" if screened == 1 else "patterns"
+    verb = "starts" if screened == 1 else "start"
+    when = ("%s between %s and %s" % (verb, _day_label(first), _day_label(last)) if multi_day
+            else "%s %s" % (verb, _day_label(first)))
+    lead = "%d %s %s %s %s." % (screened, side, label, noun, when)
+    top = shown[:3]
+    records = {(row["wins"], row["n"]) for row in top}
+    if len(records) == 1:
+        wins, n = records.pop()
+        if len(top) == 1:
+            lead += " The steadiest %s in %d of the last %d years." % (moved, wins, n)
+        else:
+            lead += " The %d steadiest each %s in %d of the last %d years." % (
+                len(top), moved, wins, n)
+    else:
+        lead += " Here are the top %d." % len(top)
+
+    rows = []
+    for row in shown:
+        detail = "%d-day window · %d of %d years" % (row["days_out"], row["wins"], row["n"])
+        if multi_day:
+            detail = "starts %s · %s" % (_day_label(row["entry"], weekday=True), detail)
+        rows.append({"symbol": row["symbol"], "avg": tg._fmt_pct(row["avg"]), "detail": detail})
+
+    if all(row["wins"] >= reached and row["n"] == year1 for row in shown):
+        how = "Every pattern here %s in at least %d of the last %d years." % (moved, reached, year1)
+    else:
+        how = ("TradeWave's detector listed patterns that %s in at least %d of the last %d "
+               "years; each row shows its own record." % (moved, reached, year1))
+    if short:
+        how += " Returns are short-side: a plus means the stock fell."
+    how += (" They are ranked by gain for the risk taken (Sharpe Ratio). "
+            "Name a ticker and I'll load its chart.")
+
+    best = shown[0]
+    if short:
+        record = ("it fell every time" if best["wins"] == best["n"]
+                  else "it fell in %d of %d" % (best["wins"], best["n"]))
+        what_if = ("If you had shorted %s for its %d-day window in each of the last %d years: "
+                   "%s, a %s average short-side return." % (
+                       best["symbol"], best["days_out"], best["n"], record,
+                       tg._fmt_pct(best["avg"])))
+    else:
+        record = ("it gained every time" if best["wins"] == best["n"]
+                  else "it gained in %d of %d" % (best["wins"], best["n"]))
+        what_if = ("If you had held %s for its %d-day window in each of the last %d years: "
+                   "%s, %s on average." % (
+                       best["symbol"], best["days_out"], best["n"], record,
+                       tg._fmt_pct(best["avg"])))
+    what_if += " Load it to see the worst drop along the way."
+
+    buttons = []
+    prompt = screen_load_prompt(best, year1, today)
+    if prompt:
+        buttons.append({"kind": "ask", "label": "Load %s" % best["symbol"], "prompt": prompt})
+    return {
+        "format": "A",
+        "lead": lead,
+        "rows": rows,
+        "rows_shown": min(3, len(rows)),
+        "how": how,
+        "what_if": what_if,
+        "buttons": buttons,
+        "disclaimer": "Research ideas, not %s advice. Past patterns may not repeat."
+                      % ("sell or short" if short else "buy"),
+    }
+
+
 def build_screen_command(message, user_token, *, today=None, table_market=None, years_cap=None):
     text = str(message or "").strip()
     current = today or tg._market_today()
@@ -983,6 +1095,7 @@ def build_screen_command(message, user_token, *, today=None, table_market=None, 
     verified.sort(key=_rank_key(request["rank"]), reverse=True)
     shown = verified[:request["limit"]]
     trace["candidates"] = len(shown)
+    trace["screened"] = screened
     if mismatched:
         limits.append("%d detected pattern%s could not be verified on the dates listed because "
                       "the engine returned a different window for this plan; %s left out."
@@ -1069,11 +1182,21 @@ def build_screen_command(message, user_token, *, today=None, table_market=None, 
         + "<div class=\"tara-analysis-section\">" + lines + "</div>"
         + "<div class=\"tara-analysis-section tara-analysis-scope\"><span class=\"tara-analysis-heading\">"
         "Scope</span> " + " ".join(scope_bits) + "</div></div>")
+    # Format A covers the plain Sharpe-ranked screen. A screen with a plan limit, a hold
+    # filter, a reading note, an advice boundary, an unread table or another ranking keeps
+    # the labelled list above, because those notes are part of the answer.
+    reply_parts = None
+    if (request["rank"] == "sharpe" and not limits and not failed and not hold
+            and not interpretation and not advice and not request["window_note"]):
+        format_a = reply_with_parts(_screen_parts(request, shown, screened, reached, label, current))
+        if format_a is not None:
+            reply, reply_parts = format_a, format_a.reply_parts
     actions = []
     if table_market is not None and str(table_market) != request["market"]:
         # The screen is answered in the chat; the Opportunity Table moves only on request.
         tg._append_market_switch(actions, request["market"], text)
-    return {"reply": reply, "actions": actions, "trace": trace, "rows": shown}
+    return {"reply": reply, "actions": actions, "trace": trace, "rows": shown,
+            "reply_parts": reply_parts}
 
 
 # ---------------------------------------------------------------------------

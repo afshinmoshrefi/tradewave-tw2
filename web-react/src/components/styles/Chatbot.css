@@ -92,3 +92,16 @@
   color: var(--tara-analysis-muted);
 }
 
+
+/* Tara format A: colored-bar lines (colors are set inline per theme) */
+.tara-fa { display: flex; flex-direction: column; gap: 6px; margin-top: 3px; }
+.tara-fa-line { border-left: 3px solid; padding: 1px 0 1px 8px; line-height: 1.35; }
+.tara-fa-rows { margin: 4px 0 0; padding-left: 16px; }
+.tara-fa-btns { display: flex; flex-wrap: wrap; gap: 6px; padding-left: 11px; }
+.tara-fa-pill {
+  background: transparent; border: 1px solid; border-radius: 999px;
+  padding: 2px 10px; font-size: 0.92em; font-weight: 600; cursor: pointer;
+}
+.tara-fa-pill:disabled { opacity: 0.5; cursor: default; }
+.tara-fa-more { margin-top: 4px; }
+.tara-fa-foot { font-size: 0.82em; padding-left: 11px; }

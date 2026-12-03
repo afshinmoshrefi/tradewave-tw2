@@ -9,6 +9,7 @@ from flask import Flask
 
 import chatbot
 import tara_gateway
+from tara_reply_parts import parts_to_html
 
 
 pytestmark = pytest.mark.unit
@@ -915,18 +916,20 @@ def test_buy_hold_workflow_is_deterministic_and_uses_comparable_years(monkeypatc
 
     assert calls == []
     assert actions == []
-    assert "Jan 1-to-Jan 1" in text
-    assert "Read historical growth" in text
-    assert "each year's gain or loss" in text
-    assert "Analysis &rarr; Compare Symbols&hellip;" in text
-    assert "MSFT first and enter WMT and AVGO" in text
-    assert "common historical years" in text
-    assert "Analysis &rarr; Exclude Current Range" in text
-    assert "View Exclusion Report" in text
-    assert "same completed years" in text
-    assert "not a promise that timing will outperform" in text
-    assert text.count("<br>") >= 10
-    assert len(text) < 1800
+    # Format A (owner-approved 2026-12-03): four short lines, no buttons (nothing opens
+    # Buy & Hold or Compare Symbols from Tara), the menu path named in each line.
+    parts = tara_gateway.investor_guidance_response("buy_hold_study").reply_parts
+    assert text == parts_to_html(parts)
+    assert parts["lead"] == ("Buy & Hold shows how a stock did if you had held it all year, "
+                             "every year (Jan 1 to Jan 1).")
+    assert "each year's gain or loss" in parts["facts"]
+    assert "Analysis \u2192 Buy & Hold" in parts["how"]
+    assert "Analysis \u2192 Compare Symbols" in parts["how"]
+    assert "Analysis \u2192 Exclude Current Range" in parts["what_if"]
+    assert "versus holding all year" in parts["what_if"]
+    assert parts["disclaimer"] == "History only. Not a promise that timing beats holding."
+    assert "buttons" not in parts
+    assert "\u2014" not in text and len(text) < 1000
 
 
 def test_guided_questions_follow_the_investor_research_stage():
