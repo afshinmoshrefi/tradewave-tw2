@@ -341,9 +341,9 @@ Table 1 - Pattern Stats:
 - Num Winners: count of profitable years
 - Num Losers: count of losing years
 - % Winners: percentage of years the pattern was profitable (the historical win rate, also called Percent Profitable)
-- % Loser: percentage of years that were not profitable. % Winners and % Loser add up to 100%.
 - Avg Gain: average gain of the winning years only
 - Avg Loss: average loss of the losing years only
+- Median Gain: the median (middle value) of all completed years' returns, winners and losers together. It is not limited to the profitable years.
 - Std Dev: standard deviation of all annual results
 
 Table 2 - Pattern Details:
@@ -362,8 +362,7 @@ Cumulative Return Chart:
 - One line is the security's cumulative return year by year for this seasonal pattern.
 - The other line is the S&P 500 cumulative return for the same years as a benchmark comparison.
 
-On phones the Pattern Stats window still uses the older small panels: Wave Detail (symbol, direction, date range, days), Wave Stats (avg gain, avg loss, median gain, std dev), Wave Profit Loss (winners, losers, cumulative return, S&P 500), Wave Info (% profitable, Sharpe Ratio, TradeWave Ratio when allowed, Trend Alignment), the Cumulative Return chart and General (years analyzed, last price). Median Gain, Last Price and the second Avg Gain value (average of all years) appear only on phones.
-- Median Gain: the median (middle value) of all completed years' returns, winners and losers together. It is not limited to the profitable years.
+On phones the Pattern Stats window still uses the older small panels: Wave Detail (symbol, direction, date range, days), Wave Stats (avg gain, avg loss, median gain, std dev), Wave Profit Loss (winners, losers, cumulative return, S&P 500), Wave Info (% profitable, Sharpe Ratio, TradeWave Ratio when allowed, Trend Alignment), the Cumulative Return chart and General (years analyzed, last price). Last Price and the second Avg Gain value (average of all years) appear only on phones.
 - Annualized Return (in Tara's pattern data, not a table row): the compound average of the completed years' window returns, that is the single per-occurrence return which, repeated once per completed year, gives the Cumulative Return. It is usually a little below the simple average (Avg Profit - All) because losses compound, and it is not a 365-day annual rate for the window.
 
 C) AI Scores (conditional window after Pattern Stats)

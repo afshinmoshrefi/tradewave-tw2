@@ -93,7 +93,6 @@ const TradeDetail = (props) => {
         'Seasonal Bias': 'Direction of the seasonal pattern. Bullish means the pattern is measured as a long (buy) trade; Bearish means it is measured as a short trade.',
         'Lookback': 'Number of historical years analyzed for this pattern, including any election-cycle (PE) year filter.',
         '% Winners': 'Percentage of years that were profitable; 100% means every year was profitable',
-        '% Loser': 'Percentage of years that were not profitable. % Winners and % Loser add up to 100%.',
         'S&P Buy & Hold': 'The S&P 500 return over the same years, for comparing this pattern to a buy & hold of the broader market. The cumulative S&P 500 return is also shown as the dark red line on the Cumulative Return chart.',
         'Median Gain': "Median Gain represents the middle value of all yearly returns when sorted in ascending order. Unlike the Average Gain, which calculates the mean of winning years, the Median Gain helps reduce the impact of extreme outliers, providing a more balanced view of typical returns.",
 

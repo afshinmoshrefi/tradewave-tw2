@@ -10,10 +10,10 @@
 
 Replace the six desktop boxes (Wave Detail, Wave Profit Loss, Wave Stats, Wave Info, General + chart) with one row: two plain grid tables and the Cumulative Return chart.
 
-- Pattern Stats: Lookback, Num Winners, Num Losers, % Winners, % Loser, Avg Gain, Avg Loss, Std Dev.
+- Pattern Stats: Lookback, Num Winners, Num Losers, % Winners, Avg Gain, Avg Loss, Median Gain, Std Dev. (Owner swapped % Loser for Median Gain, 2026-12-03.)
 - Pattern Details: Seasonal Bias (Bullish/Bearish), Date Range, Calendar Days Hold, Sharpe Ratio, TradeWave Ratio (entitled users only, unchanged gate), Trend Alignment (info popup + arrow kept), Cumulative Return, S&P Buy & Hold.
-- Removed from desktop: Symbol, Median Gain, Securities Group, Last Price, TradeWave.AI label, the second Avg Gain value.
-- % Loser = 100 - server Percent Profitable (2 decimals). All other values come from the appserver unchanged.
+- Removed from desktop: Symbol, Securities Group, Last Price, TradeWave.AI label, the second Avg Gain value.
+- All values come from the appserver unchanged.
 - Out of scope: phone layout (`TradeDetailMobile.js`), CSV export, Tara knowledge text that names the old boxes (follow-up).
 
 ## Implementation and Handoff

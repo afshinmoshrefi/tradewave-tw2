@@ -1,7 +1,6 @@
 // Row builders for the desktop Wave Stats view: the "Pattern Stats" and
 // "Pattern Details" tables. Pure functions so the row set can be unit tested.
-// Every number shown here comes from the appserver (ChartData4 stats) - the only
-// value derived in the browser is % Loser, which is 100 - Percent Profitable.
+// Every number shown here comes from the appserver (ChartData4 stats) unchanged.
 
 import { waveInfoRows } from './waveInfoRows'
 
@@ -14,15 +13,6 @@ export const lookbackLabel = (seasonalYears, peSelected) => {
     return `${seasonalYears} ${ftext} Years`
 }
 
-// The complement of the server's Percent Profitable, rounded the same way
-// (2 decimals), so the two always add up to 100%.
-export const loserPercent = (percentProfitable) => {
-    const p = parseFloat(percentProfitable)
-    if (!Number.isFinite(p)) return ''
-    const v = Math.round((100 - p) * 100) / 100
-    return `${Number.isInteger(v) ? v.toFixed(1) : v}%`
-}
-
 export const seasonalBias = (direction) => (direction === 'short' ? 'Bearish' : 'Bullish')
 
 export const patternStatsRows = (stats, { seasonalYears, peSelected }) => ({
@@ -30,9 +20,9 @@ export const patternStatsRows = (stats, { seasonalYears, peSelected }) => ({
     'Num Winners': stats['Num Winners'],
     'Num Losers': stats['Num Losers'],
     '% Winners': stats['Percent Profitable'],
-    '% Loser': loserPercent(stats['Percent Profitable']),
     'Avg Gain': stats['Avg Profit'],      // average of the WINNING years (owner decision 2026-12-03)
     'Avg Loss': stats['Avg Loss'],
+    'Median Gain': stats['Median Profit'], // median of ALL years (owner swapped it in for % Loser 2026-12-03)
     'Std Dev': stats['Std Dev'],
 })
 

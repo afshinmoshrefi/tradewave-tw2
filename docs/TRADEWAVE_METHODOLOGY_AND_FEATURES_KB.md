@@ -440,7 +440,7 @@ Compresses many overlapping yearly price paths into a single **most-typical path
 
 **(C) Stats Table** — quantified reliability & risk. "Charts help you see; the Stats Table helps you measure."
 Desktop (since 2026-12-03, TW-TASK-0040; the view is named **Pattern Stats**, formerly Wave Stats): two grid tables beside the chart.
-- **Pattern Stats:** Lookback (years, incl. PE filter), Num Winners, Num Losers, % Winners, % Loser, Avg Gain (winning years only), Avg Loss, Std Dev.
+- **Pattern Stats:** Lookback (years, incl. PE filter), Num Winners, Num Losers, % Winners, Avg Gain (winning years only), Avg Loss, Median Gain, Std Dev.
 - **Pattern Details:** Seasonal Bias (Bullish/Bearish), Date Range, Calendar Days Hold, Sharpe Ratio, TradeWave Ratio (entitled only), **Trend Alignment** (direction-matched Trend score + change arrow), Cumulative Return, **S&P Buy & Hold** (benchmark).
 Phones still show the older labeled blue-headed panels:
 - **Wave Detail:** Symbol, Trade Direction (long/short), Date Range, Calendar Days Hold.
