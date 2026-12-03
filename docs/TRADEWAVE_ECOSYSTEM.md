@@ -217,13 +217,13 @@ Gotcha (fixed e0243b62): an in-process call to a Flask view inside
 its `after_this_request` hooks never run; ChartData4's single-flight lock then stayed
 for its 115 s TTL and the next identical study waited 10 s per engine call.
 Doors (2026-12-02): an analysis expert advised moving Ask a Question next to Tara because
-they overlap. Desktop now has a "Test a what-if" card after Tara's suggested-question cards
-(`.tara-what-if-card` in `Chatbot.js`) that calls `OpenStudyQuestion(example)` with
-"When {symbol} was down in November, what did {symbol} do in December?", so one tap runs a
-real study. Tara's suggestion cards stay closed until the Guided questions button next to Send opens them
-(localStorage `taraIdeasOpen`, default closed; new cards from Tara put a dot on the closed button);
-the what-if card uses Tara's green; the greeting is one line (owner: Tara said too much). (A first try, a loose line under the message box, read as confusing to the owner
-and was removed; `OpenStudyQuestion('')` still opens the dialog empty.) The dialog title
+they overlap. Tara's input row is now [message box][What-if][Guided v][up-arrow Send].
+What-if (`.tara-what-if-button`, Tara green, always visible) calls `OpenStudyQuestion('')`
+(empty text = open the dialog with no question). Guided (`.tara-ideas-button`) opens Tara's
+suggestion cards, closed by default (localStorage `taraIdeasOpen`); the open list has its own
+tint and a blue top edge, and new cards from Tara put a dot on the closed button. The greeting
+is one line (owner: Tara said too much). Earlier tries (a loose line under the box; a what-if
+card inside the list) were dropped on owner feedback. The dialog title
 shows a "with Tara" tag when Tara exists. The Analysis menu entry stays for now (owner:
 "keep it in analysis for a day or two until this whole thing works well"); phones keep the
 More-row button until Tara is on mobile.
