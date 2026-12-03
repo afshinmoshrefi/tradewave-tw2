@@ -1,4 +1,4 @@
-﻿// filters are in visual table used for selecting and ordering the data passed to the table
+// filters are in visual table used for selecting and ordering the data passed to the table
 // starts from index 0
 
 import React, { useState, useEffect, useContext } from 'react'
@@ -6,8 +6,8 @@ import { UserContext } from './UserContext'
 import './styles/VisualTableDesc.css'
 import Tippy from '@tippyjs/react'
 // import { BsArrowUp, BsArrowDown, BsArrowLeft } from "react-icons/bs";
-import { appserverURL, getSelectedIDFromSecuritiesList2, getTodayDate, customYearsDesc, themeColors } from './Common'
-import { getCurrentRealtimeLastPrice } from './realtimePriceBar'
+import { themeColors } from './Common'
+import useStockLastPrice from './useStockLastPrice'
 
 const VisualTableDesc = (props) => {
 
@@ -16,7 +16,7 @@ const VisualTableDesc = (props) => {
 
     // const MAXROWS = 4; // max number of rows displayed
 
-    const [lastPriceDisplay, SetLastPriceDisplay] = useState('Not Traded')
+    const lastPriceDisplay = useStockLastPrice(props, token)
     const [yearsFilterDesc, SetYearsFilterDesc] = useState(props.seasonalYears);
 
     useEffect(() => { // assigns the text description for the selected seasonal years
@@ -35,64 +35,6 @@ const VisualTableDesc = (props) => {
 
 
     }, [props.seasonalYears,props.PEselected]);
-    //---------------------------------------------
-    useEffect(() => {
-        const id = getSelectedIDFromSecuritiesList2(
-            props.securityTypeList,
-            props.selectedSecurity
-        )
-        const symbol = String(props.symbol || '').toUpperCase()
-        if (
-            !token
-            || !symbol
-            || id === undefined
-            || id === null
-            || String(id) === '-1'
-        ) {
-            props.SetLastPrice(['', 0])
-            if (props.SetLastPriceIdentity) props.SetLastPriceIdentity('')
-            SetLastPriceDisplay('Not Traded')
-            return
-        }
-        const requestIdentity = `${String(id)}|${symbol}`
-        const controller = new AbortController()
-        const asURL = appserverURL()
-        const url = `${asURL}/StockLastPrice/${id}/${symbol}?token=${token}`
-
-        props.SetLastPrice(['', 0])
-        if (props.SetLastPriceIdentity) props.SetLastPriceIdentity('')
-        SetLastPriceDisplay('Not Traded')
-
-        fetch(url, { signal: controller.signal })
-            .then((res) => {
-                if (!res.ok) throw new Error(`HTTP ${res.status}`)
-                return res.json()
-            })
-            .then((g) => {
-                const price = g?.StockLastPrice
-                if (!Array.isArray(price) || price.length < 2) {
-                    throw new Error('malformed StockLastPrice response')
-                }
-                props.SetLastPrice(price)
-                if (props.SetLastPriceIdentity) {
-                    props.SetLastPriceIdentity(requestIdentity)
-                }
-                if (price[0] !== 0) {
-                    let td = new Date(getTodayDate() + 'T00:00:00')
-                    let sd = new Date(price[0] + 'T00:00:00')
-                    let days_since_last_price = Math.floor((td - sd) / 86400000)
-
-                    if (days_since_last_price < 7) SetLastPriceDisplay(price[1])
-                    else SetLastPriceDisplay('Not Traded')
-                }
-            })
-            .catch(err => {
-                if (err?.name === 'AbortError') return
-                console.log('error retrieving stockLastPrice', err)
-            })
-
-        return () => controller.abort()
-    }, [props.symbol, props.selectedSecurity, props.securityTypeList, token]);
 
 
     // yearsFilterDesc

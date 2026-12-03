@@ -58,3 +58,4 @@ Features, documentation and other substantive work follow [Shared Work Managemen
 
 | [TW-TASK-0037](TW-TASK-0037.md) | Verified on dev | Explain missing AI scores in the Opportunity Table on dev |
 | [TW-TASK-0038](TW-TASK-0038.md) | verified on dev | Study (conditional seasonal question) Version 1.1: typed questions, two symbols, auto market |
+| [TW-TASK-0040](TW-TASK-0040.md) | in-progress | Desktop Wave Stats redesign: Pattern Stats + Pattern Details grid tables beside the Cumulative Return chart |

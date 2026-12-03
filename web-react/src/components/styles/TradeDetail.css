@@ -158,3 +158,11 @@
               user-select: none; /* Non-prefixed version, currently
                                     supported by Chrome, Edge, Opera and Firefox */
   }
+/* Desktop Wave Stats: one row - Pattern Stats, Pattern Details, Cumulative Return chart */
+.report-div-row.pattern-row{
+    height: 92%;
+}
+.report-div.pattern-div{
+    width: 31%;
+    height: 100%;
+}

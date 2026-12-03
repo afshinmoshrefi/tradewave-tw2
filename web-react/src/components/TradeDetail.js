@@ -5,8 +5,9 @@ import './styles/TradeDetail.css'
 import { UserContext } from './UserContext'
 import { incrementDate } from './Common'
 
-import VisualTable from './VisualTable'
-import VisualTableDesc from './VisualTableDesc'
+import PatternTable from './PatternTable'
+import { patternStatsRows, patternDetailRows } from './patternStatsRows'
+import useStockLastPrice from './useStockLastPrice'
 import { cumulativeReturn } from './Common'
 import { monthsOptionsListS, getTodayDate, appserverURL } from './Common'
 import { AiOutlineFileJpg } from 'react-icons/ai'
@@ -24,7 +25,6 @@ import { brand } from './Common'
 import { UIcolors, themeColors } from './Common';
 import { markCaptureReady, clearCaptureReady } from './captureReady'
 import { hasUsableTrendScore, trendAlignmentLabel } from './trendScoreState'
-import { waveInfoRows } from './waveInfoRows'
 import jwt_decode from 'jwt-decode'
 
 const TradeDetail = (props) => {
@@ -38,12 +38,10 @@ const TradeDetail = (props) => {
 
     const [tradeReportData, SetTradeReportData] = useState({ 'heading': 'heading value' })
 
-    const [vtTradeDetail, SetVtTradeDetail] = useState({ 'Symbol': props.symbol, 'Trade Direction': 'long', 'Entry Date': props.startDate, 'Calendar Days Hold': props.daysOut })
+    const [dateRangeLabel, SetDateRangeLabel] = useState('')
 
-    const [vtStrategyPL, SetVTStrategyPL] = useState({ 'Num Losers': '0', 'Num Winners': '10', 'Percent Profitable': '100%', 'Biggest Winnder': '25.41%' })
-
-    const [vtWaveStats, SetVTWaveStats] = useState({ 'Avg Loss': '0', 'Avg Gain': '0%', 'Median Gain': '0%', 'Std Dev': '0%' })
-    const [avgGainValues, SetAvgGainValues] = useState(null)
+    // The removed General box used to own this fetch; Tara and the trend tooltips still need lastPrice.
+    useStockLastPrice(props, token)
 
 
 
@@ -77,7 +75,7 @@ const TradeDetail = (props) => {
         'Entry Date': 'Start date of the seasonal pattern',
         'Calendar Days Hold': 'Number of calendar days the pattern is held, from entry to exit. You can see the date range determined by start-date and days-hold on the header of the seasonal viewer',
         'Avg Loss': 'Average loss across the losing years in this pattern',
-        'Avg Gain': 'Avg Gain shows two values: The first number is the average gain of winning years only, which reflects the typical return when the pattern is profitable. The second number is the overall average gain, which includes both winning and losing years, giving a broader view of the pattern’s performance over time.',
+        'Avg Gain': 'Average gain across the winning years in this pattern - the typical return when the pattern is profitable.',
         'Median Profit': 'Median profit for this seasonal pattern',
         'Std Dev': 'Standard Deviation of the profits year to year.  This percentage shows the amount of fluctuation in the profits year to year',
         'Num Losers': 'Number of losing years in this seasonal pattern',
@@ -92,6 +90,11 @@ const TradeDetail = (props) => {
 
         'S&P 500 Buy & Hold': 'The S&P 500 return is the equivalent return of the S&P 500 index for the entire year. It is useful for comparing this pattern to a buy & hold of the broader market. The cumulative S&P 500 return is also shown as the dark red line on the Cumulative Return chart.',
         'Date Range': "The date range of a seasonal pattern defines the specific period each year when the pattern occurs. For example, a date range from March 5 to April 10 means we measure how the stock performed during this exact period in past years, using the closing price at the start and end of the range each year. This surfaces consistent tendencies - whether a stock has tended to rise or fall during this window - for you to evaluate.",
+        'Seasonal Bias': 'Direction of the seasonal pattern. Bullish means the pattern is measured as a long (buy) trade; Bearish means it is measured as a short trade.',
+        'Lookback': 'Number of historical years analyzed for this pattern, including any election-cycle (PE) year filter.',
+        '% Winners': 'Percentage of years that were profitable; 100% means every year was profitable',
+        '% Loser': 'Percentage of years that were not profitable. % Winners and % Loser add up to 100%.',
+        'S&P Buy & Hold': 'The S&P 500 return over the same years, for comparing this pattern to a buy & hold of the broader market. The cumulative S&P 500 return is also shown as the dark red line on the Cumulative Return chart.',
         'Median Gain': "Median Gain represents the middle value of all yearly returns when sorted in ascending order. Unlike the Average Gain, which calculates the mean of winning years, the Median Gain helps reduce the impact of extreme outliers, providing a more balanced view of typical returns.",
 
 
@@ -228,26 +231,9 @@ const TradeDetail = (props) => {
             // console.log('trData=',trData)
 
             SetTradeReportData(trData)
-            // SetVtTradeDetail({ 'Symbol': props.symbol, 'Trade Direction': props.barChartLongOrShort, 'Entry Date': sd, 'Calendar Days Hold': props.daysOut })
-            SetVtTradeDetail({ 'Symbol': props.symbol, 'Trade Direction': props.barChartLongOrShort, 'Date Range': sd + '-' + ed, 'Calendar Days Hold': props.daysOut })
+            SetDateRangeLabel(sd + ' - ' + ed)
 
-            // if (props.barChartLongOrShort === 'long') {
-            if (props.compareSecurityLongOrShort === 'long') {
-                // SetVTStrategyPL({ 'Num Losers': trData['Num Losers'], 'Num Winners': trData['Num Winners'], 'Percent Profitable': trData['Percent Profitable'], 'Biggest Winner': largest.toString() + '%' })
-                // SetVTStrategyPL({ 'Num Winners': trData['Num Winners'],'Num Losers': trData['Num Losers'],  'Cumulative Return': props.tradeDetailData['Cumulative Return'], 'S&P 500 Buy & Hold': props.compareSecurityTradeDetailData['Cumulative Return'] })
-                SetVTStrategyPL({ 'Num Winners': trData['Num Winners'], 'Num Losers': trData['Num Losers'], 'Cumulative Return': props.tradeDetailData['Cumulative Return'], 'S&P 500 Buy & Hold': props.compareSecurityTradeDetailData['Cumulative Return'] })
-            }
 
-            else {
-                // SetVTStrategyPL({ 'Num Losers': trData['Num Losers'], 'Num Winners': trData['Num Winners'], 'Percent Profitable': trData['Percent Profitable'], 'Biggest Winner': (-smallest).toString() + '%' })
-                // SetVTStrategyPL({  'Num Winners': trData['Num Winners'],'Num Losers': trData['Num Losers'], 'Cumulative Return': props.tradeDetailData['Cumulative Return'], 'S&P 500 Buy & Hold': props.compareSecurityTradeDetailData['Cumulative Return'] })
-                SetVTStrategyPL({ 'Num Winners': trData['Num Winners'], 'Num Losers': trData['Num Losers'], 'Cumulative Return': props.tradeDetailData['Cumulative Return'], 'S&P 500 Buy & Hold': props.compareSecurityTradeDetailData['Cumulative Return'] })
-            }
-
-            // vtWaveStats, SetVTWaveStats
-
-            SetVTWaveStats({ 'Avg Loss': trData['Avg Loss'], 'Avg Gain': trData['Avg Profit'] + ', ' + trData['Avg Profit - All'], 'Median Gain': trData['Median Profit'], 'Std Dev': trData['Std Dev'] })
-            SetAvgGainValues([trData['Avg Profit'], trData['Avg Profit - All']])
 
             let biggest_winner = largest;
             if (props.barChartLongOrShort !== 'long') biggest_winner = -smallest;
@@ -342,9 +328,7 @@ const TradeDetail = (props) => {
         else {
 
             SetTradeReportData([])
-            SetVtTradeDetail({})
-            SetVTStrategyPL({})
-            SetVTWaveStats({})
+            SetDateRangeLabel('')
             SetCumulativeGrowth([])
             SetCumulativeGrowthL([])
             clearCaptureReady('tradeDetail')
@@ -516,39 +500,31 @@ const TradeDetail = (props) => {
                 props.symbol !== ''
                     ? tradeDetailReady
                     ? <div className="trade-detail" style={tradeDetailStyle}>
-                        <div className="report-div-row" style={{ backgroundColor: tc.panelBg }}>
-                            <div className="report-div">
-                                <VisualTable title="Wave Detail" data={vtTradeDetail} tooltips={tradeDetailToolTips} tooltipSW={props.tooltipSW} />
-                            </div>
-                            {/* <div className="report-div"> <VisualTable title="Strategy Profit Loss" data={tradeReportData} filter={[8, 9, 10]} tooltips={tradeDetailToolTips} tooltipSW={props.tooltipSW} /> </div> */}
-                            <div className="report-div">
-                                <VisualTable title="Wave Profit Loss" data={vtStrategyPL} tooltips={tradeDetailToolTips} tooltipSW={props.tooltipSW} />
-                            </div>
-
-
-                            <div className="report-div">
-                                <GenericLineChart chartTitle="Cumulative Return" chartData={cumulativeGrowth} chartLabels={cumulativeGrowthL} chartDataCompare={cumulativeGrowthCompare} symbol={props.symbol} UITheme={props.UITheme} />
-                            </div>
-                        </div>
-
-                        <div className="report-div-row" style={{ backgroundColor: tc.panelBg }}>
-                            <div className="report-div">
-                                <VisualTable title="Wave Stats" data={vtWaveStats} avgGainValues={avgGainValues} tooltips={tradeDetailToolTips} tooltipSW={props.tooltipSW} />
-                            </div>
-                            <div className="report-div">
-                                {(() => {
-                                    let entitled = false
-                                    try { entitled = jwt_decode(token).show_sr2 === 1 } catch (e) { /* No TWR without a valid entitlement. */ }
-                                    const { rows, trendIcon } = waveInfoRows(props.tradeDetailData, props.barChartLongOrShort, entitled && props.showSR2)
-                                    return <VisualTable title="Wave Info" data={rows} icons={{ 'Trend Alignment': trendIcon }} stockscore={props.stockScore} tooltips={tradeDetailToolTips} tooltipSW={props.tooltipSW} lastPriceDate={props.lastPrice[0]} />
-                                })()}
-                            </div>
-                            <div className="report-div report-info-div" style={{ backgroundColor: tc.statLabelBg, color: tc.text }}>
-
-                                <VisualTableDesc {...props} />
-
-                            </div>
-                        </div>
+                        {(() => {
+                            let entitled = false
+                            try { entitled = jwt_decode(token).show_sr2 === 1 } catch (e) { /* No TWR without a valid entitlement. */ }
+                            const stats = patternStatsRows(props.tradeDetailData, { seasonalYears: props.seasonalYears, peSelected: props.PEselected })
+                            const details = patternDetailRows(props.tradeDetailData, {
+                                direction: props.barChartLongOrShort,
+                                dateRange: dateRangeLabel,
+                                daysHold: props.daysOut,
+                                showTWR: entitled && props.showSR2,
+                                benchmarkReturn: props.compareSecurityTradeDetailData['Cumulative Return'],
+                            })
+                            return (
+                                <div className="report-div-row pattern-row" style={{ backgroundColor: tc.panelBg }}>
+                                    <div className="report-div pattern-div">
+                                        <PatternTable title="Pattern Stats" rows={stats} tooltips={tradeDetailToolTips} tooltipSW={props.tooltipSW} />
+                                    </div>
+                                    <div className="report-div pattern-div">
+                                        <PatternTable title="Pattern Details" rows={details.rows} trendIcon={details.trendIcon} tooltips={tradeDetailToolTips} tooltipSW={props.tooltipSW} lastPriceDate={props.lastPrice[0]} />
+                                    </div>
+                                    <div className="report-div pattern-div">
+                                        <GenericLineChart chartTitle="Cumulative Return" chartData={cumulativeGrowth} chartLabels={cumulativeGrowthL} chartDataCompare={cumulativeGrowthCompare} symbol={props.symbol} UITheme={props.UITheme} />
+                                    </div>
+                                </div>
+                            )
+                        })()}
 
                     </div>
                     : <div className="trade-detail trade-detail-blank" style={tradeDetailStyle} role="status" aria-live="polite">

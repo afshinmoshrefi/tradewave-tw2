@@ -1,0 +1,58 @@
+/* Desktop Wave Stats grid tables (Pattern Stats / Pattern Details). */
+.pattern-table {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    border: 1px solid lightgray;
+    border-right: 0;
+    border-bottom: 0;
+    font-size: 0.9vw;
+    box-sizing: border-box;
+}
+
+.pattern-table-title,
+.pattern-table-row {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+}
+
+.pattern-table-title {
+    align-items: center;
+    justify-content: center;
+    font-weight: bold;
+    font-size: 1vw;
+    border-right: 1px solid lightgray;
+    border-bottom: 1px solid lightgray;
+}
+
+.pattern-table-label,
+.pattern-table-value {
+    display: flex;
+    align-items: center;
+    border-right: 1px solid lightgray;
+    border-bottom: 1px solid lightgray;
+    white-space: nowrap;
+    overflow: hidden;
+    box-sizing: border-box;
+}
+
+.pattern-table-label {
+    width: 52%;
+    justify-content: flex-start;
+    padding-left: 4%;
+}
+
+.pattern-table-value {
+    width: 48%;
+    justify-content: center;
+    gap: 4px;
+}
+
+.pattern-table-info {
+    margin-left: 5px;
+    color: #60a5fa;
+    cursor: pointer;
+    flex-shrink: 0;
+}

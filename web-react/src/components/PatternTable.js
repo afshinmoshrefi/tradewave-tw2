@@ -1,0 +1,62 @@
+// Plain grid table for the desktop Wave Stats view (Pattern Stats / Pattern Details).
+// One header row, then label | value rows with thin grid lines.
+
+import React, { useState, useContext } from 'react'
+import Tippy from '@tippyjs/react'
+import { BsArrowUp, BsArrowDown, BsArrowLeft, BsInfoCircle } from 'react-icons/bs'
+import { UserContext } from './UserContext'
+import { themeColors } from './Common'
+import TrendScorePopup from './TrendScorePopup'
+import './styles/PatternTable.css'
+
+const valueColor = (label, value, tc) => {
+    if (label === 'Trend Alignment') {
+        if (typeof value === 'string' && value.startsWith('Aligned')) return 'green'
+        if (typeof value === 'string' && value.startsWith('Against')) return 'red'
+        return 'gray'
+    }
+    const n = parseFloat(value)
+    return Number.isFinite(n) && n < 0 ? 'red' : tc.text
+}
+
+const PatternTable = ({ title, rows, tooltips = {}, tooltipSW, trendIcon = '', lastPriceDate }) => {
+    const { UITheme } = useContext(UserContext)
+    const tc = themeColors(UITheme)
+    const [showTrendPopup, SetShowTrendPopup] = useState(false)
+    const labels = Object.keys(rows)
+    const cellBorder = { borderColor: tc.border }
+
+    return (
+        <div className="pattern-table noselect" style={{ borderColor: tc.border, color: tc.text }} data-testid={`pattern-table-${title}`}>
+            <div className="pattern-table-title" style={{ ...cellBorder, backgroundColor: tc.statsBarBg, color: tc.text }}>
+                {title}
+            </div>
+            {labels.map((label, i) => {
+                const value = rows[label]
+                const isTrend = label === 'Trend Alignment'
+                const longTip = tooltipSW && tooltips[label] ? tooltips[label] : ''
+                const tip = longTip || (isTrend ? 'Trend vs pattern direction' + (lastPriceDate ? ' as of ' + lastPriceDate : '') : '')
+                const rowBg = i % 2 === 0 ? tc.statValueBg : tc.statLabelBg
+                return (
+                    <Tippy key={label} disabled={!tip} placement={isTrend ? 'top' : 'right'} content={<div theme="tw">{tip}</div>}>
+                        <div className="pattern-table-row" style={{ backgroundColor: rowBg }}>
+                            <div className="pattern-table-label" style={cellBorder}>
+                                {label}
+                                {isTrend && <BsInfoCircle size={12} className="pattern-table-info" onClick={(e) => { e.stopPropagation(); SetShowTrendPopup(true) }} />}
+                            </div>
+                            <div className="pattern-table-value" style={{ ...cellBorder, color: valueColor(label, value, tc) }}>
+                                <span>{value}</span>
+                                {isTrend && trendIcon === 'u' && <BsArrowUp size={14} style={{ fill: 'green', flexShrink: 0 }} />}
+                                {isTrend && trendIcon === 'd' && <BsArrowDown size={14} style={{ fill: 'red', flexShrink: 0 }} />}
+                                {isTrend && trendIcon === 'n' && <BsArrowLeft size={14} style={{ fill: 'gray', flexShrink: 0 }} />}
+                            </div>
+                        </div>
+                    </Tippy>
+                )
+            })}
+            {showTrendPopup && <TrendScorePopup onClose={() => SetShowTrendPopup(false)} />}
+        </div>
+    )
+}
+
+export default PatternTable
