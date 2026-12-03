@@ -3859,7 +3859,7 @@ def getChartData4(resourceID, date, symbol, daysOut, yrs, cut_off_year=0):
         # so every other view in the market still follows the plan gates below.
         shared_report_pattern = shared_chart_request_allowed(
             config.APPSERVER_JWT_SECRET, request.args, resourceID, symbol, date,
-            daysOut, yrs, cut_off_year,
+            daysOut, yrs, cut_off_year, today_year=today_year,
         )
         public_exact_view = public_hundred_year_pattern or shared_report_pattern
         if (

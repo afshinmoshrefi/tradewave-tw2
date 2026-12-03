@@ -50,6 +50,8 @@ def test_signature_rejects_any_changed_field_or_wrong_secret():
 def test_exact_shared_chart_request_is_allowed():
     # The viewer sends engine days = UI days - 1, and years as "pe2-24".
     assert shared_chart_request_allowed(SECRET, _args(), "5", "SPX", "2026-12-16", "62", "pe2-24")
+    # A reader's trim-year setting only removes old years; the view still opens.
+    assert shared_chart_request_allowed(SECRET, _args(), "5", "SPX", "2026-12-16", "62", "pe2-24", 1931)
 
 
 def test_near_misses_follow_the_plan_gates():
@@ -60,7 +62,9 @@ def test_near_misses_follow_the_plan_gates():
     assert not allowed(SECRET, _args(), "5", "SPX", "2026-12-16", "62", "pe2-10")
     assert not allowed(SECRET, _args(), "5", "NDX", "2026-12-16", "62", "pe2-24")
     assert not allowed(SECRET, _args(), "6", "SPX", "2026-12-16", "62", "pe2-24")
-    assert not allowed(SECRET, _args(), "5", "SPX", "2026-12-16", "62", "pe2-24", 1931)
+    # Research filters are never part of the shared view.
+    assert not allowed(SECRET, _args(entry_years="2020"), "5", "SPX", "2026-12-16", "62", "pe2-24")
+    assert not allowed(SECRET, _args(excursion_dates="1"), "5", "SPX", "2026-12-16", "62", "pe2-24")
     # A forged share_date/share_days pair does not match the signature.
     forged = _args(share_date="2026-01-01", share_days="300")
     assert not allowed(SECRET, forged, "5", "SPX", "2026-01-01", "299", "pe2-24")
@@ -68,9 +72,22 @@ def test_near_misses_follow_the_plan_gates():
 
 def test_buy_and_hold_baseline_for_the_same_view_is_allowed():
     args = _args(report_completed_years="24")
-    assert shared_chart_request_allowed(SECRET, args, "5", "SPX", "2025-01-01", "365", "pe2-24")
-    # Only the full-year Jan 1 window with the matching completed-years count.
-    assert not shared_chart_request_allowed(SECRET, args, "5", "SPX", "2025-02-01", "365", "pe2-24")
-    assert not shared_chart_request_allowed(SECRET, args, "5", "SPX", "2025-01-01", "200", "pe2-24")
-    assert not shared_chart_request_allowed(
-        SECRET, _args(report_completed_years="10"), "5", "SPX", "2025-01-01", "365", "pe2-24")
+    allowed = shared_chart_request_allowed
+    assert allowed(SECRET, args, "5", "SPX", "2026-01-01", "364", "pe2-24", today_year=2026) is False
+    assert allowed(SECRET, args, "5", "SPX", "2026-01-01", "365", "pe2-24", today_year=2026)
+    assert allowed(SECRET, args, "5", "SPX", "2025-01-01", "365", "pe2-24", today_year=2026)
+    # Only the current Jan 1 full-year window with the matching completed-years count.
+    assert not allowed(SECRET, args, "5", "SPX", "1970-01-01", "365", "pe2-24", today_year=2026)
+    assert not allowed(SECRET, args, "5", "SPX", "2026-01-01", "365", "pe2-24")
+    assert not allowed(SECRET, args, "5", "SPX", "2026-02-01", "365", "pe2-24", today_year=2026)
+    assert not allowed(SECRET, args, "5", "SPX", "2026-01-01", "200", "pe2-24", today_year=2026)
+    assert not allowed(SECRET, _args(report_completed_years="10"), "5", "SPX", "2026-01-01", "365",
+                       "pe2-24", today_year=2026)
+
+
+def test_share_key_is_derived_not_the_raw_secret():
+    import hashlib
+    import hmac
+    raw = hmac.new(SECRET.encode(), b"tw-shared-pattern-v1|5|SPX|2026-12-16|63|pe2-24",
+                   hashlib.sha256).hexdigest()[:32]
+    assert _sig() != raw
