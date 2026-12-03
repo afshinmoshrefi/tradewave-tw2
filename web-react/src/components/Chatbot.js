@@ -46,8 +46,8 @@ import {
   taraStarterQuestions,
 } from './taraGuidedQuestions';
 
-const TARA_INTRO_MESSAGE = "Hi, I'm <b>Tara</b>. Ask me anything, or tap <b>Ideas</b> to get started.";
-// Closed by default (owner 2026-12-02: the cards took space; open them with the Ideas button).
+const TARA_INTRO_MESSAGE = "Hi, I'm <b>Tara</b>. Ask me anything, or tap <b>Guided questions</b> to get started.";
+// Closed by default (owner 2026-12-02: the cards took space; open them with the Guided questions button).
 const TARA_GUIDED_QUESTIONS_EXPANDED_KEY = 'taraIdeasOpen';
 
 const CHATBOT_DERIVED_STAT_KEYS = [
@@ -179,7 +179,7 @@ function Chatbot(props) {
     cut_off_year: props.trimYear,
   });
 
-  // New cards from Tara while the panel is closed put a dot on the Ideas button.
+  // New cards from Tara while the panel is closed put a dot on the Guided questions button.
   const [hasNewIdeas, setHasNewIdeas] = useState(false);
   const firstIdeasRef = useRef(true);
   useEffect(() => {
@@ -1201,8 +1201,8 @@ function Chatbot(props) {
           onClick={toggleGuidedQuestions}
           aria-expanded={guidedQuestionsExpanded}
           aria-controls="tara-guided-questions-body"
-          aria-label={guidedQuestionsExpanded ? 'Hide ideas' : (hasNewIdeas ? 'Show new ideas' : 'Show ideas')}
-          title={guidedQuestionsExpanded ? 'Hide ideas' : 'Show ideas'}
+          aria-label={guidedQuestionsExpanded ? 'Hide guided questions' : (hasNewIdeas ? 'Show new guided questions' : 'Show guided questions')}
+          title={guidedQuestionsExpanded ? 'Hide guided questions' : 'Show guided questions'}
           style={{
             padding: '5px 9px',
             fontSize: '0.8vw',
@@ -1214,7 +1214,7 @@ function Chatbot(props) {
             whiteSpace: 'nowrap',
           }}
         >
-          {guidedQuestionsExpanded ? 'Ideas ▾' : (hasNewIdeas ? '● Ideas ▴' : 'Ideas ▴')}
+          {guidedQuestionsExpanded ? 'Guided questions ▾' : (hasNewIdeas ? '● Guided questions ▴' : 'Guided questions ▴')}
         </button>
         <button
           style={{
