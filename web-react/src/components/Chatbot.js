@@ -1072,9 +1072,12 @@ function Chatbot(props) {
           aria-label="Suggested questions for Tara"
           className="tara-guided-questions"
           style={{
-            backgroundColor: tc.panelBg,
+            // Its own tint and a blue top edge, so the open list stands apart from the chat.
+            backgroundColor: props.UITheme === 'dark' ? '#1d2a44' : '#e6f0fb',
+            borderTop: '2px solid ' + userLabelColor,
             borderLeft: '1px solid ' + tc.inputBorder,
             borderRight: '1px solid ' + tc.inputBorder,
+            padding: '6px 8px',
           }}
         >
           <div
