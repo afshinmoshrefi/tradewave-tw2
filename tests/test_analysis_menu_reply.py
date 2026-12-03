@@ -75,3 +75,29 @@ def test_exclude_current_range_is_explained_not_deflected():
     assert "OUTSIDE your selected range" in reply
     # Invariant: the excluded dates are never described as a short trade.
     assert "not a short trade" in reply.lower()
+
+
+def test_exclude_current_range_uses_the_owner_definition_and_example():
+    """Owner definition (2026-12-03): the range is removed from a full Buy and Hold year.
+
+    SPY with September selected, then excluded, studies October 1 to August 31 (11 months).
+    """
+    reply = build_analysis_menu_reply("What does Exclude Current Range do?")
+    assert "Buy and Hold" in reply
+    assert "October 1 to August 31" in reply
+    assert "11 months" in reply
+    assert "—" not in reply  # no em dash in TradeWave content
+
+
+def test_exclusion_definition_question_is_not_routed_to_the_report_refusal():
+    """The gateway's exclusion_study branch refuses without a report; a definition
+    question must reach the planner instead (chatbot demotes the intent)."""
+    import re
+    src = (APPSERVER / "chatbot.py").read_text()
+    assert re.search(r"investor_intent == 'exclusion_study' and build_analysis_menu_reply"
+                     r"\(user_message\):\s*\n\s*investor_intent = None", src)
+
+
+def test_tara_claude_effort_is_medium():
+    import tara_runtime_policy
+    assert tara_runtime_policy.CLAUDE_EFFORT == "medium"

@@ -77,6 +77,7 @@ from tara_research import build_research_command, build_window_study_command, sc
 from tara_reply_parts import parts_matching_reply, reply_parts_of, reply_with_parts
 from tara_answer_planner import DISCLAIMER_TEXT as REQUIRED_DISCLAIMER_TEXT
 from tara_answer_planner import (
+    build_analysis_menu_reply,
     build_bottom_slide_command,
     build_excursion_overlay_command,
     build_deterministic_reply,
@@ -2829,6 +2830,11 @@ def chat():
         ]
         investor_messages.append({'role': 'user', 'content': user_message})
         investor_intent = classify_investor_intent(investor_messages)
+        # "What does Exclude Current Range do?" is a question about the control, not a
+        # request to explain a report. The gateway's exclusion branch can only refuse
+        # (no validated report in the turn), so the planner's definition answers it.
+        if investor_intent == 'exclusion_study' and build_analysis_menu_reply(user_message):
+            investor_intent = None
         suitability_reply = loaded_pattern_suitability_response(user_message, wave_viewer)
         if suitability_reply:
             protocol_trace.append({

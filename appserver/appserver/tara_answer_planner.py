@@ -827,8 +827,9 @@ _ANALYSIS_MENU_ITEMS = (
     ("Compare Date Ranges", "puts two date ranges for the loaded symbol side by side"),
     ("Buy &amp; Hold", "switches to the Jan 1 to Jan 1 always-invested baseline across "
                        "completed years"),
-    ("Exclude Current Range", "reloads the study on the dates OUTSIDE your selected range, "
-                              "then offers the exclusion report"),
+    ("Exclude Current Range", "removes your selected range from a full Buy and Hold year "
+                              "and studies the dates OUTSIDE it, then offers the exclusion "
+                              "report"),
 )
 
 
@@ -863,14 +864,17 @@ def build_analysis_menu_reply(message: Any) -> Optional[str]:
     label = target.group(0).lower()
     if "exclu" in label:
         return "<br><br>".join((
-            "<b>Exclude Current Range is in the Analysis menu, above the chart.</b> I cannot "
-            "open it for you, but it is two clicks away.",
-            "<b>What it does:</b> it reloads the study on the dates OUTSIDE your selected "
-            "range - not a short trade, just the rest of the calendar. Once that chart "
-            "loads, <b>View Exclusion Report</b> compares skipping those dates against Buy "
-            "and Hold over the same completed years.",
-            "<b>Before you open it:</b> set the exact date range you want to skip, and note "
-            "that a full-year range leaves nothing outside it.",
+            "<b>Exclude Current Range removes your selected dates from a full Buy and Hold "
+            "year.</b> The study then runs on the dates OUTSIDE your selected range - not a "
+            "short trade, just the rest of the calendar.",
+            "<b>Example:</b> you load SPY for September, then choose Exclude Current Range. "
+            "The study now runs from October 1 to August 31. September is left out, so the "
+            "result covers the other 11 months.",
+            "<b>Why use it:</b> once that chart loads, <b>View Exclusion Report</b> compares "
+            "skipping those dates against Buy and Hold over the same completed years.",
+            "<b>Where:</b> the Analysis menu, above the chart. I cannot open it for you, but it "
+            "is two clicks away. Set the exact range you want to skip first; a full-year range "
+            "leaves nothing outside it.",
         ))
     if "date range" in label:
         return "<br><br>".join((

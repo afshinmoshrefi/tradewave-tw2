@@ -25,7 +25,7 @@ PRIMARY_PROVIDER, PRIMARY_MODEL, FALLBACK_PROVIDER, FALLBACK_MODEL = POLICIES[AC
 
 # Reasoning depth for a current-generation Claude model (``output_config.effort``).
 # Luna's effort is fixed in the OpenAI adapter.
-CLAUDE_EFFORT = "low"
+CLAUDE_EFFORT = "medium"
 
 
 def public_policy():
