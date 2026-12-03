@@ -2006,6 +2006,14 @@ not this, before touching it).** The pieces and where they live:
   WorkOS identity, cannot log in normally). Double-gated: hard 404 unless
   `config.tw2_env == 'dev'`, plus gunicorn binds 127.0.0.1:5500 with no nginx
   location - unreachable off-box even on dev.
+- **Desktop Wave Stats view (TW-TASK-0040, 2026-12-03)**: `TradeDetail.js` renders ONE row:
+  `PatternTable` "Pattern Stats" + "Pattern Details" (rows built in `patternStatsRows.js`)
+  + the Cumulative Return chart. The old six boxes remain only on the phone
+  (`TradeDetailMobile.js`). INVARIANT: the `StockLastPrice` fetch lives in
+  `useStockLastPrice.js` and `TradeDetail` must keep calling it - App `lastPrice` feeds
+  Tara's screen context and the trend tooltips. GOTCHA: `tools/ui_capture/capture.js`
+  clicks `.bottom-panel-tabs`, which is not on main, so tradeDetail captures fail
+  there; `tools/ui_capture/capture_tw40.js` (untracked) switches the swiper instead.
 - **Readiness**: `web-react/src/components/captureReady.js` + 5 flags across 4
   components (OppTable `oppTable` / SeasonalBarChart `seasonal` + `trendChart` /
   StockLineChart `price` / TradeDetail `tradeDetail`) set `window.__twCapture.ready.*`
