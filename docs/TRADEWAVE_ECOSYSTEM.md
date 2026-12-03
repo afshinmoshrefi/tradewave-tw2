@@ -3873,6 +3873,17 @@ roadmap memories.)
     the invoice (see `web/app.py::webhook_stripe`'s dunning gate, `_fire_dunning_final_notice`
     call site, for the reference implementation) - caught in reasoner-review 2026-07-09,
     do not re-introduce the bare-null check.
+22. **Wave viewer bar-chart refetch must never be silently skipped** (2026-12-03, TW-TASK-0038):
+    (a) the trend-window drag (`SeasonalChart.js` left-resize mouse-up) commits start date, days,
+    trend start and PE in ONE `unstable_batchedUpdates` render. React 17 does not batch a native
+    mouse-up, so separate setters fired a throwaway ChartData4 request that the next render
+    cancelled; if that next render was gated off, the bars stayed blank. (b) The primary fetch
+    in `SeasonalBarChart.js` skips a request while a Tara load gate is closed
+    (`taraActionAllowsViewerRequest`); it records the skip (`taraBlockedRef`) and retries once
+    when `taraActionState` opens the gate. Do not add `taraActionState` to the fetch deps
+    instead - that refetches (and blanks) after every Tara action. Diagnose a blank chart from
+    `/var/log/nginx/tradewave.access.log`: a ChartData4 `499` (client cancelled) with no
+    follow-up request for the new view is this failure class.
 
 ---
 
