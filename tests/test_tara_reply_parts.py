@@ -483,3 +483,25 @@ def test_finalize_drops_parts_when_post_processing_changed_the_reply(chat_app):
             reply_parts=reply.reply_parts, protocol_trace=[]).get_json()
     assert kept["reply_parts"] == VALID and kept["reply"] == str(reply)
     assert "reply_parts" not in changed
+
+
+def test_every_year_a_win_reads_plainly():
+    from tara_answer_planner import build_pattern_overview_parts, canonical_pattern_facts
+
+    rets = [5.88, 9.1, 14.2, 20.3, 11.0, 16.4, 12.5, 18.9, 15.2, 17.6]
+    view = {
+        "symbol": "CIEN", "start_date": "2026-12-03", "days_out": "46", "years": "10",
+        "pe_cycle": "cons", "direction": "long",
+        "stats": {"Trade Dir": "long", "Num Winners": "10", "Num Losers": "0",
+                  "Avg Profit": "14.11%", "Avg Profit - All": "14.11%", "Avg Loss": "0%"},
+        "yearly_results": [{"year": 2016 + i, "underlying_return_pct": r,
+                            "upside_excursion_pct": r + 3, "downside_excursion_pct": -2.0}
+                           for i, r in enumerate(rets)],
+    }
+    import datetime
+    parts = build_pattern_overview_parts(canonical_pattern_facts(view, current_year=2026), view)
+    text = " ".join([parts["lead"], parts["facts"], parts.get("what_if", "")])
+    assert "gained in each of the last 10 years" in parts["lead"]
+    assert "Every year was a win" not in text and "10 of the last 10" not in text
+    assert "Average winning year" not in text and "Average of all 10 years: +14.11%." in text
+    assert "the smallest gain was +5.88% (2016)." in text and "worst finish" not in text

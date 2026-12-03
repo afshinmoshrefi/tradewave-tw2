@@ -4792,19 +4792,23 @@ def build_pattern_overview_parts(
     if month is not None:
         month_name = month.strftime("%B")
         unit, units = month_name, month_name + "s"
-        lead = f"{symbol} {moved} in {wins} of {last}{n} {cycle_words}{units} ({span})."
+        count = f"each of {last}{n}" if wins == n and n > 1 else f"{wins} of {last}{n}"
+        lead = f"{symbol} {moved} in {count} {cycle_words}{units} ({span})."
         how = f"Each yearly bar is one {month_name} ({window})."
         every = f"every {cycle_words}{month_name}"
     else:
         unit, units = "year", "years"
         cycle_year = _PE_YEAR_DESCRIPTIONS.get(cycle, "year")
-        lead = (f"{symbol} {moved} in {wins} of {last}{n} {cycle_year}s in its {window} "
+        count = f"each of {last}{n}" if wins == n and n > 1 else f"{wins} of {last}{n}"
+        lead = (f"{symbol} {moved} in {count} {cycle_year}s in its {window} "
                 f"window ({span}).")
         how = f"Each yearly bar is one year's {window} result."
         every = f"in its {window} window every {cycle_year}"
     if short:
         lead = lead[:-1] + ", so TradeWave reads it as a short (bearish) pattern."
-    lead += " " + _FORMAT_A_VERDICT_TEXT[_analysis_verdict_kind(facts)]
+    verdict_kind = _analysis_verdict_kind(facts)
+    if not (verdict_kind == "no_losses" and wins == n):   # the lead already says "each of"
+        lead += " " + _FORMAT_A_VERDICT_TEXT[verdict_kind]
     if n < 10:
         lead += " The sample is small."
 
@@ -4838,7 +4842,7 @@ def build_pattern_overview_parts(
     # carry the facts line, and the plain sentence is used only when they are missing.
     fact_bits = [comparison] if wins and losses else []
     side = " for the short" if short else ""
-    if averages["win"] is not None:
+    if averages["win"] is not None and (losses or averages["all"] is None):
         fact_bits.append(
             f"Average winning {unit}{side}: {_pct(averages['win'], signed=True, decimals=2)}.")
     if averages["loss"] is not None:
@@ -4890,8 +4894,9 @@ def build_pattern_overview_parts(
                             f"{_pct(-worst_mae, signed=True, decimals=2)} above the entry "
                             f"({facts['worst_mae_year']}).")
         else:
+            worst_words = "the smallest gain was" if worst > 0 else "the worst finish was"
             what_if = (f"If you had held {symbol} {every} from {first_year} to {last_year}: "
-                       f"the worst finish was {_pct(worst, signed=True, decimals=2)} ({worst_year}).")
+                       f"{worst_words} {_pct(worst, signed=True, decimals=2)} ({worst_year}).")
             if has_mae:
                 what_if += (f" The deepest drop along the way was "
                             f"{_pct(worst_mae, signed=True, decimals=2)} ({facts['worst_mae_year']}).")

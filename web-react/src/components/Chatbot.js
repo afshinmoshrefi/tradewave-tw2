@@ -196,6 +196,11 @@ function Chatbot(props) {
       return next;
     });
   };
+  // Owner 2026-12-03: a tapped card closes the panel so the answer gets Tara's full height.
+  const closeGuidedQuestions = () => {
+    setGuidedQuestionsExpanded(false);
+    lsSet(TARA_GUIDED_QUESTIONS_EXPANDED_KEY, false);
+  };
   const currentPatternKey = taraPatternContextKey(currentPatternContext);
 
   // Intro greeting on first open.
@@ -263,6 +268,20 @@ function Chatbot(props) {
   useEffect(() => () => {
     if (activeChatRequestRef.current) activeChatRequestRef.current.abort();
   }, []);
+
+  // A cycle button ("Only midterm years") switches the chart; once the new chart's data is
+  // ready, Tara answers for it (owner 2026-12-03: the switch alone left Tara silent).
+  const pendingCycleAskRef = useRef(null);
+  useEffect(() => {
+    const pending = pendingCycleAskRef.current;
+    if (!pending) return;
+    if (Date.now() - pending.at > 60000) { pendingCycleAskRef.current = null; return; }
+    if ((props.PEselected || 'cons') !== pending.cycle
+      || String(props.symbol || '').toUpperCase() !== pending.symbol) return;
+    if (!buildWaveViewerContext().view_ready || isLoading) return;
+    pendingCycleAskRef.current = null;
+    handleSend(`Analyze ${pending.symbol}'s current seasonal pattern`, { guided: true });
+  }); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Consume a pending tip (daily onboarding card / legacy tip) WHENEVER one is set - keyed on
   // the prop, not a one-shot []-deps mount effect, so a tip set while the chat is already open
@@ -666,7 +685,9 @@ function Chatbot(props) {
           if (reply.includes('data-action="open-years-popup"')) setShowYearsRangePopup(true);
           if (reply.includes('data-action="open-filtering-popup"')) setShowFilteringPopup(true);
           if (reply.includes('data-action="open-aiscores-popup"')) setShowAIScoresPopup(true);
-        } else if (!hasMFEMAEViewAction) {
+        } else if (!hasMFEMAEViewAction && !opts.guided && !data.reply_parts) {
+          // Guided cards and format-A answers never auto-open a help popup (owner 2026-12-03:
+          // "Study CL" says "seasonal pattern" and covered the chart with the help window).
           // Fallback: match user question keywords to auto-open the most relevant popup
           const q = text.toLowerCase();
           const popupKeywordMap = [
@@ -898,6 +919,8 @@ function Chatbot(props) {
     else if (action === 'switch-viewer-cycle') {
       const nextCycle = cycleArg;
       if (isViewerCycle(nextCycle)) {
+        const symbol = String(props.symbol || '').toUpperCase();
+        if (symbol) pendingCycleAskRef.current = { cycle: nextCycle, symbol, at: Date.now() };
         window.dispatchEvent(new CustomEvent(VIEWER_CYCLE_CHANGE_EVENT, {
           detail: { cycle: nextCycle },
         }));
@@ -1117,7 +1140,7 @@ function Chatbot(props) {
                   <button
                     key={`${question.label}|${question.prompt}`}
                     type="button"
-                    onClick={() => handleSend(question.prompt, { guided: true })}
+                    onClick={() => { closeGuidedQuestions(); handleSend(question.prompt, { guided: true }); }}
                     disabled={isLoading}
                     tabIndex={guidedQuestionsExpanded ? 0 : -1}
                     title={question.prompt}

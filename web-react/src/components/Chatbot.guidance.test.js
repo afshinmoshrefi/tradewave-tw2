@@ -115,11 +115,13 @@ test('reveals server guidance only after the requested graph is verified', async
     data_points: 20,
   });
 
+  // A tapped card closes the panel (owner 2026-12-03); the new cards mark the button.
+  fireEvent.click(await screen.findByRole('button', { name: /show new guided questions/i }));
   expect(await screen.findByText('Judge reliability')).toBeInTheDocument();
   expect(screen.getByText(/pattern and seasonal graph loaded/i)).toBeInTheDocument();
 });
 
-test('new guided questions from Tara mark the closed button', async () => {
+test('a tapped card closes the panel and new questions mark the button', async () => {
   const beginAction = jest.fn().mockReturnValue({
     ok: true,
     transaction: { action_ids: ['action-3'], action_proofs: [], request_key: 'requested-view' },
@@ -127,7 +129,7 @@ test('new guided questions from Tara mark the closed button', async () => {
   const view = renderTara(beginAction);
   fireEvent.click(screen.getByRole('button', { name: /show guided questions/i }));
   fireEvent.click(screen.getByTitle("Analyze AAPL's current seasonal pattern"));
-  fireEvent.click(screen.getByRole('button', { name: /hide guided questions/i }));
+  expect(screen.queryByRole('button', { name: /hide guided questions/i })).not.toBeInTheDocument();
   await waitFor(() => expect(beginAction).toHaveBeenCalledTimes(1));
   view.rerenderWithAction({
     action_ids: ['action-3'],
@@ -167,6 +169,7 @@ test('a failed graph load offers retry guidance instead of advancing', async () 
     data_points: 0,
   });
 
+  fireEvent.click(await screen.findByRole('button', { name: /show new guided questions/i }));
   expect(await screen.findByText('Try the question again')).toBeInTheDocument();
   expect(screen.queryByText('Judge reliability')).not.toBeInTheDocument();
   expect(screen.getByText(/I have not marked it as loaded/i)).toBeInTheDocument();
