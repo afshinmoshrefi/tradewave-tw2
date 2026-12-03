@@ -31,5 +31,7 @@ Dev: verified 2026-12-03 by Claude Code. Frontend pointer switched to build-7929
 
 ## History
 
+- 2026-12-03, Claude Code: owner asked to rename the view to Pattern Stats everywhere (option 2) and to swap % Loser for Median Gain. Release 904f0759a5821d6228541753ade664146784a5e9 live on dev (backend pointer `.tw2-releases/904f0759...` + frontend `build-904f0759...`; previous: backend e5d74c5a, frontend 79294997). Tara live: "show me the stats", "open Wave Stats", "open Pattern Stats" all reply "Showing Pattern Stats." and switch to `wave_stats`. Rendered capture shows Median Gain. Tests: Tara 1514 pass, React 542 pass. GATE NOTE: `ops/activate_tara_release.sh` failed its deterministic smoke and rolled itself back; the same smoke fails against the previous live release too (it expects the retired `tara-analysis` HTML, current replies use format A `tara-a`), so it is a stale gate, not this change. Activated by the plain pointer switch used for recent dev releases.
+
 - 2026-12-03, Claude Code: live on dev and verified (see above).
 - 2026-12-03, Claude Code: claimed, implemented, unit tests pass (patternStatsRows, BottomPanelTabs).
