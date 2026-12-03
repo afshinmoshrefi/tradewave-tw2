@@ -21,8 +21,28 @@ export function parseViewerPatternLink(search, resources) {
   if (!/^(?:pe[0-3](?:-[1-9]\d{0,2})?|[1-9]\d{0,2})$/.test(years)) return null
   const rawDirection = (query.get('direction') || '').toLowerCase()
   if (rawDirection && !['long', 'short'].includes(rawDirection)) return null
+  // Optional share signature from a published report link (?s=). The server
+  // verifies it; the client only checks its shape and carries it unchanged.
+  const rawShare = (query.get('s') || '').toLowerCase()
+  const share = /^[0-9a-f]{32}$/.test(rawShare) ? rawShare : null
   return {market, resource, symbol, date, days: String(Number(days)), years,
-    direction: rawDirection || null}
+    direction: rawDirection || null, share}
+}
+
+// Share auth for the CURRENT view: only when the viewer still shows the exact
+// signed pattern. Any change (market, symbol, date, days, years) drops it, so
+// the request follows the reader's normal plan gates again.
+export function linkedPatternShare(link, current) {
+  if (!link || !link.share) return null
+  const fields = ['resource', 'symbol', 'date', 'days', 'years']
+  if (!fields.every(key => String(link[key]).toLowerCase() === String(current[key]).toLowerCase())) return null
+  return {share: link.share, date: link.date, days: link.days}
+}
+
+// Query-string suffix that carries share auth on a ChartData4 request.
+export function sharedPatternQuery(auth) {
+  if (!auth) return ''
+  return `&share=${auth.share}&share_date=${auth.date}&share_days=${auth.days}`
 }
 
 export function linkedPatternDirection(link, current) {

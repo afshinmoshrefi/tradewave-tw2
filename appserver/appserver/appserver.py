@@ -89,6 +89,7 @@ if str(_REPO_ROOT) not in sys.path:
 import config
 import config_autotrade
 from featured_patterns import is_hundred_year_chart_request
+from shared_pattern_link import shared_chart_request_allowed
 from pprint import pprint
 from tradier_api import get_quotes, get_creditspreads_for_opportunity,get_accounting_info,desired_selections_bullish_bearish,get_positions
 from tradier_api import get_orders,cancel_order,get_brokerage_clock,get_position_from_filled_order,get_one_order # 1/2/2024
@@ -3852,15 +3853,25 @@ def getChartData4(resourceID, date, symbol, daysOut, yrs, cut_off_year=0):
         return jsonify({'ChartData4': [], 'stats': {}, 'error': 'invalid_resource_id'}), 400
     if not _claims.get('is_admin'):
         _ulevel = str(_claims.get('user_level', '1'))
+        # Signed share link from a published Date Range Report: any signed-in reader may
+        # open that ONE exact view (and its Buy & Hold baseline), on any plan. The
+        # signature covers market, symbol, date, days and years (shared_pattern_link.py),
+        # so every other view in the market still follows the plan gates below.
+        shared_report_pattern = shared_chart_request_allowed(
+            config.APPSERVER_JWT_SECRET, request.args, resourceID, symbol, date,
+            daysOut, yrs, cut_off_year,
+        )
+        public_exact_view = public_hundred_year_pattern or shared_report_pattern
         if (
             str(resourceID) not in config.level_access_hierarchy.get(_ulevel, ['0'])
-            and not public_hundred_year_pattern
+            and not public_exact_view
         ):
             return jsonify({'ChartData4': [], 'stats': {}, 'error': 'market_not_in_plan'}), 403
-        # The public exception is the exact, server-validated SPX signature view only.
-        # Its defining date and 24-observation PE+2 cohort must not be rewritten by a
-        # lower tier's general date/year clamps. Every near miss follows the normal path.
-        if not public_hundred_year_pattern:
+        # The public exceptions are exact, server-validated views only (the SPX
+        # 100-Year signature view, or a signed report link). Their defining date and
+        # years must not be rewritten by a lower tier's general date/year clamps.
+        # Every near miss follows the normal path.
+        if not public_exact_view:
             # Date-lock: free-registered markets are start-date-locked to today for this tier
             # ('any start date' is the paid upgrade); mirrors the React level-1 lock.
             # It still allows every date today's opportunity table shows (Sat/Sun/Mon on a

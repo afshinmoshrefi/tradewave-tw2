@@ -78,7 +78,7 @@ import {
 // import {fa-solid fa-circle-left} from "@fortawesome/free-solid-svg-icons";
 
 import { FaAngleRight } from "react-icons/fa";
-import { includeSelectedWindowOption } from './viewerPatternLink';
+import { includeSelectedWindowOption, sharedPatternQuery } from './viewerPatternLink';
 
 const DAYS_OUT_OPTIONS = Array.from(
   { length: maxDaysOut - minDaysOut + 1 },
@@ -718,7 +718,10 @@ const SeasonalBarChart = (props) => {
         // Exact API research can request more history than the symbol has.
         // Keep that lookback visible; the engine returns only available years.
         // The plan cap still applies and is never bypassed by a link.
-        const preserveLinkedLookback = props.chartDirection && (_yrCap == null || curYears <= _yrCap)
+        // A signed report link is the one exception: the server verified that exact
+        // view, so its lookback stays as published.
+        const preserveLinkedLookback = Boolean(props.sharedPatternAuth)
+          || (props.chartDirection && (_yrCap == null || curYears <= _yrCap))
         ReactDOM.unstable_batchedUpdates(() => {
           props.SetMaxAvailableYears(effectiveMaxYears)
           setSeasonalYearsList(tmp)
@@ -829,6 +832,8 @@ const SeasonalBarChart = (props) => {
     if (props.chartDirection) {
       url += `&comparison_direction=${props.chartDirection}&exact_window=1`
     }
+    // Signed report link: the server opens this one exact view on any plan.
+    url += sharedPatternQuery(props.sharedPatternAuth)
 
 
     twFetch(url, { signal: controller.signal })
@@ -838,6 +843,15 @@ const SeasonalBarChart = (props) => {
           props.SetDialogType('rate-limit')
           props.SetInfoBoxVisible(true)
           reportViewerLoad('primary', 'failed', requestView, loadGeneration, 'rate_limited')
+          return undefined
+        }
+        if (res.status === 403) {
+          // Market above the reader's plan (only a signed report link opens one
+          // exact view there). Show the plan upsell, not a data error.
+          props.SetDialogType('info-box')
+          props.SetDialogProp(upsellDialogForMatch({ resourceID: marketId, label: props.selectedSecurity }, props.symbol))
+          props.SetInfoBoxVisible(true)
+          reportViewerLoad('primary', 'failed', requestView, loadGeneration, 'market_not_in_plan')
           return undefined
         }
         if (!res.ok) {
@@ -978,7 +992,7 @@ const SeasonalBarChart = (props) => {
       unregisterAbort()
       abortRequest()
     }
-  }, [props.refreshKey, props.taraLoadGeneration, marketId, props.startDate, props.symbol, props.daysOut, props.seasonalYears, props.PEselected, props.trimYear, props.monthsAndQtrs, props.chartDirection, token, taraRetry])
+  }, [props.refreshKey, props.taraLoadGeneration, marketId, props.startDate, props.symbol, props.daysOut, props.seasonalYears, props.PEselected, props.trimYear, props.monthsAndQtrs, props.chartDirection, props.sharedPatternAuth?.share, token, taraRetry])
 
   // Pair the original snapshot with the exact successful ChartData4 response
   // for the range produced by the protected Reverse Date Range branch.
@@ -1161,6 +1175,7 @@ const SeasonalBarChart = (props) => {
     let url = `${asURL}/ChartData4/${marketId}/${date_0}/${props.symbol}/${days_out_processed}/${sy}`
     if (props.trimYear !== 0) url += `/${props.trimYear}`
     url += `?token=${token}&report_completed_years=${props.seasonalYears}`
+    url += sharedPatternQuery(props.sharedPatternAuth)
 
     twFetch(url, { signal: controller.signal })
       .then(res => {
@@ -1221,7 +1236,7 @@ const SeasonalBarChart = (props) => {
       })
 
     return () => controller.abort()
-  }, [marketId, props.symbol, props.seasonalYears, props.PEselected, props.trimYear, props.seasonalBarChartData, currentViewKey, token])
+  }, [marketId, props.symbol, props.seasonalYears, props.PEselected, props.trimYear, props.seasonalBarChartData, currentViewKey, props.sharedPatternAuth?.share, token])
 
 
   //-----------------------------------------------------------------------------------------------------------------------

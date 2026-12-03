@@ -40,6 +40,7 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 import config
 from tw_dateformat import format_date_range
+from shared_pattern_link import sign_shared_pattern
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Constants formerly in TW1 config - kept local to avoid polluting TW2 config.
@@ -288,7 +289,7 @@ HTML_PAGE_TEMPLATE = """<!DOCTYPE html>
 HTML_TABLE_TEMPLATE = """
 <p class="report-intro">
   Based on <span class="hl">{intro_years_phrase}</span>, TradeWave identified a recurring <span class="hl">{direction_word}</span> seasonal pattern in <span class="hl">{company} ({symbol})</span> between <span class="hl">{date_range_human}</span>. The charts and statistics below show the consistency, risk profile, and year-by-year performance of holding this trade across each historical cycle.
-  <br><a class="cta" href="/{wave_viewer_path}?o={param}">Load on Wave Viewer</a>
+  <br><a class="cta" href="/{wave_viewer_path}?o={param}&amp;s={share}">Load on Wave Viewer</a>
 </p>
 <p class="report-meta">Generated {report_date}</p>
 
@@ -529,6 +530,8 @@ def render(report_dict, appserver_token, post_title, post_slug):
         'trend_long'        : cdata['stats'].get('Trend Long', '-'),
         'trend_short'       : cdata['stats'].get('Trend Short', '-'),
         'param'             : convert_param_base64(resource_id, symbol, date1, days_hold, years_updated),
+        # Signed so any reader can open this exact pattern, on any plan (shared_pattern_link.py).
+        'share'             : sign_shared_pattern(config.APPSERVER_JWT_SECRET, resource_id, symbol, date1, days_hold, years_updated),
         'domain_root'       : DOMAIN_ROOT,
         'wave_viewer_path'  : WAVE_VIEWER_PATH,
         'intro_years_phrase': _intro_years_phrase(years),

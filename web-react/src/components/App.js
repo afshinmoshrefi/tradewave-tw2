@@ -9,7 +9,7 @@
 
 import React, { useState, useLayoutEffect, useEffect, useMemo, useRef, useCallback } from "react"
 import ReactDOM from 'react-dom'
-import { parseViewerPatternLink, linkedPatternDirection } from './viewerPatternLink'
+import { parseViewerPatternLink, linkedPatternDirection, linkedPatternShare } from './viewerPatternLink'
 import { getTodayDate, monthsOptionsList, DarkBGColor, LightBGColor } from './Common'
 import * as rdd from 'react-device-detect';
 import LessonBox from './LessonBox'
@@ -1635,8 +1635,7 @@ const App = () => {
       const _picked = securityTypeListCombined.find(o => o.value === event.target.value);
       if (_picked && _picked.locked) {
         // reverse-lookup the REAL resource id from the display name to pick the
-        // message (the locked option's own id is a synthetic 90000+ sentinel,
-        // so resolve against resourceObj which is the true id->name map).
+        // message (resolve against resourceObj, the true id->name map).
         let _mktId = -1;
         for (const [rid, rname] of Object.entries(resourceObj || {})) {
           if (rname === event.target.value) { _mktId = parseInt(rid, 10); break; }
@@ -1827,10 +1826,14 @@ const App = () => {
     // so selecting a real market still resolves. For Strategist nothing is
     // locked, so this appends nothing (no separator either).
     const entitledNames = new Set(securityTypeList.map(item => item.value));
-    const lockedEntries = Object.values(resourceObj || {})
-      .filter(name => !entitledNames.has(name))
-      .map((name, i) => ({
-        id: 90000 + i,
+    // id is the REAL market id: a signed report link may open one exact pattern in
+    // a locked market, and every fetch resolves its market id from this list. A
+    // placeholder id here made those fetches fail ("SPX is not found"). The server
+    // still rejects every other request in the market (market_not_in_plan).
+    const lockedEntries = Object.entries(resourceObj || {})
+      .filter(([, name]) => !entitledNames.has(name))
+      .map(([rid, name]) => ({
+        id: parseInt(rid, 10),
         value: name,
         label: name + ' 🔒',
         type: 'P',
@@ -1865,12 +1868,15 @@ const App = () => {
     SetChatbotIconBlink(false);
   };
 
-  const chartDirection = linkedPatternDirection(linkedPattern, {
+  const linkedViewFields = {
     resource: selectedSecurity, symbol, date: startDate, days: daysOut,
     years: PEselected && PEselected !== 'cons' ? PEselected + '-' + seasonalYears : seasonalYears,
-  });
+  };
+  const chartDirection = linkedPatternDirection(linkedPattern, linkedViewFields);
+  const sharedPatternAuth = linkedPatternShare(linkedPattern, linkedViewFields);
   const chartProps = {
     chartDirection,
+    sharedPatternAuth,
     startDate,
     symbol,
     company,
@@ -3338,7 +3344,10 @@ const App = () => {
     const requestedView = new URLSearchParams(window.location.search).get('view');
     const viewSuffix = requestedView ? '&view=' + encodeURIComponent(requestedView) : '';
     const directionSuffix = chartDirection ? '&direction=' + chartDirection : '';
-    const newUrl = window.location.pathname + '?o=' + encodeURIComponent(b64) + viewSuffix + directionSuffix;
+    // Keep a report's share signature while the exact shared view is open, so a
+    // browser refresh still opens it. It drops as soon as the view changes.
+    const shareSuffix = sharedPatternAuth ? '&s=' + sharedPatternAuth.share : '';
+    const newUrl = window.location.pathname + '?o=' + encodeURIComponent(b64) + viewSuffix + directionSuffix + shareSuffix;
 
     const patternKey = symbol + '|' + startDate;
 
@@ -3358,7 +3367,7 @@ const App = () => {
     }
 
     prevPatternKey.current = patternKey;
-  }, [symbol, startDate, daysOut, seasonalYears, PEselected, selectedSecurity, Object.keys(resourceObj).length, queryStringApplied, chartDirection])
+  }, [symbol, startDate, daysOut, seasonalYears, PEselected, selectedSecurity, Object.keys(resourceObj).length, queryStringApplied, chartDirection, sharedPatternAuth?.share])
 
   //-------------------------------------------------------------------------------
   // Handle browser back/forward button to restore previous patterns

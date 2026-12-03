@@ -612,7 +612,12 @@ const OppTable = (props) => {
           .then((opps) => {
             if (oppReqId !== oppReqRef.current) return; // a newer OppList4 request has since started - drop this stale response
             if (opps !== undefined) {
-              if (opps['OppList'].length === 0 || opps['OppList'].includes('-1')) {
+              if (opps['error'] === 'market_not_in_plan') {
+                // Reached only through a signed report link that opened one pattern
+                // in a market above the reader's plan.
+                SetInitialMessage('* This market is on a higher plan. Upgrade to see its patterns.')
+              }
+              else if (opps['OppList'].length === 0 || opps['OppList'].includes('-1')) {
                 // Name the day range when one is active. The server applies it
                 // before ranking, so it - not the market/date/recurrence - is
                 // usually why nothing came back, and "no patterns for the
