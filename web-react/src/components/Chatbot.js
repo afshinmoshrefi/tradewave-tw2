@@ -183,9 +183,15 @@ function Chatbot(props) {
   // New cards from Tara while the panel is closed put a dot on the Guided questions button.
   const [hasNewIdeas, setHasNewIdeas] = useState(false);
   const firstIdeasRef = useRef(true);
+  const lastIdeasKeyRef = useRef('');
   useEffect(() => {
+    // The dot means "different cards", not "the same cards set again".
+    const key = guidedQuestions.map((q) => `${q.label}|${q.prompt}`).join('\n');
+    // Cards are cleared while Tara works; compare with the last cards actually shown.
+    const changed = key !== '' && key !== lastIdeasKeyRef.current;
+    if (key) lastIdeasKeyRef.current = key;
     if (firstIdeasRef.current) { firstIdeasRef.current = false; return; }
-    if (!guidedQuestionsExpanded && guidedQuestions.length > 0) setHasNewIdeas(true);
+    if (changed && !guidedQuestionsExpanded && guidedQuestions.length > 0) setHasNewIdeas(true);
   }, [guidedQuestions]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggleGuidedQuestions = () => {
@@ -415,7 +421,12 @@ function Chatbot(props) {
       finalParts = pendingViewTransaction.replyParts || null;
       finalNote = confirmation;
       auditStatus = 'succeeded';
-      setGuidedQuestions(pendingViewTransaction.guidedQuestions || []);
+      // No server suggestions (format-A answers send none): keep the starter cards for the
+      // chart that just loaded, so "Study SYMBOL" stays available (owner 2026-12-03).
+      const loadedGuided = pendingViewTransaction.guidedQuestions || [];
+      setGuidedQuestions(loadedGuided.length
+        ? loadedGuided
+        : taraStarterQuestions(symbol || currentPatternContext.symbol));
     } else {
       const symbol = state.target?.symbol;
       const detail = taraFailureDetail(state.reason);
@@ -774,7 +785,9 @@ function Chatbot(props) {
         }
 
         displayMessage('bot', reply, data.reply_parts);
-        setGuidedQuestions(nextGuidedQuestions);
+        setGuidedQuestions(nextGuidedQuestions.length
+          ? nextGuidedQuestions
+          : taraStarterQuestions(currentPatternContext.symbol));
         // Keep history in plain text (strip HTML tags for history context)
         const plainReply = reply.replace(/<[^>]*>/g, '');
         setHistory([...updatedHistory, { role: 'assistant', content: plainReply }]);

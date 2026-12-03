@@ -188,3 +188,18 @@ test('a green What-if button next to Send opens Ask a Question', () => {
   fireEvent.click(button);
   expect(open).toHaveBeenCalledWith('');
 });
+
+test('an answer with no suggestions keeps the starter cards, including Study SYMBOL', async () => {
+  global.fetch = jest.fn().mockResolvedValue({
+    ok: true,
+    json: async () => ({ reply: '<div>AAPL gained in 8 of the last 10 years.</div>', actions: [], turn_id: 'turn-9' }),
+  });
+  renderTara(jest.fn());
+  fireEvent.click(screen.getByRole('button', { name: /show guided questions/i }));
+  fireEvent.click(screen.getByTitle('Show me the Buy & Hold workflow for long-term investors'));
+  expect(await screen.findByText(/gained in 8 of the last 10 years/i)).toBeInTheDocument();
+  // Same cards as before, so no "new ideas" dot.
+  const ideas = screen.getByRole('button', { name: /^show guided questions/i });
+  fireEvent.click(ideas);
+  expect(screen.getByTitle("Analyze AAPL's current seasonal pattern")).toBeInTheDocument();
+});
