@@ -442,6 +442,9 @@ def register_study_question(app, *, check_for_token, limiter, market_today, look
                             call_model=default_call_model):
     from flask import jsonify, request
 
+    # Tara reuses the same ticker and name lookups for follow-ups ("what about Apple?").
+    app.extensions['tw_study_lookup'] = (lookup, find_name)
+
     @app.route('/StudyQuestion', methods=['POST'])
     @check_for_token
     @limiter.limit('10/minute')
@@ -534,3 +537,42 @@ def is_belief_question(text):
             has_period or re.search(r"\b(?:go|goes|went|rise|rises|fall|falls)\b", text, re.I)):
         return True
     return False
+
+
+# ---- One plain sentence for a validated study (Tara follow-ups, 2026-12-04) -------
+_MONTHS = ('January', 'February', 'March', 'April', 'May', 'June', 'July', 'August',
+           'September', 'October', 'November', 'December')
+_MON = tuple(m[:3] for m in _MONTHS)
+
+
+def _window_words(window):
+    if window['mode'] == 'month':
+        return _MONTHS[window['month'] - 1]
+    if window['mode'] == 'quarter':
+        return 'Q%d' % window['quarter']
+    return '%s %d to %s %d' % (_MON[window['fromMonth'] - 1], window['fromDay'],
+                               _MON[window['toMonth'] - 1], window['toDay'])
+
+
+def _next_window(window):
+    if window['mode'] == 'month':
+        return {'mode': 'month', 'month': window['month'] % 12 + 1}
+    if window['mode'] == 'quarter':
+        return {'mode': 'quarter', 'quarter': window['quarter'] % 4 + 1}
+    return None
+
+
+def study_sentence(study):
+    """'When CL was down in November, what did CVX do in December?' from a cleaned study
+    (clean_study output, before or after resolve_symbols). None when a side is unnamed
+    or the THEN window cannot be named (a custom window followed by 'the next one')."""
+    when_sym = study.get('when_symbol') or study.get('when_name')
+    then_sym = study.get('then_symbol') or study.get('then_name') or when_sym
+    then = study.get('then') or _next_window(study['when'])
+    if not when_sym or not then:
+        return None
+    cycle = {'pe0': ' (election years)', 'pe1': ' (post-election years)',
+             'pe2': ' (midterm years)', 'pe3': ' (pre-election years)'}.get(study.get('pe'), '')
+    return 'When %s was %s in %s, what did %s do in %s?%s' % (
+        when_sym, study['condition'], _window_words(study['when']), then_sym,
+        _window_words(then), cycle)

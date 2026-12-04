@@ -223,6 +223,12 @@ Tara belief value (2026-12-04, Tara deep dive; brief + research + Fable session 
 - `tara_gateway._card_year_word`: a PE-cycle card says "N midterm years", never "the last N years".
 - Starter cards (`taraGuidedQuestions.js`): Study SYMBOL (when loaded), "Is this year normal?",
   then belief cards (`BELIEF_CARDS`).
+- Follow-ups (`chatbot._followup_route`, before the strict handoff): "what about X?" after a
+  year-normal answer reruns `tw_year_normal` for X (ticker/name via
+  `app.extensions['tw_study_lookup']`); after a handoff it re-reads the `Question: When ...?`
+  line every handoff reply now carries, asks the Study reader with that as PREVIOUS_STUDY and
+  opens Ask a Question with `study_sentence()`. /v1/analyze accepts pe0-pe3 for a PINNED
+  window (entry_date/period); Tara's analyze_symbol tool enum includes them.
 - Events (`tw_events.emit`, fail-open): JSON lines in `/var/log/tradewave/tara_events.log`
   (override `TW_EVENT_LOG`) plus GA4 Measurement Protocol when `TW2_GA_MEASUREMENT_ID` and
   `GA4_MP_API_SECRET` are set on THAT box (appserver box on prod: check). Names in

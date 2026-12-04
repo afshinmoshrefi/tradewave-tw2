@@ -1,6 +1,7 @@
 """Tara deep dive 2026-12-04: belief door, year-normal, answer-shape rules, events."""
 import datetime as dt
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -126,3 +127,47 @@ def test_test_this_line_becomes_a_safe_card():
     assert chatbot._with_test_this_card('Test this: <script>alert(1)</script>?', rest) == rest
     assert chatbot._with_test_this_card('Test this: what is the best stock?', rest) == rest
     assert chatbot._with_test_this_card('No card here.', rest) == rest
+
+
+def test_study_sentence_names_both_windows_without_years():
+    from study_question import study_sentence
+    study = {'when_symbol': 'CL', 'then_symbol': 'CVX', 'condition': 'down',
+             'when': {'mode': 'month', 'month': 11}, 'then': None, 'pe': 'cons'}
+    assert study_sentence(study) == 'When CL was down in November, what did CVX do in December?'
+    q = {'when_symbol': 'SPX', 'then_symbol': None, 'condition': 'up',
+         'when': {'mode': 'quarter', 'quarter': 4}, 'then': None, 'pe': 'pe0'}
+    assert study_sentence(q) == 'When SPX was up in Q4, what did SPX do in Q1? (election years)'
+    custom = {'when_symbol': 'GC', 'condition': 'down', 'then': None, 'pe': 'cons',
+              'when': {'mode': 'custom', 'fromMonth': 3, 'fromDay': 1, 'toMonth': 3, 'toDay': 15}}
+    assert study_sentence(custom) is None
+
+
+@pytest.mark.parametrize('text,target', [
+    ('what about Chevron?', 'Chevron'), ('and Apple?', 'Apple'), ('how about AAPL', 'AAPL'),
+    ('ok, what about the Dow?', 'the Dow'), ('same for XOM', 'XOM'),
+])
+def test_follow_up_phrases_name_the_new_target(text, target):
+    import chatbot
+    match = chatbot._FOLLOWUP_RE.match(text)
+    assert match and (match.group('x') or match.group('y')) == target
+
+
+@pytest.mark.parametrize('text', ['What did SPX do in December?', 'load TSLA', 'hi'])
+def test_new_questions_are_not_follow_ups(text):
+    import chatbot
+    assert not chatbot._FOLLOWUP_RE.match(text)
+
+
+def test_handoff_reply_carries_the_question_for_follow_ups():
+    import chatbot
+    reply = chatbot._handoff_reply('When CL was down in November, what did XOM do in December?')
+    plain = re.sub(r'<[^>]+>', ' ', reply)
+    match = chatbot._QUESTION_IN_HANDOFF_RE.search(plain)
+    assert match.group(1) == 'When CL was down in November, what did XOM do in December?'
+
+
+def test_test_this_card_drops_years_from_months():
+    import chatbot
+    reply = 'Test this: When CL was down in November 2026, what did CVX do in December 2026?'
+    cards = chatbot._with_test_this_card(reply, [])
+    assert cards[0]['prompt'] == 'When CL was down in November, what did CVX do in December?'

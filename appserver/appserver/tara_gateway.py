@@ -131,7 +131,10 @@ TOOLS = [
                 "direction": {"type": "string", "enum": ["long", "short"]},
                 "days_out": {"type": "integer"},
                 "entry_date": {"type": "string", "description": "YYYY-MM-DD - pin THIS exact setup"},
-                "pe_cycle": {"type": "string", "enum": ["consecutive", "pe"]},
+                "pe_cycle": {"type": "string", "enum": ["consecutive", "pe", "pe0", "pe1", "pe2", "pe3"],
+                             "description": "consecutive = all years; pe = this year's cycle position; "
+                                            "pe0 election, pe1 post-election, pe2 midterm, pe3 "
+                                            "pre-election years. pe0-pe3 need entry_date or period."},
                 "years": {"type": "integer"},
                 "period": {"type": "string", "description": "jan..dec | q1..q4 | spring|summer|fall|winter | ytd|year_end|buy_hold"},
                 "reverse": {"type": "boolean"},

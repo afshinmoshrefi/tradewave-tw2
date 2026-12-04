@@ -1605,16 +1605,22 @@ def analyze_symbol(symbol):
     next_occurrence = None
     try:
         direction = _direction_arg(request.args.get("direction"))
-        pe_cycle = _resolve_pe_cycle(allow_positions=False)        # consecutive | pe (wave-viewer knob)
+        # pe0..pe3 (a specific cycle position, e.g. "election years only") work for a PINNED
+        # window, which reads ChartData4 'pe{N}-{count}' directly (2026-12-04, Tara follow-ups).
+        # The unpinned path uses OppBySymbol, which only has consecutive | pe (current cycle).
+        pe_cycle = _resolve_pe_cycle(allow_positions=True)
         # PIN a specific window: an explicit entry_date (+days_out), or a period/reverse preset. This is
         # the "click THIS exact opportunity / change the date range" flow - analyze loads THAT window
         # instead of auto-picking the best setup.
         period, reverse = _period_args()
         pin_entry = request.args.get("entry_date")
         if pin_entry is not None or period or reverse:
-            pin_entry, pin_days, yrs = _chart_window_and_years(symbol, allow_positions=False)
+            pin_entry, pin_days, yrs = _chart_window_and_years(symbol, allow_positions=True)
             pin_days = int(pin_days)
         else:
+            if pe_cycle not in _PE_CYCLES_LIST:
+                raise ValueError("pe0-pe3 target a specific cycle position and need an exact window: "
+                                 "pass entry_date (+days_out) or period")
             if request.args.get("days_out") is not None:
                 raise ValueError("days_out requires entry_date or period for an exact-window analysis")
             # Markets without the per-symbol grid (ETFs, indices, crypto...) are answered from
