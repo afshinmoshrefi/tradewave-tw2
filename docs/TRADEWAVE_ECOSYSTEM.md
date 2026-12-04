@@ -101,8 +101,8 @@ Appserver route `GET /Study` (`appserver/appserver/study.py`, registered after
 Buy & Hold in `appserver.py`) takes `resourceID, symbol, condition=down|up,
 when_start=MM-DD, when_days, then_start=MM-DD, then_days` (inclusive calendar days),
 `years` 2..100, `pe=cons|pe0..pe3` and optional `since=YYYY` (first WHEN year; the
-lookback then covers every year from it). It refuses markets outside the plan and
-date-locked tiers (403), like Buy & Hold. Gotcha: ChartData4's `pe#-N` counts the
+lookback then covers every year from it). Access (free belief checks, owner decision
+2026-12-04, see "Study access modes" below) is wider than Buy & Hold's. Gotcha: ChartData4's `pe#-N` counts the
 unfinished current year when it is a cycle year, so the route asks for N+1 and keeps the
 last N finished pairs. The response returns `first_year`/`last_year` so the UI can say
 "15 midterm years since 1966".
@@ -127,8 +127,41 @@ appear as `live` (when/then state done|running|waiting). The `small_sample` flag
 fewer than 8 matching years. The response carries no prices.
 
 Two symbols: `/Study` also takes optional `then_symbol` and `then_resourceID` (default:
-the WHEN symbol and market). THEN engine calls and group statistics use them, and the plan
-and date-lock checks run for both markets.
+the WHEN symbol and market). THEN engine calls and group statistics use them, and the access
+mode is decided from both markets.
+
+Study access modes (owner decision 2026-12-04; ONLY `/Study` - Wave Viewer, scanner and
+every other endpoint keep their gates). `study.py` picks one mode per request, after every
+input validates, from the WHEN and THEN markets; no query parameter can choose it:
+- `plan`: every market is in `level_access_hierarchy[level]` and not date-locked, or admin.
+  The engine runs with the caller's own token (unchanged behavior).
+- `any_market`: level in `config.STUDY_ANY_MARKET_LEVELS = ('2','4','5')` (Navigator,
+  Analyst). Any market, unlimited.
+- `free_check`: any other non-admin level (Explorer '1'). Any market,
+  `config.FREE_BELIEF_CHECKS_PER_WEEK` (3; owner may set 5) per ISO week. Redis db0
+  (`redis_client`, passed as `register_study(redis_db=...)`) key
+  `tw:study_free_checks:<user claim>:<ISO year>-W<ISO week, 2 digits>` from `market_today()`:
+  INCR, EXPIRE 8 days on the first use, over the limit -> DECR + 403
+  `{error, free_checks_left: 0, free_checks_per_week, upgrade: true}`. Any failed study
+  (StudyError or exception) DECRs, so errors never cost a check. Redis down -> 503
+  "try again" (fails closed, never unlimited). User `'0'`/missing -> 403 "Sign in".
+  `preview=1` (saved-study card refresh on dialog open) never spends: it is refused 403 in
+  this mode, and the card's Run button spends. Sharing (`POST /StudyShare`) re-runs `/Study`,
+  so it spends a check too.
+- For `any_market`/`free_check` ChartData4 runs with an engine GRANT token minted per engine
+  call inside `engine()`: the caller's claims + `user_level '6'`, `is_admin False`,
+  `study_grant True`, exp now+60 s, same SECRET_KEY/HS256/aud/iss. Never returned or logged.
+  INVARIANT: `check_for_token` (appserver.py and chatbot.py) and `/Study` itself refuse any
+  token carrying `study_grant` (401); the in-process call bypasses the decorator via
+  `inspect.unwrap`. Because the grant is level '6', a free check also gets Strategist's
+  uncapped years.
+- Response `access: {mode, free_checks_left (None unless free_check), free_checks_per_week}`.
+  StudyDialog shows "Free belief checks left this week: L of N." and, on `upgrade: true`, a
+  "See plans" link to `/pricing`. Events (`tw_events.emit`): `study_run` (mode, level,
+  pair_count), `free_check_used` (left), `free_checks_exhausted`, `study_blocked_plan`
+  (reason: free_checks_exhausted | quota_unavailable | signin_required).
+- `/StudyQuestion` ticker lookup (`_study_lookup` / `_study_find_name`) was never
+  plan-filtered, so a free user's question already resolves SPX / CL / XOM.
 
 Typed questions: `POST /StudyQuestion?token=` (`appserver/appserver/study_question.py`,
 10/minute) takes `{text, symbol, resourceID, previous}`. One Tara model call (release
@@ -1457,6 +1490,9 @@ persistent (reports/portfolios/watchlists), db3 news. Reads CSV under
     `['0','1','2']`; Analyst '4'/'5'=`['0','1','2','3','4','11']` (US stocks+ETFs); Strategist
     '6'/'7'=all 15; reverse-trial Explorers carry level-'6' claims. CLAMPED on OppList4,
     getChartData4, OppBySymbol, GetListSymbols + dr_report_publish -> out-of-scope market = 403.
+    EXCEPTION: Ask a Question (`/Study`) lets `STUDY_ANY_MARKET_LEVELS` ('2','4','5') study any
+    market and gives other levels `FREE_BELIEF_CHECKS_PER_WEEK` free checks a week on any
+    market (owner 2026-12-04); see "Study access modes" in the Study section.
   - AI/ML = LADDER A: `ml_score_access_levels=['4','5','6','7']` x `ml_score_resource_ids=
     ['0','1','2','3','4','11']` -> AI scoring STARTS at ANALYST. Explorer + Navigator get NO
     score (deterministic patterns only); reverse-trial (level 6) + Analyst+ get it. (Supersedes

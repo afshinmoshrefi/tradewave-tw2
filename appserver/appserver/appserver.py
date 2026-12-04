@@ -414,6 +414,10 @@ def check_for_token(func):  # check if there is a valid token
             return jsonify({'message': 'invalid token'}), 401
         except jwt.InvalidTokenError:
             return jsonify({'message': 'invalid token'}), 401
+        if data.get('study_grant'):
+            # A /Study engine grant (study.py) exists only inside an in-process ChartData4
+            # call, which bypasses this decorator. It is never a credential for a request.
+            return jsonify({'message': 'invalid token'}), 401
         return func(*args, **kwargs)
     return wrapped
 # # --------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -9197,6 +9201,7 @@ register_buy_hold_across_time(
 register_study(
     app, config=config, check_for_token=check_for_token, limiter=limiter,
     chart_data=getChartData4, market_today=_market_today, is_date_locked=_is_date_locked,
+    redis_db=redis_client,   # db0: the weekly free belief-check counters (expiring keys)
 )
 import inspect
 

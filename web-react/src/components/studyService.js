@@ -6,10 +6,11 @@ import { twFetch } from './twFetch'
 // this module only builds the request and maps transport errors to messages.
 
 export class StudyError extends Error {
-  constructor(message, status = 0) {
+  constructor(message, status = 0, upgrade = false) {
     super(message)
     this.name = 'StudyError'
     this.status = status
+    this.upgrade = upgrade // the free belief checks for this week are used up
   }
 }
 
@@ -22,9 +23,11 @@ const FALLBACK_MESSAGES = {
 }
 const GENERIC_MESSAGE = 'The answer could not be loaded. Please try again.'
 
-export const studyQueryParams = ({ resourceID, symbol, thenResourceID, thenSymbol, condition, whenStart, whenDays, thenStart, thenDays, years, pe, since, token }) => (
+export const studyQueryParams = ({ resourceID, symbol, thenResourceID, thenSymbol, condition, whenStart, whenDays, thenStart, thenDays, years, pe, since, preview, token }) => (
   new URLSearchParams({
     ...(since ? { since: String(since) } : {}),
+    // preview: a saved-study card refresh. The server never spends a free check on it.
+    ...(preview ? { preview: '1' } : {}),
     resourceID: String(resourceID),
     symbol: String(symbol || '').trim().toUpperCase(),
     then_resourceID: String(thenResourceID ?? resourceID),
@@ -46,7 +49,7 @@ export const fetchStudy = async (request, signal) => {
   try { body = await response.json() } catch (_) { body = null }
   if (!response.ok) {
     const serverMessage = typeof body?.error === 'string' && body.error.trim() ? body.error.trim() : ''
-    throw new StudyError(serverMessage || FALLBACK_MESSAGES[response.status] || GENERIC_MESSAGE, response.status)
+    throw new StudyError(serverMessage || FALLBACK_MESSAGES[response.status] || GENERIC_MESSAGE, response.status, body?.upgrade === true)
   }
   if (!body || !Array.isArray(body.pairs) || !body.request || !body.summary) {
     throw new StudyError('The answer service returned an invalid response.', response.status)

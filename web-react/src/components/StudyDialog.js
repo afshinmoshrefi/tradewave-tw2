@@ -563,6 +563,7 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
   const [notice, setNotice] = useState(null) // { message, suggestion }
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [upgradeError, setUpgradeError] = useState('') // the free-checks-used-up message, which gets a plans link
   const [answer, setAnswer] = useState(null) // { response, query }
   const [selectedIndex, setSelectedIndex] = useState(null)
   const [session, setSession] = useState(loadSession)
@@ -594,6 +595,7 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
     const controller = new AbortController()
     abortRef.current = controller
     setError('')
+    setUpgradeError('')
     setNotice(null)
     return controller
   }
@@ -603,6 +605,7 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
   const showError = (controller, err) => {
     if (controller.signal.aborted || err?.name === 'AbortError') return
     setError(err?.message || 'The answer could not be loaded. Please try again.')
+    setUpgradeError(err?.upgrade === true ? err.message : '')
   }
 
   const runStudy = useCallback((nextStudy) => {
@@ -735,7 +738,7 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
           if (controller.signal.aborted) return
           try {
             const query = studyToQuery(item.study)
-            const result = await fetchStudy({ ...query, resourceID: query.whenResourceID, symbol: query.whenSymbol, token }, controller.signal)
+            const result = await fetchStudy({ ...query, resourceID: query.whenResourceID, symbol: query.whenSymbol, token, preview: true }, controller.signal)
             if (!controller.signal.aborted) setSavedResults(results => ({ ...results, [item.id]: result }))
           } catch (_) { /* the card still offers Run */ }
         }
@@ -912,7 +915,12 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
     <div className="tw-study-alerts" aria-live="polite">
       {asking && <p role="status" className="tw-study-message">Reading your question...</p>}
       {loading && <p role="status" className="tw-study-message">Looking through the history...</p>}
-      {error && <p role="alert" className="tw-study-message tw-study-error">{error}</p>}
+      {error && (
+        <p role="alert" className="tw-study-message tw-study-error">
+          {error}
+          {error === upgradeError && <> <a className="tw-study-upgrade-link" href="/pricing" target="_blank" rel="noopener noreferrer">See plans</a></>}
+        </p>
+      )}
       {notice && (
         <div className="tw-study-message tw-study-notice-box" role="status">
           <p>{notice.message}</p>
@@ -1101,6 +1109,9 @@ export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel,
                     </p>
                   )}
                   {liveLine && <p className="tw-study-live">{liveLine}</p>}
+                  {response.access?.mode === 'free_check' && Number.isFinite(response.access.free_checks_left) && (
+                    <p className="tw-study-free-checks">Free belief checks left this week: {response.access.free_checks_left} of {response.access.free_checks_per_week}.</p>
+                  )}
                   {showList && (
                     <div className="tw-study-session" aria-label="Your studies this session" role="region">
                       <div className="tw-study-session-top">

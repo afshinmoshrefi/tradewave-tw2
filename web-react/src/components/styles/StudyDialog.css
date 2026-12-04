@@ -90,6 +90,8 @@
 .tw-study-verdict p + p { margin-top: 5px; font-weight: 500; }
 .tw-study-notice { margin-top: 10px !important; padding: 9px 12px; border: 1px solid #e7a53a; border-radius: 8px; font-weight: 650; }
 .tw-study-live { margin-top: 10px !important; color: var(--study-muted); }
+.tw-study-free-checks { margin-top: 6px !important; font-size: 0.85em; color: var(--study-muted); }
+.tw-study-upgrade-link { font-weight: 700; color: inherit; text-decoration: underline; }
 
 .tw-study-table-wrap { margin-top: 14px; overflow-x: auto; }
 .tw-study-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }

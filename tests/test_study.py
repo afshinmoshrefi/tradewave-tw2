@@ -15,7 +15,8 @@ from flask import after_this_request, Flask, jsonify, request
 
 sys.path.insert(0, str(Path(__file__).parents[1] / 'appserver/appserver'))
 
-from study import StudyError, plan_windows, register_study  # noqa: E402
+import study  # noqa: E402
+from study import StudyError, free_check_key, plan_windows, register_study  # noqa: E402
 
 pytestmark = pytest.mark.unit
 
@@ -26,16 +27,39 @@ NOV = {2020: -2.0, 2021: 3.0, 2022: -1.0, 2023: 0.0, 2024: -4.0, 2025: 5.0, 2026
 DEC = {2020: 4.0, 2021: -1.0, 2022: 2.0, 2023: 1.0, 2024: -3.0, 2025: 6.0}
 
 
-def _token(level='6', admin=False):
+def _token(level='6', admin=False, user='u'):
     now = dt.datetime.now(dt.timezone.utc)
-    return jwt.encode({'user': 'u', 'user_level': level, 'is_admin': admin,
+    return jwt.encode({'user': user, 'user_level': level, 'is_admin': admin,
                        'aud': 'tw2-appserver', 'iss': 'tw2-web', 'iat': now,
                        'exp': now + dt.timedelta(minutes=5)}, SECRET, algorithm='HS256')
 
 
-def _fake_engine(calls, locked_date=None):
+class FakeRedis:
+    def __init__(self, broken=False):
+        self.data, self.ttl, self.broken = {}, {}, broken
+
+    def incr(self, key):
+        if self.broken:
+            raise ConnectionError('redis down')
+        self.data[key] = self.data.get(key, 0) + 1
+        return self.data[key]
+
+    def decr(self, key):
+        self.data[key] = self.data.get(key, 0) - 1
+        return self.data[key]
+
+    def expire(self, key, seconds):
+        self.ttl[key] = seconds
+
+
+def _fake_engine(calls, locked_date=None, fail=False):
     def chart_data(resource_id, date, symbol, days_out, yrs):
-        calls.append({'date': date, 'yrs': yrs, 'rid': resource_id, 'sym': symbol, **request.args})
+        claims = jwt.decode(request.args['token'], SECRET, algorithms=['HS256'],
+                            audience='tw2-appserver', issuer='tw2-web')
+        calls.append({'date': date, 'yrs': yrs, 'rid': resource_id, 'sym': symbol,
+                      'claims': claims, **request.args})
+        if fail:
+            return jsonify({'error': 'boom'}), 500
         series = NOV if date.endswith('-11-01') else DEC
         year = int(date[:4])
         rows = []
@@ -61,19 +85,35 @@ def _fake_engine(calls, locked_date=None):
     return chart_data
 
 
+def _config(plan=('7',), per_week=3, **extra):
+    return SimpleNamespace(exchange_mapping={'7': 'FUT', '2': 'US', '5': 'IDX'},
+                           level_access_hierarchy={'6': list(plan), '1': ['2'],
+                                                   '4': ['2']},
+                           FREE_BELIEF_CHECKS_PER_WEEK=per_week,
+                           STUDY_ANY_MARKET_LEVELS=('2', '4', '5'), **extra)
+
+
 @pytest.fixture
-def client_factory():
-    def make(locked=False, locked_date=None, plan=('7',)):
+def events(monkeypatch):
+    seen = []
+    monkeypatch.setattr(study, 'emit', lambda name, user_id=None, **p: seen.append((name, p)))
+    return seen
+
+
+@pytest.fixture
+def client_factory(events):
+    def make(locked=False, locked_date=None, plan=('7',), redis_db=None, per_week=3, fail=False):
         app = Flask(__name__)
         app.config['SECRET_KEY'] = SECRET
         calls = []
         limiter = SimpleNamespace(limit=lambda *a, **k: (lambda fn: fn))
         register_study(
-            app, config=SimpleNamespace(exchange_mapping={'7': 'FUT', '2': 'US'},
-                                        level_access_hierarchy={'6': list(plan), '1': []}),
+            app, config=_config(plan, per_week),
             check_for_token=lambda fn: fn, limiter=limiter,
-            chart_data=_fake_engine(calls, locked_date), market_today=lambda: TODAY,
-            is_date_locked=lambda level, rid, admin: locked)
+            chart_data=_fake_engine(calls, locked_date, fail), market_today=lambda: TODAY,
+            is_date_locked=(lambda level, rid, admin: locked if level == '6' else
+                            (not admin and level == '1')),
+            redis_db=redis_db)
         return app.test_client(), calls
     return make
 
@@ -115,11 +155,13 @@ def test_up_condition_and_pe_years_value(client_factory):
     assert calls[0]['yrs'] == 'pe2-11'
 
 
-def test_date_locked_plan_is_refused(client_factory):
-    client, _ = client_factory(locked=True)
-    response = _get(client)
-    assert response.status_code == 403
-    assert 'unlocked dates' in response.get_json()['error']
+def test_plan_path_uses_the_caller_token_and_reports_plan_mode(client_factory):
+    client, calls = client_factory(redis_db=FakeRedis())
+    token = _token()
+    data = _get(client, token=token).get_json()
+    assert data['access'] == {'mode': 'plan', 'free_checks_left': None,
+                              'free_checks_per_week': 3}
+    assert all(c['token'] == token and 'study_grant' not in c['claims'] for c in calls)
 
 
 def test_silently_moved_engine_date_is_refused(client_factory):
@@ -127,9 +169,12 @@ def test_silently_moved_engine_date_is_refused(client_factory):
     assert _get(client).status_code == 403
 
 
-def test_market_outside_plan_is_refused(client_factory):
-    client, _ = client_factory(plan=())
-    assert _get(client).status_code == 403
+def test_market_outside_plan_without_counter_fails_closed(client_factory):
+    # A level outside STUDY_ANY_MARKET_LEVELS is a free check; no Redis -> 503, not a grant.
+    client, calls = client_factory(plan=(), redis_db=None)
+    response = _get(client)
+    assert response.status_code == 503 and 'try again' in response.get_json()['error']
+    assert calls == []
 
 
 @pytest.mark.parametrize('field, value', [
@@ -166,10 +211,12 @@ def test_then_window_can_study_a_different_symbol_in_another_market(client_facto
     assert len(then_calls) == 4      # the year rows plus the three group statistics
 
 
-def test_then_market_outside_plan_is_refused(client_factory):
-    client, _ = client_factory(plan=('7',))
+def test_then_market_outside_plan_counts_as_a_free_check(client_factory):
+    redis_db = FakeRedis()
+    client, _ = client_factory(plan=('7',), redis_db=redis_db)
     response = _get(client, then_symbol='XOM', then_resourceID='2')
-    assert response.status_code == 403
+    assert response.status_code == 200
+    assert response.get_json()['access']['mode'] == 'free_check'
 
 
 def test_since_keeps_only_years_from_the_first_year_on(client_factory):
@@ -218,8 +265,182 @@ def test_inner_engine_requests_run_their_after_request_hooks():
     app = Flask(__name__)
     app.config['SECRET_KEY'] = SECRET
     register_study(
-        app, config=SimpleNamespace(exchange_mapping={'7': 'FUT'}, level_access_hierarchy={'6': ['7']}),
+        app, config=_config(),
         check_for_token=lambda fn: fn, limiter=SimpleNamespace(limit=lambda *a, **k: (lambda fn: fn)),
         chart_data=chart_data, market_today=lambda: TODAY, is_date_locked=lambda level, rid, admin: False)
     assert _get(app.test_client()).status_code == 200
     assert hooks['set'] >= 3 and hooks['ran'] == hooks['set']
+
+
+# ---- Free belief checks and any-market levels (owner decision 2026-12-04) ----------
+
+KEY = free_check_key('free1', TODAY)
+
+
+def _free(client, **overrides):
+    return _get(client, token=_token('1', user='free1'), **overrides)
+
+
+def test_free_check_key_uses_the_iso_week():
+    assert KEY == 'tw:study_free_checks:free1:2026-W49'
+    assert free_check_key('u', dt.date(2027, 1, 1)) == 'tw:study_free_checks:u:2026-W53'
+
+
+def test_free_user_gets_crude_then_exxon_and_the_counter_counts_down(client_factory, events):
+    redis_db = FakeRedis()
+    client, calls = client_factory(redis_db=redis_db)
+    lefts = []
+    for _ in range(3):
+        response = _free(client, then_symbol='XOM', then_resourceID='2')
+        assert response.status_code == 200
+        access = response.get_json()['access']
+        assert access['mode'] == 'free_check' and access['free_checks_per_week'] == 3
+        lefts.append(access['free_checks_left'])
+    assert lefts == [2, 1, 0]
+    assert redis_db.data[KEY] == 3 and redis_db.ttl[KEY] == 8 * 24 * 3600
+    # The engine ran with a short grant, not the free caller's level.
+    grant = calls[0]['claims']
+    assert grant['user_level'] == '6' and grant['study_grant'] is True
+    assert grant['is_admin'] is False and grant['user'] == 'free1'
+    assert grant['exp'] - grant['iat'] <= 60
+    names = [name for name, _ in events]
+    assert names.count('study_run') == 3 and names.count('free_check_used') == 3
+    assert ('free_check_used', {'left': 0, 'per_week': 3}) in events
+    assert all('text' not in params and 'question' not in params for _, params in events)
+
+
+def test_free_user_spx_study_is_a_free_check(client_factory):
+    client, calls = client_factory(redis_db=FakeRedis())
+    data = _free(client, resourceID='5', symbol='SPX').get_json()
+    assert data['access']['mode'] == 'free_check'
+    assert {c['rid'] for c in calls} == {'5'}
+
+
+def test_exhausted_quota_is_a_403_with_the_upgrade_payload(client_factory, events):
+    redis_db = FakeRedis()
+    redis_db.data[KEY] = 3
+    client, calls = client_factory(redis_db=redis_db)
+    response = _free(client)
+    assert response.status_code == 403
+    assert response.get_json() == {
+        'error': 'You used your 3 free belief checks this week. Upgrade for unlimited checks.',
+        'free_checks_left': 0, 'free_checks_per_week': 3, 'upgrade': True}
+    assert redis_db.data[KEY] == 3 and calls == []
+    assert [n for n, _ in events] == ['free_checks_exhausted', 'study_blocked_plan']
+
+
+def test_config_value_is_honored(client_factory):
+    redis_db = FakeRedis()
+    redis_db.data[KEY] = 3
+    client, _ = client_factory(redis_db=redis_db, per_week=5)
+    access = _free(client).get_json()['access']
+    assert access == {'mode': 'free_check', 'free_checks_left': 1, 'free_checks_per_week': 5}
+
+
+def test_a_failed_study_refunds_the_check(client_factory):
+    redis_db = FakeRedis()
+    client, _ = client_factory(redis_db=redis_db, fail=True)
+    assert _free(client).status_code == 502
+    assert redis_db.data[KEY] == 0
+
+
+def test_bad_input_never_spends_a_check(client_factory):
+    redis_db = FakeRedis()
+    client, _ = client_factory(redis_db=redis_db)
+    assert _free(client, condition='sideways').status_code == 400
+    assert KEY not in redis_db.data
+
+
+def test_redis_error_is_a_503_not_a_grant(client_factory, events):
+    client, calls = client_factory(redis_db=FakeRedis(broken=True))
+    response = _free(client)
+    assert response.status_code == 503
+    assert 'try again' in response.get_json()['error']
+    assert calls == []
+    assert ('study_blocked_plan', {'reason': 'quota_unavailable', 'level': '1'}) in events
+
+
+def test_analyst_gets_spx_with_any_market_and_no_counter(client_factory):
+    redis_db = FakeRedis()
+    client, calls = client_factory(redis_db=redis_db)
+    response = _get(client, token=_token('4', user='analyst'), resourceID='5', symbol='SPX')
+    assert response.status_code == 200
+    assert response.get_json()['access'] == {'mode': 'any_market', 'free_checks_left': None,
+                                             'free_checks_per_week': 3}
+    assert redis_db.data == {}
+    assert all(c['claims']['study_grant'] is True for c in calls)
+
+
+def test_the_grant_token_never_appears_in_the_response(client_factory):
+    client, calls = client_factory(redis_db=FakeRedis())
+    response = _free(client)
+    body = response.get_data(as_text=True)
+    grants = {c['token'] for c in calls}
+    assert grants and not any(g in body for g in grants)
+    assert 'study_grant' not in body and not any(g in str(response.headers) for g in grants)
+
+
+@pytest.mark.parametrize('param', [{'mode': 'any_market'}, {'mode': 'plan'},
+                                   {'access': 'any_market'}, {'study_grant': '1'},
+                                   {'free_check': '0'}, {'user_level': '6'}])
+def test_a_query_param_cannot_force_a_mode(client_factory, param):
+    redis_db = FakeRedis()
+    redis_db.data[KEY] = 3
+    client, calls = client_factory(redis_db=redis_db)
+    assert _free(client, **param).status_code == 403
+    assert calls == []
+
+
+def test_a_grant_token_is_refused_as_a_caller_credential(client_factory):
+    now = dt.datetime.now(dt.timezone.utc)
+    grant = jwt.encode({'user': 'free1', 'user_level': '6', 'study_grant': True,
+                        'aud': 'tw2-appserver', 'iss': 'tw2-web', 'iat': now,
+                        'exp': now + dt.timedelta(seconds=60)}, SECRET, algorithm='HS256')
+    client, calls = client_factory(redis_db=FakeRedis())
+    assert _get(client, token=grant).status_code == 401
+    assert calls == []
+
+
+def test_preview_never_spends_a_check(client_factory):
+    redis_db = FakeRedis()
+    client, calls = client_factory(redis_db=redis_db)
+    response = _free(client, preview='1')
+    assert response.status_code == 403 and response.get_json()['preview'] is True
+    assert redis_db.data == {} and calls == []
+    # preview does not change a paid plan run
+    assert _get(client, preview='1').status_code == 200
+
+
+def test_signed_out_user_gets_no_free_checks(client_factory):
+    redis_db = FakeRedis()
+    client, calls = client_factory(redis_db=redis_db)
+    response = _get(client, token=_token('1', user='0'))
+    assert response.status_code == 403 and redis_db.data == {}
+
+
+def test_admin_is_unchanged(client_factory):
+    client, calls = client_factory(plan=(), redis_db=FakeRedis())
+    data = _get(client, token=_token('1', admin=True), resourceID='5', symbol='SPX').get_json()
+    assert data['access']['mode'] == 'plan'
+    assert all('study_grant' not in c['claims'] for c in calls)
+
+
+def test_chatbot_check_for_token_refuses_a_grant_token():
+    import chatbot  # appserver/appserver is on sys.path above
+    app = Flask(__name__)
+    app.config['SECRET_KEY'] = SECRET
+
+    @app.route('/probe')
+    @chatbot.check_for_token
+    def probe():
+        return 'ok'
+
+    now = dt.datetime.now(dt.timezone.utc)
+    claims = {'user': 'free1', 'user_level': '6', 'aud': 'tw2-appserver', 'iss': 'tw2-web',
+              'iat': now, 'exp': now + dt.timedelta(seconds=60)}
+    client = app.test_client()
+    assert client.get('/probe', query_string={
+        'token': jwt.encode(claims, SECRET, algorithm='HS256')}).status_code == 200
+    assert client.get('/probe', query_string={
+        'token': jwt.encode({**claims, 'study_grant': True}, SECRET, algorithm='HS256')}
+    ).status_code == 401
