@@ -123,6 +123,7 @@ from study_question import (is_belief_question, is_study_question, parse_study_q
                             study_sentence, default_call_model as study_call_model)
 from tw_events import emit as emit_event
 from year_normal import YearNormalError, format_year_normal
+from month_rank import MONTH_NAMES, MonthRankError, format_month_rank
 
 STUDY_HANDOFF_REPLY = (
     "That is a what-if question, so I opened <b>Ask a Question</b> for it. "
@@ -1271,6 +1272,8 @@ def _emit_turn_events(question, reply, provider, protocol_trace, open_study):
                        route=('belief' if 'belief_handoff' in events else 'strict'))
         if 'year_normal' in events:
             emit_event('tara_year_normal', user_id, level=level)
+        if 'month_rank' in events:
+            emit_event('tara_month_rank', user_id, level=level)
         text = re.sub(r'<[^>]+>', ' ', str(reply or ''))
         match = _CANNOT_RE.search(text)
         if match and not open_study:
@@ -1369,6 +1372,12 @@ def _followup_route(user_message, history, wave_viewer):
         ticker, market, label = target
         reply = _run_year_normal(market, ticker, label)
         return ('reply', reply) if reply else None
+    if _MONTH_RANK_FIRST_LINE_RE.match(last_answer):
+        # A month ranking -> "what about gold?": the same ranking for the new symbol.
+        target = _resolve_security(match.group('x') or match.group('y') or '')
+        previous_user, _ = _last_exchange(history)
+        reply = _month_rank_reply(previous_user, target)
+        return ('reply', reply, 'month_rank') if reply else None
     previous = _QUESTION_IN_HANDOFF_RE.search(last_answer)
     if previous:
         # A belief follow-up: the Study reader changes only the part the user named.
@@ -1402,6 +1411,86 @@ def _belief_handoff_text(user_message, wave_viewer):
         return study_sentence(result['study']) or user_message.strip()
     except Exception:
         logging.getLogger(__name__).warning('belief handoff check failed', exc_info=True)
+        return None
+
+
+# "Which month is best / is September really the worst?" - the words pick this path.
+_MONTH_WORD = (r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|"
+               r"sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)")
+_MONTH_RANK_RE = re.compile(
+    r"\b(?:best|worst|strongest|weakest|top|bottom)\s+(?:calendar\s+|seasonal\s+)?months?\b|"
+    r"\brank(?:ing)?\s+(?:all\s+|the\s+|of\s+the\s+)?(?:12\s+|twelve\s+)?months\b|"
+    r"\bwhich\s+month\b|\bmonths?\s+(?:ranked|ranking)\b|"
+    r"\bis\s+" + _MONTH_WORD + r"\s+(?:really|actually|truly|always)\s+(?:the\s+)?"
+    r"(?:worst|best|weakest|strongest|bad|good)\b", re.I)
+_MONTH_IN_TEXT_RE = re.compile(r"\b(" + _MONTH_WORD + r")\b(?!\s+\d)", re.I)
+_MONTH_RANK_FIRST_LINE_RE = re.compile(
+    r"\s*(?:<b>)?(?:For .{1,60}?, \w+ has been the strongest month|\w+ ranks \d+(?:st|nd|rd|th) of 12 for )")
+_SYMBOL_PHRASE_RE = re.compile(
+    r"\b(?:for|of|in|on|does|do|is|has|with)\s+(?:the\s+)?([A-Za-z0-9&.^=' -]{1,40}?)"
+    r"(?=\s+(?:really|actually|usually|typically|historically|always|best|worst|"
+    r"month|months|by|over|since|during|the)\b|[?.!,]|$)", re.I)
+_SINCE_RE = re.compile(r"\bsince\s+((?:19|20)\d{2})\b|\b(all (?:of )?(?:the )?(?:history|data)|"
+                       r"all available|full history|100 years|last 100)\b", re.I)
+
+
+def _month_rank_lookback(text):
+    match = _SINCE_RE.search(text or '')
+    if not match:
+        return 20
+    if match.group(1):
+        return max(5, min(100, datetime.date.today().year - int(match.group(1)) + 1))
+    return 100
+
+
+def _month_rank_symbol(user_message, wave_viewer):
+    """(ticker, market, label): a symbol named in the message, else the loaded one, else SPX."""
+    text = _MONTH_IN_TEXT_RE.sub(' ', user_message or '')
+    for candidate in _SYMBOL_PHRASE_RE.findall(text):
+        candidate = candidate.strip()
+        if not candidate or re.fullmatch(r"(?:best|worst|which|the|a|an|it|this|that|month|months)",
+                                         candidate, re.I):
+            continue
+        try:
+            target = _resolve_security(candidate)
+        except Exception:
+            target = None
+        if target:
+            return target
+    view = wave_viewer or {}
+    if view.get('symbol') and view.get('market') is not None:
+        symbol = str(view['symbol']).upper()
+        return symbol, str(view['market']), symbol
+    return 'SPX', '5', 'the S&P 500'
+
+
+def _month_rank_reply(user_message, target=None, wave_viewer=None):
+    """The deterministic ranking answer, or None to let Tara answer normally."""
+    month_rank = current_app.extensions.get('tw_month_rank')
+    token = getattr(g, 'chatbot_token', None)
+    if not month_rank or not token:
+        return None
+    text = user_message or ''
+    if target is None:
+        if not _MONTH_RANK_RE.search(text):
+            return None
+        target = _month_rank_symbol(text, wave_viewer)
+    if not target:
+        return None
+    ticker, market, label = target
+    found = _MONTH_IN_TEXT_RE.search(text)
+    month = ([m.lower()[:3] for m in MONTH_NAMES].index(found.group(1).lower()[:3]) + 1
+             if found else None)
+    try:
+        ranked = month_rank(token, market, ticker, _month_rank_lookback(text))
+        return format_month_rank(ranked, label, month)
+    except MonthRankError as err:
+        if err.code in ('plan', 'locked'):
+            return ('Ranking the months for %s needs a plan that includes it. Paid plans show '
+                    'every month side by side.' % label)
+        return None
+    except Exception:
+        logging.getLogger(__name__).warning('month rank failed', exc_info=True)
         return None
 
 
@@ -2842,7 +2931,8 @@ def chat():
         return _finalize_chat_response(
             user_id, turn_id, user_message, followup[1], wave_viewer,
             actions=[], messages_or_text=user_message,
-            protocol_trace=[{'event': 'year_normal'}, {'event': 'followup'}],
+            protocol_trace=[{'event': followup[2] if len(followup) > 2 else 'year_normal'},
+                            {'event': 'followup'}],
             provider='deterministic',
         )
 
@@ -2860,6 +2950,14 @@ def chat():
             user_id, turn_id, user_message, year_reply, wave_viewer,
             actions=[], messages_or_text=user_message,
             protocol_trace=[{'event': 'year_normal'}], provider='deterministic',
+        )
+
+    month_reply = _month_rank_reply(user_message, wave_viewer=wave_viewer) if analysis_report is None else None
+    if month_reply:
+        return _finalize_chat_response(
+            user_id, turn_id, user_message, month_reply, wave_viewer,
+            actions=[], messages_or_text=user_message,
+            protocol_trace=[{'event': 'month_rank'}], provider='deterministic',
         )
 
     # Belief door: the user's own words ("does Exxon follow oil?") reach the same test

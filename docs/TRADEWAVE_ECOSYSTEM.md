@@ -254,6 +254,13 @@ Tara belief value (2026-12-04, Tara deep dive; brief + research + Fable session 
   year-normal follow-up ("what about Apple?") spends a check too. Chat matches `_YEAR_NORMAL_RE` and answers deterministically (trace
   `year_normal`): this year's return and worst dip so far, then COUNTS of earlier years with a
   deeper dip / lower return. Counting only; no average or percentile. Loaded symbol, else SPX.
+- "Which month is best / is September really the worst?": `month_rank.py` registers
+  `app.extensions['tw_month_rank']` (12 sequential in-process exact-window ChartData4 calls, one per
+  calendar month, entry = last COMPLETED occurrence's day 1, default 20 years, "since YYYY"/"all
+  history" widen it, ~3.6 s for SPX). Reads the engine's `Num Winners/Losers`, `Avg Profit - All` and
+  worst completed year; only SORTS (years up share, tie-break engine average). Chat matches
+  `_MONTH_RANK_RE` (not "how did SPX do in September?"), symbol = named > loaded > SPX, trace
+  `month_rank`, event `tara_month_rank`; "what about gold?" after the answer reruns it.
 - Prompt rules in `build_system_prompt`: BELIEF CHECKS (never say a two-window conditional
   cannot be tested; end with "Test this: When ... ?") and DATA ANSWER SHAPE (count+years first,
   no Sharpe/TWR/Trend/buy-and-hold noise unless asked).

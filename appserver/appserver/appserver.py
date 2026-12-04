@@ -9294,6 +9294,10 @@ register_study_question(
 from year_normal import register_year_normal  # noqa: E402
 register_year_normal(app, chart_data=getChartData4, market_today=_market_today)
 
+# 'Which month is best?' for Tara (month_rank.py): twelve in-process ChartData4 calls.
+from month_rank import register_month_rank  # noqa: E402
+register_month_rank(app, chart_data=getChartData4, market_today=_market_today)
+
 # Saved studies: Redis db2 user_studies_{userid} (TW-TASK-0038).
 from study_saved import register_study_saved
 register_study_saved(app, check_for_token=check_for_token, limiter=limiter, redis_db=redis_client2)
