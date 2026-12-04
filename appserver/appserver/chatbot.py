@@ -1281,7 +1281,7 @@ def _emit_turn_events(question, reply, provider, protocol_trace, open_study):
 
 
 _TEST_THIS_RE = re.compile(r"Test this:\s*([^<>]{10,240}?\?)")
-_PLAIN_QUESTION_RE = re.compile(r"^[A-Za-z0-9 .,'&()/^=-]+\?$")
+_PLAIN_QUESTION_RE = re.compile(r"^[A-Za-z0-9 .,'&()/^=%-]+\?$")
 
 
 def _with_test_this_card(reply, suggestions):

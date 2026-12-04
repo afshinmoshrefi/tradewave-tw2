@@ -346,3 +346,79 @@ def test_the_prompt_says_drawdown_questions_are_supported():
     from study_question import SYSTEM_PROMPT
     assert 'PATH QUESTIONS ARE SUPPORTED' in SYSTEM_PROMPT
     assert '"focus": "mae"' in SYSTEM_PROMPT
+
+
+# ---- Size limits ("down more than 5%"), owner-approved 2026-12-04 ------------------
+
+def _study(**extra):
+    return {'condition': 'down', 'when': {'mode': 'month', 'month': 11}, 'then': None,
+            'years': None, 'pe': None, **extra}
+
+
+def test_a_size_limit_is_a_supported_study_and_old_shape_is_kept_without_it():
+    result = _parse({'supported': True, 'study': _study(when_symbol='CL', then_symbol='XOM',
+                                                        min_move=5)})
+    assert result['ok'] and result['study']['min_move'] == 5
+    plain = _parse({'supported': True, 'study': _study(min_move=None)})
+    assert 'min_move' not in plain['study']
+
+
+@pytest.mark.parametrize('value, expected', [(5, 5), (5.0, 5), ('5', 5), ('2.5', 2.5), (2.5, 2.5),
+                                             (50, 50), (0.01, 0.01)])
+def test_min_move_accepts_numbers_and_numeric_strings(value, expected):
+    from study_question import clean_study
+    assert clean_study(_study(min_move=value))['min_move'] == expected
+
+
+@pytest.mark.parametrize('value', [0, -5, 50.5, 51, 100, '5%', 'big', True, 5.123, '5.123',
+                                   float('nan'), [5], {'v': 5}])
+def test_bad_min_move_from_the_model_is_unsupported(value):
+    result = _parse({'supported': True, 'study': _study(min_move=value)})
+    assert result['ok'] is False and result['suggestion'] is None
+
+
+def test_size_follow_up_changes_only_the_size_and_previous_size_goes_to_the_model():
+    seen = []
+    previous = {'when_symbol': 'CL', 'then_symbol': 'XOM', 'condition': 'down',
+                'when': {'mode': 'month', 'month': 11}, 'then': {'mode': 'month', 'month': 12},
+                'years': '20', 'pe': 'cons', 'min_move': 5}
+    result = _parse({'supported': True, 'study': {**previous, 'min_move': 10}},
+                    previous=previous, text='what about more than 10%?', seen=seen)
+    assert result['study']['min_move'] == 10
+    assert {k: result['study'][k] for k in ('when_symbol', 'then_symbol', 'condition', 'when',
+                                             'then', 'years', 'pe')} == {
+        k: previous[k] for k in ('when_symbol', 'then_symbol', 'condition', 'when', 'then',
+                                 'years', 'pe')}
+    context = json.loads(seen[0].split('\n')[0][len('CONTEXT: '):])
+    assert context['PREVIOUS_STUDY']['min_move'] == 5
+    # "any drop at all": the reader sends null and the size is gone.
+    cleared = _parse({'supported': True, 'study': {**previous, 'min_move': None}},
+                     previous=previous, text='what about any drop?')
+    assert 'min_move' not in cleared['study']
+
+
+def test_vague_size_gets_a_suggestion_with_a_number():
+    result = _parse({'supported': False, 'message': 'A Study needs a size in percent.',
+                     'suggestion': {'text': 'When CL was down more than 5% in November, what did CL do in December?',
+                                    'study': _study(when_symbol='CL', min_move=5)}},
+                    text='if CL had a big drop in November, what did December do?')
+    assert result['ok'] is False and result['suggestion']['study']['min_move'] == 5
+
+
+def test_study_sentence_names_the_size():
+    from study_question import study_sentence
+    study = {'when_symbol': 'CL', 'then_symbol': 'XOM', 'condition': 'down', 'min_move': 5,
+             'when': {'mode': 'month', 'month': 11}, 'then': {'mode': 'month', 'month': 12}}
+    assert study_sentence(study) == 'When CL was down more than 5% in November, what did XOM do in December?'
+    assert study_sentence({**study, 'condition': 'up', 'min_move': 2.5}) == (
+        'When CL was up more than 2.5% in November, what did XOM do in December?')
+    no_size = {k: v for k, v in study.items() if k != 'min_move'}
+    assert study_sentence(no_size) == 'When CL was down in November, what did XOM do in December?'
+
+
+def test_the_prompt_supports_size_limits_now():
+    from study_question import SYSTEM_PROMPT
+    assert 'SIZE LIMITS ARE SUPPORTED' in SYSTEM_PROMPT and '"min_move": number|null' in SYSTEM_PROMPT
+    assert 'size limits are coming later' not in SYSTEM_PROMPT
+    assert 'suggest the same\nstudy with min_move 5' in SYSTEM_PROMPT
+    assert 'changes only min_move' in SYSTEM_PROMPT

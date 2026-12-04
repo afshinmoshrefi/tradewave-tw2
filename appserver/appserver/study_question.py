@@ -21,6 +21,9 @@ DEFAULT_YEARS = 20
 MIN_SINCE, MAX_SINCE = 1900, 2100
 # A typed question about the worst dip (MAE) or best gain (MFE) inside window B.
 FOCUS_VALUES = ('mae', 'mfe')
+# A size limit the reader may set ("down more than 5%"); /Study itself accepts up to 100.
+MAX_READER_MIN_MOVE = 50
+_MIN_MOVE_TEXT = re.compile(r'^\d{1,3}(?:\.\d{1,2})?$')
 CYCLES = ('cons', 'pe0', 'pe1', 'pe2', 'pe3')
 # Which markets hold each kind of security, most common first.  A kind only breaks a
 # tie such as CL (the crude future) versus CL (Colgate); the market lists stay the
@@ -52,6 +55,13 @@ A Study answers exactly one shape of question:
   "When WHEN_SYMBOL was DOWN (or UP) in window A, what did THEN_SYMBOL do in window B?"
 TradeWave counts every past year where window A was down (any loss) or up (any gain),
 then shows how window B did in those years, next to the other years.
+SIZE LIMITS ARE SUPPORTED: "min_move" is a percent size for window A.  "down more than
+5%", "fell 5% or more", "dropped at least 5%", "a 5% drop" -> condition "down",
+min_move 5; "up more than 10%", "rallied 10%" -> condition "up", min_move 10.  Any
+number above 0 and up to 50, at most 2 decimals.  No size named (any loss or gain,
+"was down", "was red") -> min_move null.  A vague size with no number ("a big drop",
+"crashed", "a huge rally") is NOT supported: ask for a number, and suggest the same
+study with min_move 5.
 Usually both symbols are SYMBOL (the chart the user has open).  The user may name other
 securities by ticker or by name: "if MSFT was down in November, what did INTC do in
 December?" gives when_symbol "MSFT" and then_symbol "INTC".  For each side set:
@@ -89,8 +99,8 @@ Window B may be null, which means "the window right after A" (next month, next q
 or the next range of the same length).  Use null when the user says "next", "after",
 "the following month", or does not name window B.  Never use February 29.
 
-Words: bad, weak, red, lost, fell, dropped, negative, sold off = "down".
-Good, strong, green, rose, gained, rallied, positive = "up".
+Words: bad, weak, red, lost, fell, dropped, negative, sold off, plunged, tanked = "down".
+Good, strong, green, rose, gained, rallied, positive, jumped, surged = "up".
 "Last month" and "this past month" = LAST_MONTH.  "Last quarter" = LAST_QUARTER.
 Lookback "years": any whole number from 2 to 100 ("all history" = 100).  With an
 election cycle it counts cycle years: "only the last 6 midterm years" -> pe "pe2",
@@ -104,7 +114,9 @@ the app picks the value (a new election cycle uses all the history there is).
 
 FOLLOW-UPS: when PREVIOUS_STUDY is given and the question only changes part of it
 ("what about election years?", "and in Q4?", "what if it was up?", "and for INTC?"),
-copy the rest from PREVIOUS_STUDY, including both of its symbols.  In a follow-up,
+copy the rest from PREVIOUS_STUDY, including both of its symbols and its min_move.
+"what about more than 10%?" changes only min_move (to 10); "any loss" / "any drop at
+all" / "without the size" sets min_move null and keeps the rest.  In a follow-up,
 always fill both sides' symbols; never leave a side null.  Change a symbol only on
 the side the user points to:
 - a security named with window B's time changes ONLY window B: PREVIOUS_STUDY is SPX
@@ -130,8 +142,11 @@ normal Study with "focus": "mfe".  Otherwise "focus" is null.
 when November, then December, focus "mae".
 
 NOT SUPPORTED YET (set "supported": false):
-- a size limit ("down more than 5%", "a big drop"): say size limits are coming later,
-  and suggest the same question with any loss or gain.
+- a vague size with no number ("a big drop", "crashed", "soared"): say a Study needs a
+  size in percent, and suggest the same question with min_move 5, like: When CL was
+  down more than 5% in November, what did XOM do in December?
+- a size above 50%, or a size on window B ("if XOM rose more than 5% in December"):
+  say a size applies to window A only, from above 0 to 50%, and suggest the closest.
 - more than two symbols, or a basket or sector: say a Study uses one symbol for each
   window, and suggest the closest question.
 - two conditions at once, intraday or weekly windows, news, earnings, prices, advice
@@ -144,7 +159,7 @@ Answer with ONE JSON object and nothing else:
            "then_symbol": string|null, "then_name": string|null, "then_kind": string|null,
            "condition": "down"|"up", "when": WINDOW, "then": WINDOW|null,
            "years": number|null, "since": number|null, "pe": string|null,
-           "focus": "mae"|"mfe"|null}}
+           "focus": "mae"|"mfe"|null, "min_move": number|null}}
 or
 {"supported": false,
  "message": "one short plain sentence for the user",
@@ -198,6 +213,30 @@ def _whole(value):
     return value
 
 
+def clean_min_move(value, high=MAX_READER_MIN_MOVE):
+    """A size limit from the model or a client: None, or a number 0 < x <= high with at
+    most 2 decimals (int when whole, so it prints as 5 and not 5.0).  Raises ValueError."""
+    if value is None or value == '':
+        return None
+    if isinstance(value, bool):
+        raise ValueError('min_move')
+    if isinstance(value, str):
+        text = value.strip()
+        if not _MIN_MOVE_TEXT.fullmatch(text):
+            raise ValueError('min_move')
+        number = float(text)
+    elif isinstance(value, (int, float)):
+        number = float(value)
+        if number != number or abs(round(number, 2) - number) > 1e-9:
+            raise ValueError('min_move')
+        number = round(number, 2)
+    else:
+        raise ValueError('min_move')
+    if not 0 < number <= high:
+        raise ValueError('min_move')
+    return int(number) if number == int(number) else number
+
+
 def clean_study(value, previous=None):
     """Validate the model's study and fill unset lookback/cycle from the previous study."""
     if not isinstance(value, dict) or value.get('condition') not in ('down', 'up'):
@@ -242,10 +281,15 @@ def clean_study(value, previous=None):
         symbols.update({side + '_symbol': raw, side + '_name': name,
                         side + '_kind': kind if kind in KIND_MARKETS else None})
     focus = value.get('focus')
+    # Not copied from `previous` in code: the reader copies it in a follow-up, and a null
+    # means "any loss or gain" ("what about any drop?").
+    min_move = clean_min_move(value.get('min_move'))
     return {
         **symbols,
         # Only a worst-dip / best-gain question carries a focus; other studies keep their shape.
         **({'focus': focus} if focus in FOCUS_VALUES else {}),
+        # Only a size-limited study carries min_move; old studies keep their exact shape.
+        **({'min_move': min_move} if min_move is not None else {}),
         'condition': value['condition'],
         'when': clean_window(value.get('when')),
         'then': None if then is None else clean_window(then),
@@ -490,7 +534,10 @@ def register_study_question(app, *, check_for_token, limiter, market_today, look
 _HANDOFF_CUE = re.compile(r"\b(?:when|if|after|following)\b", re.I)
 _HANDOFF_CONDITION = re.compile(
     r"\b(?:down|up|weak|strong|bad|good|red|green|fell|fall|falls|rose|rise|rises|dropped|"
-    r"drops?|rall(?:y|ied|ies)|lost|loss|gain(?:ed|s)?|negative|positive|sold off|sell[- ]?off)\b", re.I)
+    r"drops?|rall(?:y|ied|ies)|lost|loss|gain(?:ed|s)?|negative|positive|sold off|sell[- ]?off|"
+    # Size words ("plunged more than 5%", "a big drop"); the reader asks for a number when vague.
+    r"plunge[sd]?|tank(?:ed|s)?|crash(?:ed|es)?|sank|slump(?:ed|s)?|jump(?:ed|s)?|"
+    r"surge[sd]?|soar(?:ed|s)?)\b", re.I)
 _HANDOFF_OUTCOME = re.compile(
     r"\b(?:what|how)\b.{0,80}?\b(?:do|did|does|perform(?:ed|s)?|go|goes|went|fare[sd]?|behave[sd]?)\b"
     # Path questions: the Study also shows each year's worst dip (MAE) and best gain (MFE).
@@ -582,8 +629,9 @@ def study_sentence(study):
     then = study.get('then') or _next_window(study['when'])
     if not when_sym or not then:
         return None
+    size = ' more than %g%%' % study['min_move'] if study.get('min_move') else ''
     cycle = {'pe0': ' (election years)', 'pe1': ' (post-election years)',
              'pe2': ' (midterm years)', 'pe3': ' (pre-election years)'}.get(study.get('pe'), '')
-    return 'When %s was %s in %s, what did %s do in %s?%s' % (
-        when_sym, study['condition'], _window_words(study['when']), then_sym,
+    return 'When %s was %s%s in %s, what did %s do in %s?%s' % (
+        when_sym, study['condition'], size, _window_words(study['when']), then_sym,
         _window_words(then), cycle)

@@ -2,7 +2,7 @@ import React from 'react'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import {
   StudyDialog, shareTargets, addToSession, autoThenWindow, csvCell, studyCsv, studySessionEntry, buildStudyQuery, customWindow, lastCompletedMonth, lastCompletedQuarter,
-  quarterWindow, resolveWindow, studyChartData, studyChartGroups, studyChartRange, studyLiveLine, studyMeaning, studyPathLine, studySentence, studyVerdict, studyViewerLink, studyYearsLabel,
+  quarterWindow, resolveWindow, savedStudyOf, studyFollowUps, studyToQuery, studyChartData, studyChartGroups, studyChartRange, studyLiveLine, studyMeaning, studyPathLine, studySentence, studyVerdict, studyViewerLink, studyYearsLabel,
 } from './StudyDialog'
 import { twFetch } from './twFetch'
 import { deleteSavedStudy, deleteSharedStudy, listSavedStudies, saveStudy, shareStudy } from './studyService'
@@ -339,9 +339,9 @@ test('the CSV has one row per year of each study and plain-text cells', () => {
   const entry = studySessionEntry({}, query, fixture)
   expect(addToSession([entry], entry)).toHaveLength(1)
   const lines = studyCsv([entry]).split('\r\n')
-  expect(lines[0]).toBe('Question,Looking back,When symbol,When window,Then symbol,Then window,Condition,Years,When year,Then year,When return %,Then return %,Matched,Then best gain %,Then worst drop %')
+  expect(lines[0]).toBe('Question,Looking back,When symbol,When window,Then symbol,Then window,Condition,Years,When year,Then year,When return %,Then return %,Matched,Then best gain %,Then worst drop %,Size limit %')
   expect(lines).toHaveLength(3)
-  expect(lines[1]).toBe('"When CL was down in November, what did CL do in December? (midterm years only)",20 midterm years,CL,November,CL,December,down,Midterm years (PE+2),2007,2007,-5.11,7.47,yes,9.64,-3.91')
+  expect(lines[1]).toBe('"When CL was down in November, what did CL do in December? (midterm years only)",20 midterm years,CL,November,CL,December,down,Midterm years (PE+2),2007,2007,-5.11,7.47,yes,9.64,-3.91,')
   expect(csvCell('=HYPERLINK("x")')).toBe(`"'=HYPERLINK(""x"")"`)
   expect(csvCell(-2.5)).toBe('-2.5')
 })
@@ -552,4 +552,52 @@ test('with no chart loaded, an answered question hands its study to the chart lo
   ask('if CL was down in July how did Exxon do in December')
   await waitFor(() => expect(onStudyAnswered).toHaveBeenCalledTimes(1))
   expect(onStudyAnswered.mock.calls[0][0]).toMatchObject({ when_symbol: 'CL', then_symbol: 'XOM' })
+})
+
+test('a size limit ("down more than 5%") shows in the sentence, verdict, meaning, live line and follow-ups', () => {
+  const sized = buildStudyQuery({ condition: 'down', when: { mode: 'month', month: 11 }, then: null, years: '20', pe: 'cons', whenSymbol: 'CL', whenResourceID: '7', thenSymbol: 'XOM', thenResourceID: '2', minMove: 5 })
+  const plain = buildStudyQuery({ condition: 'down', when: { mode: 'month', month: 11 }, then: null, years: '20', pe: 'cons', whenSymbol: 'CL', whenResourceID: '7', thenSymbol: 'XOM', thenResourceID: '2' })
+  expect(studySentence('CL', sized)).toBe('When CL was down more than 5% in November, what did XOM do in December?')
+  expect(studySentence('CL', plain)).toBe('When CL was down in November, what did XOM do in December?')
+  expect(studyVerdict({ ...fixture, matched_count: 6 }, sized)[0]).toBe('CL November was down more than 5% in 6 of 20 years. In those 13 years, XOM December rose 6 times (46%), average -1.78%.')
+  expect(studyVerdict(fixture, plain)[0]).toBe('CL November was down in 13 of 20 years. In those 13 years, XOM December rose 6 times (46%), average -1.78%.')
+  expect(studyVerdict({ ...fixture, summary: { matching: null } }, sized)).toEqual(['CL November was never down more than 5% in these years.'])
+  expect(studyMeaning(fixture, sized)).toMatch(/^When CL November was down more than 5%, XOM December was weaker than usual/)
+  expect(studyLiveLine(fixture.live, sized)).toBe('2026: CL November was down more than 5% (-14.28%). XOM December has not started yet.')
+  expect(studySentence('CL', buildStudyQuery({ condition: 'up', when: { mode: 'quarter', quarter: 3 }, years: '20', pe: 'cons', whenSymbol: 'SPX', minMove: 2.5 })))
+    .toBe('When SPX was up more than 2.5% in Q3, what did SPX do in Q4?')
+  // An entry kept in this tab by an older build has no conditionText.
+  const { conditionText, minMove, ...oldQuery } = plain
+  expect(studySentence('CL', oldQuery)).toBe('When CL was down in November, what did XOM do in December?')
+
+  const study = typedStudy({ min_move: 5 })
+  const query = studyToQuery(study)
+  expect(query.minMove).toBe(5)
+  const followUps = studyFollowUps(study, query)
+  expect(followUps.find(item => item.id === 'flip').text).toBe('What if CL November was up more than 5%?')
+  expect(followUps.find(item => item.id === 'size')).toMatchObject({ text: 'Any loss at all', study: { min_move: null } })
+  expect(studyFollowUps(typedStudy(), studyToQuery(typedStudy())).find(item => item.id === 'size')).toBeUndefined()
+  expect(savedStudyOf(study).min_move).toBe(5)
+  expect('min_move' in savedStudyOf(typedStudy())).toBe(false)
+})
+
+test('a typed size-limited question sends min_move to /Study and keeps the small-sample note prominent', async () => {
+  twFetch.mockImplementation(async url => (url.includes('/StudyQuestion')
+    ? ok({ ok: true, study: typedStudy({ min_move: 5 }) })
+    : ok({ ...fixture, matched_count: 4, small_sample: true, request: { ...fixture.request, then_symbol: 'XOM', then_resourceID: '2', min_move: 5 } })))
+  renderDialog()
+  ask('when CL was down more than 5% in November, what did XOM do in December?')
+  await waitFor(() => expect(studyCalls()).toHaveLength(1))
+  expect(lastParams().get('min_move')).toBe('5')
+  expect(await screen.findByText('When CL was down more than 5% in November, what did XOM do in December?', { selector: '.tw-study-question-text' })).toBeInTheDocument()
+  expect(screen.getByText(/^CL November was down more than 5% in 4 of 20 years\./)).toBeInTheDocument()
+  expect(screen.getByRole('note')).toHaveTextContent('Only 4 years matched (CL November down more than 5%). Treat this with care.')
+})
+
+test('a study without a size limit never sends min_move', async () => {
+  twFetch.mockImplementation(async url => (url.includes('/StudyQuestion') ? ok({ ok: true, study: typedStudy() }) : ok(fixture)))
+  renderDialog()
+  ask('when CL was down in November, what did XOM do in December?')
+  await waitFor(() => expect(studyCalls()).toHaveLength(1))
+  expect(lastParams().has('min_move')).toBe(false)
 })

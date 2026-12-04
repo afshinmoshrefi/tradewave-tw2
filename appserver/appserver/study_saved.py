@@ -5,12 +5,13 @@ list of records, the same pattern as ``user_portfolios_{userid}``:
 
     {"id": "st_<12 hex>", "created": "<UTC ISO>", "question": "<sentence>",
      "study": {when_symbol, when_resourceID, when_label, then_symbol, then_resourceID,
-               then_label, condition, when, then, years, since, pe},
+               then_label, condition, when, then, years, since, pe[, min_move]},
      "alert": false}
 
 No numbers are stored: opening a saved study always runs /Study fresh. ``id`` is
 random and permanent (alerts and share links will point to it). ``alert`` is kept
-off until reminders are built. At most MAX_SAVED records per user.
+off until reminders are built. At most MAX_SAVED records per user. ``min_move`` (a
+size limit, "down more than 5%") is present only when set; older records never have it.
 """
 
 import datetime as dt
@@ -21,7 +22,8 @@ import secrets
 import jwt
 from flask import jsonify, request
 
-from study_question import CYCLES, MAX_SINCE, MAX_YEARS, MIN_SINCE, MIN_YEARS, SYMBOL, clean_window
+from study_question import (CYCLES, MAX_SINCE, MAX_YEARS, MIN_SINCE, MIN_YEARS, SYMBOL,
+                            clean_min_move, clean_window)
 
 MAX_SAVED = 50
 MAX_QUESTION_CHARS = 300
@@ -72,13 +74,17 @@ def clean_saved_study(value):
         'since': None if since in (None, '') else _whole(since, MIN_SINCE, MAX_SINCE),
         'pe': pe,
     })
+    # /Study accepts sizes up to 100; absent or null keeps the old record shape.
+    min_move = clean_min_move(value.get('min_move'), high=100)
+    if min_move is not None:
+        out['min_move'] = min_move
     return out
 
 
 def same_study(a, b):
     """Two saved studies ask the same thing (labels do not count)."""
     keys = ('when_symbol', 'when_resourceID', 'then_symbol', 'then_resourceID', 'condition',
-            'when', 'then', 'years', 'since', 'pe')
+            'when', 'then', 'years', 'since', 'pe', 'min_move')
     return all(a.get(k) == b.get(k) for k in keys)
 
 

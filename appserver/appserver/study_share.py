@@ -50,7 +50,9 @@ def daily_key(userid):
 
 
 def same_key(study, day):
-    return json.dumps([study.get(k) for k in SAME_KEYS] + [day], separators=(',', ':'))
+    # A size limit joins the key only when set, so keys of older studies do not change.
+    size = [study['min_move']] if study.get('min_move') is not None else []
+    return json.dumps([study.get(k) for k in SAME_KEYS] + size + [day], separators=(',', ':'))
 
 
 def register_study_share(app, *, check_for_token, limiter, redis_db, public_url, render, unrender,

@@ -114,3 +114,18 @@ def test_signed_out_user_and_bad_ids_are_refused(client):
     assert _save(c, user='0').status_code == 401
     assert c.delete('/StudySaved/../x', query_string={'token': _token()}).status_code in (404, 405)
     assert c.delete('/StudySaved/st_zzzz', query_string={'token': _token()}).status_code == 404
+
+
+def test_a_size_limit_is_saved_and_old_studies_keep_their_shape(client):
+    from study_saved import clean_saved_study, same_study
+    c, _ = client
+    assert _save(c, study={**STUDY, 'min_move': 5}).status_code in (200, 201)
+    sized = clean_saved_study({**STUDY, 'min_move': '2.5'})
+    assert sized['min_move'] == 2.5
+    old = clean_saved_study(STUDY)
+    assert 'min_move' not in old and 'min_move' not in clean_saved_study({**STUDY, 'min_move': None})
+    assert not same_study(old, clean_saved_study({**STUDY, 'min_move': 5}))
+    assert same_study(old, clean_saved_study({**STUDY, 'min_move': None}))
+    for bad in (0, -1, 101, '5%', True):
+        with pytest.raises(ValueError):
+            clean_saved_study({**STUDY, 'min_move': bad})

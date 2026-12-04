@@ -91,7 +91,8 @@ def draw_card(record, path):
         for side in ax.spines.values():
             side.set_visible(False)
     fig.text(0.04, 0.045, 'Colored bars: %s, years when %s was %s. Grey: the other years.' % (
-        text['then_subject'], text['when_subject'], response.get('request', {}).get('condition', '')),
+        text['then_subject'], text['when_subject'],
+        text.get('condition_text') or response.get('request', {}).get('condition', '')),
         color=MUTED, fontsize=12)
     fig.text(0.96, 0.045, 'History only, not a forecast', color=MUTED, fontsize=12, ha='right')
     fig.savefig(path, facecolor=BG, dpi=100)
@@ -209,7 +210,8 @@ def page_html(record):
     e = html.escape
     text, response = record['text'], record['response']
     url = '%ss/%s/' % (DOMAIN_ROOT, record['id'])
-    condition = (response.get('request') or {}).get('condition', '')
+    # 'down more than 5%' for a size-limited study; older shared records only have 'down'.
+    condition = text.get('condition_text') or (response.get('request') or {}).get('condition', '')
     verdict = ''.join('<p class="tw-share-verdict">%s</p>' % (('<b>%s</b>' % e(line)) if i == 0 else e(line))
                       for i, line in enumerate(text.get('verdict') or []))
     return PAGE.format(
@@ -227,7 +229,7 @@ def page_html(record):
               if text.get('live') else ''),
         card_alt=e('Chart of %s by year' % text['then_subject']),
         when_subject=e(text['when_subject']), then_subject=e(text['then_subject']),
-        condition_word=e(condition.capitalize()),
+        condition_word=e(condition[:1].upper() + condition[1:]),
         summary_rows=_summary_rows(response.get('summary') or {}),
         year_rows=_year_rows(response.get('pairs') or []),
         conventions=e(response.get('conventions') or ''),

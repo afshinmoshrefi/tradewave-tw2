@@ -5,7 +5,8 @@
 Calculation authority: every return and every statistic comes from the ChartData4
 engine, called in-process. This module only:
   * picks the years whose WHEN return matched the condition (sign test on the
-    engine's own per-year return), and
+    engine's own per-year return, or, with ``min_move``, a comparison of that same
+    return with the size the user asked for), and
   * asks ChartData4 for the THEN statistics of those years (``entry_years``).
 It never computes a return, average, median or win rate itself.
 
@@ -39,6 +40,9 @@ PE_VALUES = ('cons', 'pe0', 'pe1', 'pe2', 'pe3')
 SMALL_SAMPLE_YEARS = 8
 MMDD = re.compile(r'^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
 SYMBOL = re.compile(r'^[A-Z0-9.^_=-]{1,32}$')
+# Size limit ("down more than 5%"): a percent magnitude, 0 < x <= 100, up to 2 decimals.
+MIN_MOVE = re.compile(r'^(?:\d{1,3})(?:\.\d{1,2})?$')
+MAX_MIN_MOVE = 100
 FREE_CHECK_KEY = 'tw:study_free_checks:%s:%d-W%02d'
 FREE_CHECK_TTL_SECONDS = 8 * 24 * 3600
 GRANT_LEVEL = '6'
@@ -79,6 +83,50 @@ def plan_windows(today, when_mmdd, when_days, then_mmdd, then_days):
     if offset == 0 and then_start.year != when_start.year:
         offset = then_start.year - when_start.year
     return when_start, then_start, offset
+
+
+def parse_min_move(value):
+    """The optional size limit, strictly: None when absent, else a number 0 < x <= 100
+    with at most 2 decimals (5 and 2.5, never '5%', '-5', '1e1' or '5.123')."""
+    if value is None or value == '':
+        return None
+    text = str(value).strip()
+    if not MIN_MOVE.match(text):
+        raise StudyError('The size must be a percent above 0 and up to 100, like 5 or 2.5.')
+    number = float(text)
+    if not 0 < number <= MAX_MIN_MOVE:
+        raise StudyError('The size must be a percent above 0 and up to 100, like 5 or 2.5.')
+    return int(number) if number == int(number) else number
+
+
+def condition_met(condition, when_return, min_move=None):
+    """Selection only: compare the engine's own WHEN return with the condition. Without
+    a size, any loss (below zero) or any gain (above zero); with one, a return at or
+    beyond it (down 5: return <= -5; up 5: return >= +5)."""
+    if min_move is None:
+        return when_return < 0 if condition == 'down' else when_return > 0
+    return when_return <= -min_move if condition == 'down' else when_return >= min_move
+
+
+def _size_words(min_move):
+    return '%g%%' % min_move
+
+
+def conventions_text(condition, min_move):
+    if min_move is None:
+        rule = ('A year counts as down when its WHEN return was below zero and as up when it '
+                'was above zero. ')
+    else:
+        size = _size_words(min_move)
+        rule = ('A year counts as %s more than %s when its WHEN return was %s%s or %s. '
+                'The other years are every other completed year, including smaller moves and '
+                'moves the other way. ' % (
+                    condition, size, '-' if condition == 'down' else '+', size,
+                    'lower' if condition == 'down' else 'higher'))
+    return ('Returns and statistics are TradeWave engine values for each window. ' + rule
+            + 'In the statistics, a THEN return of zero or more counts as up. '
+            'The election-cycle filter uses the year the WHEN window starts. '
+            'Years still in progress are never included. History only, not a forecast.')
 
 
 def _pct(stats, key):
@@ -250,6 +298,7 @@ def register_study(app, *, config, check_for_token, limiter, chart_data,
         condition = str(args.get('condition', 'down')).lower()
         if condition not in CONDITIONS:
             raise StudyError('Choose Down or Up.')
+        min_move = parse_min_move(args.get('min_move'))
         pe = str(args.get('pe', 'cons')).lower()
         if pe not in PE_VALUES:
             raise StudyError('Choose an election-cycle filter.')
@@ -298,7 +347,7 @@ def register_study(app, *, config, check_for_token, limiter, chart_data,
         try:
             body = answer((token, claims, mode), resource_id, symbol, then_resource_id,
                           then_symbol, condition, pe, years, since, when_start, when_days,
-                          then_start, then_days, offset)
+                          then_start, then_days, offset, min_move)
         except BaseException:
             if key is not None:
                 refund(key)
@@ -313,7 +362,8 @@ def register_study(app, *, config, check_for_token, limiter, chart_data,
         return response
 
     def answer(access, resource_id, symbol, then_resource_id, then_symbol, condition, pe,
-               years, since, when_start, when_days, then_start, then_days, offset):
+               years, since, when_start, when_days, then_start, then_days, offset,
+               min_move=None):
         # A cycle count includes this year when it is a cycle year, and this year is
         # not finished; ask for one more and keep the last `years` finished ones.
         when_years_value = str(years) if pe == 'cons' else '%s-%d' % (pe, min(100, years + 1))
@@ -343,7 +393,7 @@ def register_study(app, *, config, check_for_token, limiter, chart_data,
             when_v = when_by_year[when_year]
             then_v = then_by_year.get(when_year + offset)
             if when_v['completed'] and then_v and then_v['completed']:
-                matched = (when_v['return'] < 0) if condition == 'down' else (when_v['return'] > 0)
+                matched = condition_met(condition, when_v['return'], min_move)
                 pairs.append({
                     'when_year': when_year, 'then_year': when_year + offset,
                     'when_return': when_v['return'], 'then_return': then_v['return'],
@@ -360,8 +410,7 @@ def register_study(app, *, config, check_for_token, limiter, chart_data,
                     'when_state': when_state,
                     'when_return': None if when_state == 'waiting' else when_v['return'],
                     'condition_met': (None if when_state != 'done' else
-                                      (when_v['return'] < 0 if condition == 'down'
-                                       else when_v['return'] > 0)),
+                                      condition_met(condition, when_v['return'], min_move)),
                     'then_state': then_state,
                     'then_return': (then_v['return'] if then_v and then_state == 'running'
                                     else None),
@@ -392,6 +441,8 @@ def register_study(app, *, config, check_for_token, limiter, chart_data,
                 'when_start': when_start.isoformat(), 'when_days': when_days,
                 'then_start': then_start.isoformat(), 'then_days': then_days,
                 'year_offset': offset,
+                # Present only with a size limit, so old answers keep their exact shape.
+                **({'min_move': min_move} if min_move is not None else {}),
             },
             'pairs': pairs,
             'live': live,
@@ -402,11 +453,5 @@ def register_study(app, *, config, check_for_token, limiter, chart_data,
             'last_year': pairs[-1]['when_year'] if pairs else None,
             'small_sample': len(matched_years) < SMALL_SAMPLE_YEARS,
             'small_sample_years': SMALL_SAMPLE_YEARS,
-            'conventions': (
-                'Returns and statistics are TradeWave engine values for each window. '
-                'A year counts as down when its WHEN return was below zero and as up when it '
-                'was above zero. In the statistics, a THEN return of zero or more counts as up. '
-                'The election-cycle filter uses the year the WHEN window starts. '
-                'Years still in progress are never included. History only, not a forecast.'
-            ),
+            'conventions': conventions_text(condition, min_move),
         }

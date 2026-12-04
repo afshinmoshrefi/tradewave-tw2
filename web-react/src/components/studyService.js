@@ -23,9 +23,11 @@ const FALLBACK_MESSAGES = {
 }
 const GENERIC_MESSAGE = 'The answer could not be loaded. Please try again.'
 
-export const studyQueryParams = ({ resourceID, symbol, thenResourceID, thenSymbol, condition, whenStart, whenDays, thenStart, thenDays, years, pe, since, preview, token }) => (
+export const studyQueryParams = ({ resourceID, symbol, thenResourceID, thenSymbol, condition, whenStart, whenDays, thenStart, thenDays, years, pe, since, minMove, preview, token }) => (
   new URLSearchParams({
     ...(since ? { since: String(since) } : {}),
+    // Size limit ("down more than 5%"); absent = any loss or gain.
+    ...(minMove ? { min_move: String(minMove) } : {}),
     // preview: a saved-study card refresh. The server never spends a free check on it.
     ...(preview ? { preview: '1' } : {}),
     resourceID: String(resourceID),

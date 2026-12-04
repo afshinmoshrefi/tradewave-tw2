@@ -444,3 +444,67 @@ def test_chatbot_check_for_token_refuses_a_grant_token():
     assert client.get('/probe', query_string={
         'token': jwt.encode({**claims, 'study_grant': True}, SECRET, algorithm='HS256')}
     ).status_code == 401
+
+
+# ---- Size limits ("down more than 5%"), owner-approved 2026-12-04 ------------------
+
+def test_min_move_down_matches_at_the_boundary_and_echoes(client_factory):
+    client, calls = client_factory()
+    data = _get(client, min_move='2').get_json()
+    # NOV: 2020 -2.0 (exactly at the size: matches), 2022 -1.0 (too small), 2024 -4.0.
+    assert [p['when_year'] for p in data['pairs'] if p['matched']] == [2020, 2024]
+    assert [p['when_year'] for p in data['pairs'] if not p['matched']] == [2021, 2022, 2023, 2025]
+    assert data['request']['min_move'] == 2 and data['matched_count'] == 2
+    assert data['live']['condition_met'] is True            # 2026: -14.0
+    assert 'more than 2% when its WHEN return was -2% or lower' in data['conventions']
+    assert 'every other completed year' in data['conventions']
+    stat_calls = [c['entry_years'] for c in calls if c.get('entry_years')]
+    assert stat_calls[:2] == ['2020,2024', '2021,2022,2023,2025']
+
+
+def test_min_move_up_and_decimals(client_factory):
+    client, _ = client_factory()
+    data = _get(client, condition='up', min_move='3').get_json()
+    assert [p['when_year'] for p in data['pairs'] if p['matched']] == [2021, 2025]   # 3.0 counts
+    data = _get(client, condition='up', min_move='4.5').get_json()
+    assert [p['when_year'] for p in data['pairs'] if p['matched']] == [2025]
+    assert data['request']['min_move'] == 4.5
+    assert 'up more than 4.5% when its WHEN return was +4.5% or higher' in data['conventions']
+
+
+def test_min_move_live_year_not_big_enough(client_factory):
+    client, _ = client_factory()
+    data = _get(client, min_move='20').get_json()
+    assert data['live']['condition_met'] is False and data['matched_count'] == 0
+
+
+def test_without_min_move_the_answer_is_unchanged(client_factory):
+    client, _ = client_factory()
+    data = _get(client).get_json()
+    assert 'min_move' not in data['request']
+    assert data['conventions'].startswith(
+        'Returns and statistics are TradeWave engine values for each window. A year counts as '
+        'down when its WHEN return was below zero and as up when it was above zero. In the '
+        'statistics,')
+    assert _get(client, min_move='').get_json()['request'] == data['request']
+
+
+@pytest.mark.parametrize('value', ['0', '0.00', '-5', '100.01', '101', '5%', '5.123', '1e1',
+                                   'abc', ' ', '5.', '.5', 'nan', 'inf', '1000'])
+def test_bad_min_move_is_rejected_before_any_engine_call(client_factory, value):
+    client, calls = client_factory()
+    response = _get(client, min_move=value)
+    assert response.status_code == 400 and calls == []
+
+
+@pytest.mark.parametrize('value, expected', [('5', 5), ('2.5', 2.5), ('100', 100), ('0.01', 0.01),
+                                             ('12.25', 12.25)])
+def test_parse_min_move_accepts_percent_values(value, expected):
+    assert study.parse_min_move(value) == expected
+
+
+def test_bad_min_move_never_spends_a_free_check(client_factory):
+    redis_db = FakeRedis()
+    client, _ = client_factory(plan=(), redis_db=redis_db)
+    assert _get(client, token=_token(level='1'), resourceID='7', min_move='0').status_code == 400
+    assert redis_db.data == {}

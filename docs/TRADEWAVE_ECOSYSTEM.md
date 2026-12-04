@@ -130,6 +130,31 @@ Two symbols: `/Study` also takes optional `then_symbol` and `then_resourceID` (d
 the WHEN symbol and market). THEN engine calls and group statistics use them, and the access
 mode is decided from both markets.
 
+Size limits (owner-approved 2026-12-04, replaces "any loss first, size limit later"):
+optional `min_move` = a percent magnitude, `^\d{1,3}(\.\d{1,2})?$`, 0 < x <= 100 (strict,
+400 before any engine call or free-check spend; absent/empty = the old sign test exactly).
+`study.condition_met()`: down matches when the engine's WHEN return <= -min_move, up when
+>= +min_move (AT the boundary counts; copy says "more than 5%", `conventions` states
+"-5% or lower"). Selection only, no new math (calculation authority). "Others" = every
+other completed year, including small moves and moves the other way. `live.condition_met`
+uses the same rule. `request.min_move` (int when whole) and the extra `conventions`
+sentence appear only when set, so un-sized answers keep their exact shape.
+Reader: `min_move` number|null in the JSON (0 < x <= 50, `study_question.clean_min_move`,
+number or numeric string, max 2 decimals); key present only when set (like `focus`); a
+vague size ("a big drop") is unsupported with a 5% suggestion; follow-ups ("more than
+10%?") change only min_move; null = "any loss". Not inherited in code from PREVIOUS_STUDY
+(the reader copies it), so "any drop at all" can clear it. `study_sentence`: "When CL was
+down more than 5% in November, what did XOM do in December?" (re-reads to the same study).
+Saved (`study_saved.clean_saved_study`, up to 100) and shared studies carry `min_move` only
+when set; old records have no key; `study_share.same_key` appends it only when set so old
+dedupe keys are unchanged. `study_text` adds `condition_text` ("down more than 5%") for the
+shared page header/card only when sized. React: `query.minMove` / `query.conditionText`
+(`condWord()` falls back to `condition` for older sessionStorage entries), `min_move`
+param in `studyQueryParams`, a "Any loss at all" chip, CSV column `Size limit %`, and the
+small-sample note names the size. Chat routing: `_HANDOFF_CONDITION` also knows plunged /
+tanked / crashed / sank / slumped / jumped / surged / soared; `chatbot._PLAIN_QUESTION_RE`
+allows `%` so a "Test this:" card can carry a size.
+
 Study access modes (owner decision 2026-12-04; ONLY `/Study` - Wave Viewer, scanner and
 every other endpoint keep their gates). `study.py` picks one mode per request, after every
 input validates, from the WHEN and THEN markets; no query parameter can choose it:
@@ -168,7 +193,7 @@ Typed questions: `POST /StudyQuestion?token=` (`appserver/appserver/study_questi
 policy in `tara_runtime_policy.py`, provider fallback) turns the words into JSON; the code
 validates it strictly (windows, years, pe, tickers) and never takes a number from the
 model. Follow-ups send the previous study so "what about election years?" changes only
-that part. Unsupported asks (size limits, advice, baskets) return `{ok:false, message,
+that part. Unsupported asks (vague sizes with no number, advice, baskets) return `{ok:false, message,
 suggestion}` where the suggestion is a validated study.
 Path questions (2026-12-04): drawdown / MAE / worst dip asks get `study.focus = 'mae'`,
 MFE / best gain asks get `'mfe'` (key present only when set). `StudyDialog.studyPathLine`

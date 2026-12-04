@@ -177,3 +177,33 @@ def test_reader_prompt_keeps_the_other_side_in_two_symbol_follow_ups():
     from study_question import SYSTEM_PROMPT
     assert 'replaces only the side of the same kind' in SYSTEM_PROMPT
     assert 'when_symbol "CL" (kept), then_name "Chevron"' in SYSTEM_PROMPT
+
+
+# ---- Size limits route to Ask a Question (2026-12-04) -----------------------------
+@pytest.mark.parametrize('text', [
+    'When CL dropped more than 5% in November, what did XOM do in December?',
+    'If CL fell 10% in November, how did XOM do in December?',
+    'When CL was down more than 5% in November, what did XOM do in December?',
+    'After a big drop in CL in November, what did XOM do in December?',
+    'If SPX plunged more than 8% in Q3, how did SPX do in Q4?',
+    'When gold jumped 5% in March, what did silver do in April?',
+])
+def test_size_limit_questions_still_go_to_ask_a_question(text):
+    assert is_study_question(text) and is_belief_question(text)
+
+
+@pytest.mark.parametrize('text', [
+    'does XOM rise after oil drops more than 5%?',
+    'after a big drop in oil, do airlines go up the next month?',
+    'what happens to December if November fell 10%?',
+    'if crude tanked 10% last month, what happens next month?',
+])
+def test_size_limit_beliefs_reach_the_study_reader(text):
+    assert is_belief_question(text)
+
+
+def test_test_this_card_keeps_a_size_limit():
+    import chatbot
+    reply = 'One line.<br>Test this: When CL was down more than 5% in November, what did XOM do in December?'
+    cards = chatbot._with_test_this_card(reply, [])
+    assert cards[0]['prompt'] == 'When CL was down more than 5% in November, what did XOM do in December?'

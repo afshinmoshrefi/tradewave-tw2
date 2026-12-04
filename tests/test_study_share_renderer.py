@@ -50,3 +50,8 @@ def test_bad_ids_never_touch_the_disk(tmp_path):
     study_share_renderer.render(RECORD, root=tmp_path)
     study_share_renderer.delete('a1b2c3d4e5f6', root=tmp_path)
     assert not (tmp_path / 'a1b2c3d4e5f6').exists()
+
+
+def test_size_limited_header_uses_the_condition_text():
+    record = {**RECORD, 'text': {**RECORD['text'], 'condition_text': 'down more than 5%'}}
+    assert 'Down more than 5%?' in study_share_renderer.page_html(record)

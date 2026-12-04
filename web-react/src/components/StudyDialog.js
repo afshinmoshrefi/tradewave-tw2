@@ -100,7 +100,18 @@ export const autoThenWindow = (when) => {
 }
 
 const STUDY_FOCUS = ['mae', 'mfe']
-export const buildStudyQuery = ({ condition, when, then, years, pe, since = null, whenSymbol = '', whenResourceID, thenSymbol, thenResourceID, focus = null }) => {
+// Size limit ("down more than 5%"): a percent above 0 and up to 100, or null for any
+// loss or gain. The server picks the years; this only names the size in copy.
+export const cleanMinMove = (value) => {
+  if (value === null || value === undefined || value === '') return null
+  const number = Number(value)
+  return Number.isFinite(number) && number > 0 && number <= 100 ? number : null
+}
+// 'down', or 'down more than 5%' with a size limit.
+export const conditionText = (condition, minMove) => (minMove ? `${condition} more than ${minMove}%` : condition)
+// Session entries saved by an older build have no conditionText.
+const condWord = query => query?.conditionText || query?.condition || ''
+export const buildStudyQuery = ({ condition, when, then, years, pe, since = null, whenSymbol = '', whenResourceID, thenSymbol, thenResourceID, focus = null, minMove = null }) => {
   const whenResolved = resolveWindow(when)
   const thenResolved = resolveWindow(then || autoThenWindow(when))
   const cleanWhen = String(whenSymbol || '').toUpperCase()
@@ -130,6 +141,8 @@ export const buildStudyQuery = ({ condition, when, then, years, pe, since = null
     thenPhrase: thenResolved.phrase,
     // 'mae' or 'mfe' when the typed question asked about the worst dip or best gain.
     focus: STUDY_FOCUS.includes(focus) ? focus : null,
+    minMove: cleanMinMove(minMove),
+    conditionText: conditionText(condition, cleanMinMove(minMove)),
   }
 }
 
@@ -139,7 +152,7 @@ export const studySentence = (symbol, query) => {
   const note = [cycleNote(query.pe), query.since ? `since ${query.since}` : ''].filter(Boolean).join(', ')
   const whenSymbol = query.whenSymbol || symbol
   const thenPart = `what did ${query.thenSymbol || whenSymbol} do`
-  return `When ${whenSymbol} was ${query.condition} ${query.whenPhrase}, ${thenPart} ${query.thenPhrase}?${note ? ` (${note})` : ''}`
+  return `When ${whenSymbol} was ${condWord(query)} ${query.whenPhrase}, ${thenPart} ${query.thenPhrase}?${note ? ` (${note})` : ''}`
 }
 
 // Display formatting only. The engine already rounded these values.
@@ -153,9 +166,9 @@ const timesWord = count => (count === 1 ? 'time' : 'times')
 export const studyVerdict = (response, query) => {
   const matching = response?.summary?.matching
   const others = response?.summary?.others
-  if (!matching || !matching.count) return [`${query.whenSubject} was never ${query.condition} in these years.`]
+  if (!matching || !matching.count) return [`${query.whenSubject} was never ${condWord(query)} in these years.`]
   const lines = [
-    `${query.whenSubject} was ${query.condition} in ${response.matched_count} of ${response.pair_count} years. `
+    `${query.whenSubject} was ${condWord(query)} in ${response.matched_count} of ${response.pair_count} years. `
     + `In ${matching.count === 1 ? 'that 1 year' : `those ${matching.count} years`}, ${query.thenSubject} rose ${matching.up} ${timesWord(matching.up)} `
     + `(${wholePercent(matching.pct_up)}), average ${signedPercent(matching.average)}.`,
   ]
@@ -189,7 +202,7 @@ export const studyLiveLine = (live, query) => {
   if (live.when_state === 'waiting') return `${prefix}${query.whenSubject} has not started yet.`
   if (live.when_state === 'running') return `${prefix}${query.whenSubject} is still under way.`
   const whenReturn = isNumber(live.when_return) ? ` (${signedPercent(live.when_return)})` : ''
-  const met = live.condition_met === false ? `was not ${query.condition}` : `was ${query.condition}`
+  const met = live.condition_met === false ? `was not ${condWord(query)}` : `was ${condWord(query)}`
   let thenText = `${query.thenSubject} has not started yet.`
   if (live.then_state === 'running') {
     thenText = `${query.thenSubject} is under way${isNumber(live.then_return) ? ` (${signedPercent(live.then_return)} so far)` : ''}.`
@@ -217,7 +230,7 @@ export const studyMeaning = (response, query) => {
   const tilt = gap <= -10 ? 'was weaker than usual' : gap >= 10 ? 'was stronger than usual' : 'did about the same as usual'
   const few = Math.min(matching.count, others.count) < 8
     ? ` One group has only ${Math.min(matching.count, others.count)} years, so this is a weak signal.` : ''
-  return `When ${query.whenSubject} was ${query.condition}, ${query.thenSubject} ${tilt}: it rose ${wholePercent(matching.pct_up)} of the time, against ${wholePercent(others.pct_up)} in the other years.${few}`
+  return `When ${query.whenSubject} was ${condWord(query)}, ${query.thenSubject} ${tilt}: it rose ${wholePercent(matching.pct_up)} of the time, against ${wholePercent(others.pct_up)} in the other years.${few}`
 }
 
 // Theme bar colors are either `rgb(r, g, b)` (dark) or CSS names (light).
@@ -330,6 +343,7 @@ export const studyToQuery = study => buildStudyQuery({
   thenSymbol: study.then_symbol,
   thenResourceID: study.then_resourceID,
   focus: study.focus,
+  minMove: study.min_move,
 })
 
 // The ready question as a full sentence: symbol and windows named on both sides.
@@ -348,7 +362,9 @@ export const studyFollowUps = (study, query) => {
   if (!study || !query) return []
   const list = []
   const flip = study.condition === 'down' ? 'up' : 'down'
-  list.push({ id: 'flip', text: `What if ${query.whenSubject} was ${flip}?`, study: { ...study, condition: flip } })
+  list.push({ id: 'flip', text: `What if ${query.whenSubject} was ${conditionText(flip, query.minMove)}?`, study: { ...study, condition: flip } })
+  // A size limit can be dropped again: back to any loss or gain.
+  if (query.minMove) list.push({ id: 'size', text: `Any ${study.condition === 'down' ? 'loss' : 'gain'} at all`, study: { ...study, min_move: null } })
   const nextWhen = shiftWindow(study.when, 1)
   const nextThen = study.then ? shiftWindow(study.then, 1) : null
   if (nextWhen && (!study.then || nextThen)) {
@@ -408,7 +424,7 @@ const loadSession = () => {
 // CSV: one row per year of every study. Server values only, never prices.
 const CSV_HEADER = ['Question', 'Looking back', 'When symbol', 'When window', 'Then symbol', 'Then window',
   'Condition', 'Years', 'When year', 'Then year', 'When return %', 'Then return %', 'Matched',
-  'Then best gain %', 'Then worst drop %']
+  'Then best gain %', 'Then worst drop %', 'Size limit %']
 // A text cell that starts like a formula is made plain text for spreadsheets.
 export const csvCell = (value) => {
   if (value === null || value === undefined) return ''
@@ -423,7 +439,7 @@ export const studyCsv = (entries) => {
     ;(response.pairs || []).forEach(pair => rows.push([
       sentence, yearsLabel, query.whenSymbol, query.whenName, query.thenSymbol, query.thenName,
       query.condition, cycle, pair.when_year, pair.then_year, pair.when_return, pair.then_return,
-      pair.matched ? 'yes' : 'no', pair.then_mfe, pair.then_mae,
+      pair.matched ? 'yes' : 'no', pair.then_mfe, pair.then_mae, query.minMove ?? '',
     ]))
   })
   return rows.map(row => row.map(csvCell).join(',')).join('\r\n')
@@ -522,8 +538,12 @@ const PrintView = ({ entries }) => (
 // ---- Saved studies: the question and its settings, never numbers.
 const SAVED_FIELDS = ['when_symbol', 'when_resourceID', 'when_label', 'then_symbol', 'then_resourceID', 'then_label',
   'condition', 'when', 'then', 'years', 'since', 'pe']
-const SAME_FIELDS = ['when_symbol', 'when_resourceID', 'then_symbol', 'then_resourceID', 'condition', 'when', 'then', 'years', 'since', 'pe']
-export const savedStudyOf = study => Object.fromEntries(SAVED_FIELDS.map(key => [key, study[key] ?? null]))
+const SAME_FIELDS = ['when_symbol', 'when_resourceID', 'then_symbol', 'then_resourceID', 'condition', 'when', 'then', 'years', 'since', 'pe', 'min_move']
+// A size limit is kept only when set, so studies without one keep their old shape.
+export const savedStudyOf = study => ({
+  ...Object.fromEntries(SAVED_FIELDS.map(key => [key, study[key] ?? null])),
+  ...(cleanMinMove(study.min_move) ? { min_move: cleanMinMove(study.min_move) } : {}),
+})
 // The same question whatever the labels say ("since" missing = null; years as text).
 export const studyKey = study => JSON.stringify(SAME_FIELDS.map((key) => {
   const value = study?.[key] ?? null
@@ -883,8 +903,8 @@ export const StudyDialog = ({ onClose, UITheme, resourceID: chartResourceID, sym
     return studyChartGroups(pairs).map(group => ({
       ...group,
       title: group.key === 'matching'
-        ? `${ranQuery.whenSubject} was ${ranQuery.condition} (${group.indexes.length} ${yearsWord(group.indexes.length)})`
-        : `${ranQuery.whenSubject} was not ${ranQuery.condition} (${group.indexes.length} ${yearsWord(group.indexes.length)})`,
+        ? `${ranQuery.whenSubject} was ${condWord(ranQuery)} (${group.indexes.length} ${yearsWord(group.indexes.length)})`
+        : `${ranQuery.whenSubject} was not ${condWord(ranQuery)} (${group.indexes.length} ${yearsWord(group.indexes.length)})`,
       data: studyChartData(pairs, tc, selectedIndex, group.indexes),
       options: chartOptions(pairs, ranQuery, tc, setSelectedIndex, group.indexes, range),
     }))
@@ -995,7 +1015,7 @@ export const StudyDialog = ({ onClose, UITheme, resourceID: chartResourceID, sym
                           <p className="tw-study-saved-question">★ {item.question}</p>
                           {result && (
                             <p className="tw-study-saved-meta">
-                              {query.whenSubject} was {query.condition} in {result.matched_count} of {result.pair_count} years. {query.thenSubject} rose {wholePercent(matching?.pct_up)} of the time then, against {wholePercent(others?.pct_up)} in the other years.
+                              {query.whenSubject} was {condWord(query)} in {result.matched_count} of {result.pair_count} years. {query.thenSubject} rose {wholePercent(matching?.pct_up)} of the time then, against {wholePercent(others?.pct_up)} in the other years.
                             </p>
                           )}
                           {live && <p className="tw-study-saved-live">{met ? 'Condition met this year. ' : ''}{live}</p>}
@@ -1118,7 +1138,7 @@ export const StudyDialog = ({ onClose, UITheme, resourceID: chartResourceID, sym
                   )}
                   {response.small_sample && (
                     <p className="tw-study-notice" role="note">
-                      Only {response.matched_count} {yearsWord(response.matched_count)} matched. Treat this with care.
+                      Only {response.matched_count} {yearsWord(response.matched_count)} matched{ranQuery.minMove ? ` (${ranQuery.whenSubject} ${condWord(ranQuery)})` : ''}. Treat this with care.
                     </p>
                   )}
                   {liveLine && <p className="tw-study-live">{liveLine}</p>}
@@ -1162,8 +1182,8 @@ export const StudyDialog = ({ onClose, UITheme, resourceID: chartResourceID, sym
                     <>
                       <h4>{ranQuery.whenSubject} and {ranQuery.thenSubject}, Year by Year</h4>
                       <div className="tw-study-legend" aria-hidden="true">
-                        <span><i style={{ background: WHEN_MATCH_COLOR }} />{ranQuery.whenSubject} was {ranQuery.condition}</span>
-                        <span><i style={{ background: WHEN_OTHER_COLOR }} />{ranQuery.whenSubject} was not {ranQuery.condition}</span>
+                        <span><i style={{ background: WHEN_MATCH_COLOR }} />{ranQuery.whenSubject} was {condWord(ranQuery)}</span>
+                        <span><i style={{ background: WHEN_OTHER_COLOR }} />{ranQuery.whenSubject} was not {condWord(ranQuery)}</span>
                         <span><i style={{ background: tc.barGreen }} />{ranQuery.thenSubject} rose</span>
                         <span><i style={{ background: tc.barRed }} />{ranQuery.thenSubject} fell</span>
                       </div>

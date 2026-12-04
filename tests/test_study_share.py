@@ -177,3 +177,14 @@ def test_daily_limit(setup):
         assert _share(c, study=study).status_code == 200
     assert _share(c, study={**STUDY, 'years': '99'}).status_code == 429
     assert _share(c, study={**STUDY, 'years': '98'}, admin=True).status_code == 200
+
+
+def test_a_size_limited_study_shares_with_its_size(setup):
+    c, redis, calls = setup
+    plain = _share(c).get_json()['share']
+    sized = _share(c, study={**STUDY, 'min_move': 5}).get_json()
+    assert sized['already'] is False and sized['share']['id'] != plain['id']
+    assert calls['study'][-1]['min_move'] == '5' and 'min_move' not in calls['study'][0]
+    assert sized['share']['sentence'] == 'When CL was down more than 5% in November, what did CL do in December?'
+    record = json.loads(redis.data[share_key(sized['share']['id'])])
+    assert record['study']['min_move'] == 5 and record['text']['condition_text'] == 'down more than 5%'

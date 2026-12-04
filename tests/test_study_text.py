@@ -70,3 +70,18 @@ def test_never_and_single_year_wording():
     one = {'count': 1, 'up': 1, 'pct_up': 100.0, 'average': 2.5}
     text = study_text({**RESPONSE, 'matched_count': 1, 'summary': {'matching': one, 'others': None}}, study_query(STUDY))
     assert text['verdict'] == ['CL November was down in 1 of 20 years. In that 1 year, CL December rose 1 time (100%), average +2.50%.']
+
+
+def test_size_limit_wording_and_params():
+    query = study_query({**STUDY, 'then_symbol': 'XOM', 'then_resourceID': '2', 'min_move': 5})
+    text = study_text(RESPONSE, query)
+    assert text['sentence'] == 'When CL was down more than 5% in November, what did XOM do in December?'
+    assert text['verdict'][0].startswith('CL November was down more than 5% in 13 of 20 years.')
+    assert text['meaning'].startswith('When CL November was down more than 5%, XOM December')
+    assert text['live'].startswith('2026: CL November was down more than 5% (-14.28%).')
+    assert text['condition_text'] == 'down more than 5%'
+    assert study_params(query)['min_move'] == '5'
+    assert 'min_move' not in study_params(study_query(STUDY))
+    never = study_text({**RESPONSE, 'summary': {'matching': None, 'others': None}}, query)
+    assert never['verdict'] == ['CL November was never down more than 5% in these years.']
+    assert study_params(study_query({**STUDY, 'min_move': 2.5}))['min_move'] == '2.5'

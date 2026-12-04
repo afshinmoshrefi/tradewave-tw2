@@ -75,6 +75,11 @@ def auto_then_window(when):
             'toMonth': end_month, 'toDay': end_day}
 
 
+def condition_text(condition, min_move=None):
+    """'down', or 'down more than 5%' with a size limit (conditionText in React)."""
+    return '%s more than %g%%' % (condition, min_move) if min_move else condition
+
+
 def study_query(study):
     """A cleaned saved-study dict -> the query the dialog builds (buildStudyQuery)."""
     when = resolve_window(study['when'])
@@ -91,6 +96,8 @@ def study_query(study):
         'then_start': then['start'], 'then_days': then['days'],
         'years': int(study['years']), 'since': study.get('since'), 'pe': study.get('pe') or 'cons',
         'when_phrase': when['phrase'], 'then_phrase': then['phrase'],
+        'min_move': study.get('min_move'),
+        'condition_text': condition_text(study['condition'], study.get('min_move')),
     }
 
 
@@ -106,6 +113,8 @@ def study_params(query):
     }
     if query.get('since'):
         params['since'] = str(query['since'])
+    if query.get('min_move'):
+        params['min_move'] = '%g' % query['min_move']
     return params
 
 
@@ -132,11 +141,15 @@ def _times_word(count):
     return 'time' if count == 1 else 'times'
 
 
+def _cond(query):
+    return query.get('condition_text') or query['condition']
+
+
 def study_sentence(query):
     note = ', '.join(part for part in (CYCLE_NOTE.get(query['pe'], ''),
                                        'since %s' % query['since'] if query.get('since') else '') if part)
     text = 'When %s was %s %s, what did %s do %s?' % (
-        query['when_symbol'], query['condition'], query['when_phrase'],
+        query['when_symbol'], _cond(query), query['when_phrase'],
         query['then_symbol'], query['then_phrase'])
     return text + (' (%s)' % note if note else '')
 
@@ -145,10 +158,10 @@ def study_verdict(response, query):
     summary = response.get('summary') or {}
     matching, others = summary.get('matching'), summary.get('others')
     if not matching or not matching.get('count'):
-        return ['%s was never %s in these years.' % (query['when_subject'], query['condition'])]
+        return ['%s was never %s in these years.' % (query['when_subject'], _cond(query))]
     count = matching['count']
     lines = ['%s was %s in %s of %s years. In %s, %s rose %s %s (%s), average %s.' % (
-        query['when_subject'], query['condition'], response['matched_count'], response['pair_count'],
+        query['when_subject'], _cond(query), response['matched_count'], response['pair_count'],
         'that 1 year' if count == 1 else 'those %d years' % count, query['then_subject'],
         matching['up'], _times_word(matching['up']), whole_percent(matching.get('pct_up')),
         signed_percent(matching.get('average')))]
@@ -171,7 +184,7 @@ def study_meaning(response, query):
     fewest = min(matching['count'], others['count'])
     few = (' One group has only %d years, so this is a weak signal.' % fewest) if fewest < 8 else ''
     return 'When %s was %s, %s %s: it rose %s of the time, against %s in the other years.%s' % (
-        query['when_subject'], query['condition'], query['then_subject'], tilt,
+        query['when_subject'], _cond(query), query['then_subject'], tilt,
         whole_percent(matching['pct_up']), whole_percent(others['pct_up']), few)
 
 
@@ -184,7 +197,7 @@ def study_live_line(live, query):
     if live['when_state'] == 'running':
         return '%s%s is still under way.' % (prefix, query['when_subject'])
     when_return = ' (%s)' % signed_percent(live['when_return']) if _is_number(live.get('when_return')) else ''
-    met = ('was not %s' if live.get('condition_met') is False else 'was %s') % query['condition']
+    met = ('was not %s' if live.get('condition_met') is False else 'was %s') % _cond(query)
     then_text = '%s has not started yet.' % query['then_subject']
     if live['then_state'] == 'running':
         so_far = (' (%s so far)' % signed_percent(live['then_return'])
@@ -216,4 +229,6 @@ def study_text(response, query):
         'live': study_live_line(response.get('live'), query),
         'when_subject': query['when_subject'],
         'then_subject': query['then_subject'],
+        # Only a size-limited study needs it (the shared page's column header and card).
+        **({'condition_text': _cond(query)} if query.get('min_move') else {}),
     }
