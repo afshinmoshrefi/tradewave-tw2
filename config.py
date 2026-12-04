@@ -699,6 +699,18 @@ level_access_hierarchy = {
 }
 
 admin_levels        = ['0','1','2','3','4','5','6','7','8','9','10','11','12','13','16']  # admins see everything
+
+# Ask a Question (/Study) belief checks - owner decision 2026-12-04. These widen ONLY
+# the Study endpoint; the Wave Viewer, scanner and every other endpoint keep the gates
+# above. A study whose markets are all in the plan and date-unlocked runs as today.
+# Otherwise:
+#   * levels in STUDY_ANY_MARKET_LEVELS (Navigator '2', Analyst '4'/'5') may study ANY
+#     market inside Ask a Question, unlimited;
+#   * every other non-admin level (free Explorer '1') gets FREE_BELIEF_CHECKS_PER_WEEK
+#     studies per ISO week on ANY market (Redis db0 tw:study_free_checks:<user>:<YYYY-Www>).
+# Change 3 -> 5 here; the appserver reads it per request (restart to load a new value).
+FREE_BELIEF_CHECKS_PER_WEEK = 3
+STUDY_ANY_MARKET_LEVELS = ('2', '4', '5')
 non_loggedin_levels = ['0','1','2','3','4','5','6','7','8','9','10','11','12','13','16']  # anonymous-visible resource list
 
 

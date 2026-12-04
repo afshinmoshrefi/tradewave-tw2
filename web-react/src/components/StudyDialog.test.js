@@ -429,6 +429,8 @@ test('saved studies: Save the answer, see it on the first screen with this year,
   expect(await within(region).findByText(/rose 46% of the time then, against 71% in the other years/)).toBeInTheDocument()
   expect(within(region).getByText(/^Condition met this year\. 2026: CL November was down/)).toBeInTheDocument()
   expect(twFetch).toHaveBeenCalledTimes(1)
+  // The card refresh is a preview: the server never spends a free belief check on it.
+  expect(lastParams().get('preview')).toBe('1')
   fireEvent.click(within(region).getByRole('button', { name: 'Run' }))
   expect(await screen.findByText('When CL was down in November, what did CL do in December?', { selector: '.tw-study-question-text' })).toBeInTheDocument()
   expect(twFetch).toHaveBeenCalledTimes(1)
@@ -503,4 +505,35 @@ test('a worst-dip question adds the engine MAE of each matching year, and the de
   expect(studyPathLine({ pairs }, mfe)).toBe('SPX December best gain in those years: 2018 +1.20%, 2021 +4.90%. The biggest gain was +4.90% in 2021.')
   const plain = buildStudyQuery({ condition: 'down', when, then: null, years: '20', pe: 'cons', whenSymbol: 'SPX', focus: 'bogus' })
   expect(studyPathLine({ pairs }, plain)).toBe('')
+})
+
+test('a free belief check shows how many are left, and a used-up week shows the plans link', async () => {
+  twFetch.mockResolvedValueOnce(ok({ ...fixture, access: { mode: 'free_check', free_checks_left: 2, free_checks_per_week: 3 } }))
+  renderDialog()
+  fireEvent.click(screen.getByRole('button', { name: 'When CL was down in November, what did CL do in December?' }))
+  expect(await screen.findByText('Free belief checks left this week: 2 of 3.')).toBeInTheDocument()
+  expect(lastParams().get('preview')).toBeNull()
+
+  twFetch.mockResolvedValueOnce({ ok: false, status: 403, json: async () => ({
+    error: 'You used your 3 free belief checks this week. Upgrade for unlimited checks.',
+    free_checks_left: 0, free_checks_per_week: 3, upgrade: true,
+  }) })
+  fireEvent.click(screen.getByRole('button', { name: 'Election years only' }))
+  const alert = await screen.findByRole('alert')
+  expect(alert).toHaveTextContent('You used your 3 free belief checks this week. Upgrade for unlimited checks.')
+  const link = within(alert).getByRole('link', { name: 'See plans' })
+  expect(link).toHaveAttribute('href', '/pricing')
+  expect(screen.queryByText(/Free belief checks left this week/)).not.toBeInTheDocument()
+})
+
+test('a paid plan answer shows no free-checks line, and other errors get no plans link', async () => {
+  twFetch.mockResolvedValueOnce(ok({ ...fixture, access: { mode: 'any_market', free_checks_left: null, free_checks_per_week: 3 } }))
+  renderDialog()
+  fireEvent.click(screen.getByRole('button', { name: 'When CL was down in November, what did CL do in December?' }))
+  await screen.findAllByTestId('study-chart')
+  expect(screen.queryByText(/Free belief checks left this week/)).not.toBeInTheDocument()
+  twFetch.mockResolvedValueOnce({ ok: false, status: 503, json: async () => ({ error: 'Free belief checks are not available right now. Please try again in a minute.' }) })
+  fireEvent.click(screen.getByRole('button', { name: 'Election years only' }))
+  const alert = await screen.findByRole('alert')
+  expect(within(alert).queryByRole('link')).not.toBeInTheDocument()
 })

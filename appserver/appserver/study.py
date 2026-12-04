@@ -3,34 +3,55 @@
 "When SYMBOL was DOWN (or UP) in the WHEN window, what did it do in the THEN window?"
 
 Calculation authority: every return and every statistic comes from the ChartData4
-engine, called in-process with the caller's own token so plan, market and year
-limits apply unchanged. This module only:
+engine, called in-process. This module only:
   * picks the years whose WHEN return matched the condition (sign test on the
     engine's own per-year return), and
   * asks ChartData4 for the THEN statistics of those years (``entry_years``).
 It never computes a return, average, median or win rate itself.
+
+Access (free belief checks, owner decision 2026-12-04). Each request gets one mode,
+decided here from the markets on BOTH sides and never from a client parameter:
+  * 'plan'       every market is in the plan and date-unlocked (or admin): the engine
+                 runs with the caller's own token, so ChartData4's gates apply unchanged.
+  * 'any_market' level in config.STUDY_ANY_MARKET_LEVELS: any market, unlimited.
+  * 'free_check' any other level: any market, config.FREE_BELIEF_CHECKS_PER_WEEK per
+                 ISO week, counted in Redis db0 under tw:study_free_checks:<user>:<YYYY-Www>.
+For the last two the engine runs with a grant token minted per engine call (caller
+claims, user_level '6', study_grant True, 60 s). It lives only inside engine(): it is
+never returned or logged, and check_for_token refuses any HTTP request that carries it.
 """
 
 import datetime as dt
 import inspect
+import logging
 import re
 from urllib.parse import urlencode
 
 import jwt
 from flask import jsonify, request
 
+from tw_events import emit
+
+log = logging.getLogger(__name__)
+
 CONDITIONS = ('down', 'up')
 PE_VALUES = ('cons', 'pe0', 'pe1', 'pe2', 'pe3')
 SMALL_SAMPLE_YEARS = 8
 MMDD = re.compile(r'^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
 SYMBOL = re.compile(r'^[A-Z0-9.^_=-]{1,32}$')
+FREE_CHECK_KEY = 'tw:study_free_checks:%s:%d-W%02d'
+FREE_CHECK_TTL_SECONDS = 8 * 24 * 3600
+GRANT_LEVEL = '6'
+GRANT_SECONDS = 60
+TRY_AGAIN = 'Free belief checks are not available right now. Please try again in a minute.'
 
 
 class StudyError(Exception):
-    def __init__(self, message, status=400):
+    def __init__(self, message, status=400, extra=None):
         super().__init__(message)
         self.message = message
         self.status = status
+        self.extra = extra or {}
 
 
 def _window_date(year, mmdd):
@@ -97,10 +118,31 @@ def _row_values(row):
             'completed': bool(row.get('completed')), 'placeholder': placeholder}
 
 
-def register_study(app, *, config, check_for_token, limiter, chart_data,
-                   market_today, is_date_locked):
+def free_check_key(user, today):
+    iso = today.isocalendar()
+    return FREE_CHECK_KEY % (user, iso[0], iso[1])
 
-    def engine(token, resource_id, entry_date, symbol, days, years, **query):
+
+def register_study(app, *, config, check_for_token, limiter, chart_data,
+                   market_today, is_date_locked, redis_db=None):
+
+    def grant_token(claims):
+        """A 60 s engine token for one in-process ChartData4 call. Same signing as the
+        caller's token; Strategist scope so ChartData4 does not re-refuse the market."""
+        now = dt.datetime.now(dt.timezone.utc)
+        grant = dict(claims)
+        grant.update({'user_level': GRANT_LEVEL, 'is_admin': False, 'study_grant': True,
+                      'aud': 'tw2-appserver', 'iss': 'tw2-web',
+                      'iat': now, 'exp': now + dt.timedelta(seconds=GRANT_SECONDS)})
+        grant.pop('nbf', None)
+        return jwt.encode(grant, app.config['SECRET_KEY'], algorithm='HS256')
+
+    def engine(access, resource_id, entry_date, symbol, days, years, **query):
+        # access = (caller token, caller claims, mode). The grant token is minted here,
+        # per call, and goes only into this in-process request context.
+        token, claims, mode = access
+        if mode != 'plan':
+            token = grant_token(claims)
         path = '/?' + urlencode({'token': token, 'exact_window': '1',
                                  'comparison_direction': 'long', **query})
         with app.test_request_context(path):
@@ -124,6 +166,49 @@ def register_study(app, *, config, check_for_token, limiter, chart_data,
             raise StudyError('Studies need a plan with unlocked dates for this market.', 403)
         return rows, payload.get('stats') or {}, echo
 
+    def access_mode(level, admin, markets):
+        if admin or all(m in config.level_access_hierarchy.get(level, [])
+                        and not is_date_locked(level, m, admin) for m in markets):
+            return 'plan'
+        if level in tuple(config.STUDY_ANY_MARKET_LEVELS):
+            return 'any_market'
+        return 'free_check'
+
+    def refund(key):
+        try:
+            redis_db.decr(key)
+        except Exception:
+            log.warning('study: free check refund failed', exc_info=True)
+
+    def spend_free_check(user, level, per_week, today):
+        """Take one free check atomically. Returns (key, checks left). Fails closed."""
+        if redis_db is None:
+            raise StudyError(TRY_AGAIN, 503)
+        key = free_check_key(user, today)
+        try:
+            used = int(redis_db.incr(key))
+        except Exception:
+            log.warning('study: free check counter unavailable', exc_info=True)
+            emit('study_blocked_plan', user_id=user, reason='quota_unavailable', level=level)
+            raise StudyError(TRY_AGAIN, 503)
+        try:
+            if used == 1:
+                redis_db.expire(key, FREE_CHECK_TTL_SECONDS)
+        except Exception:
+            log.warning('study: free check expiry failed', exc_info=True)
+            refund(key)
+            emit('study_blocked_plan', user_id=user, reason='quota_unavailable', level=level)
+            raise StudyError(TRY_AGAIN, 503)
+        if used > per_week:
+            refund(key)
+            emit('free_checks_exhausted', user_id=user, level=level, per_week=per_week)
+            emit('study_blocked_plan', user_id=user, reason='free_checks_exhausted', level=level)
+            raise StudyError(
+                'You used your %d free belief checks this week. Upgrade for unlimited checks.'
+                % per_week, 403,
+                {'free_checks_left': 0, 'free_checks_per_week': per_week, 'upgrade': True})
+        return key, per_week - used
+
     @app.route('/Study', methods=['GET'])
     @check_for_token
     @limiter.limit('20/minute')
@@ -131,7 +216,7 @@ def register_study(app, *, config, check_for_token, limiter, chart_data,
         try:
             return _run_study()
         except StudyError as exc:
-            return jsonify({'error': exc.message}), exc.status
+            return jsonify({'error': exc.message, **exc.extra}), exc.status
 
     def _run_study():
         args = request.args
@@ -141,17 +226,16 @@ def register_study(app, *, config, check_for_token, limiter, chart_data,
                                 audience='tw2-appserver', issuer='tw2-web')
         except jwt.InvalidTokenError:
             raise StudyError('Please sign in again.', 401)
+        if claims.get('study_grant'):   # an engine grant is never a caller credential
+            raise StudyError('Please sign in again.', 401)
         level = str(claims.get('user_level', '1'))
         admin = bool(claims.get('is_admin'))
+        user = str(claims.get('user') or '')
 
         def market(value):
             value = str(value)
             if value not in config.exchange_mapping:
                 raise StudyError('Choose a market.')
-            if not admin and value not in config.level_access_hierarchy.get(level, []):
-                raise StudyError('This market is not included in your plan.', 403)
-            if is_date_locked(level, value, admin):
-                raise StudyError('Studies need a plan with unlocked dates for this market.', 403)
             return value
 
         resource_id = market(args.get('resourceID', ''))
@@ -198,10 +282,42 @@ def register_study(app, *, config, check_for_token, limiter, chart_data,
         when_start, then_start, offset = plan_windows(today, when_mmdd, when_days,
                                                       then_mmdd, then_days)
 
+        # Access is decided only after every input is valid, so a typo never costs a check.
+        mode = access_mode(level, admin, (resource_id, then_resource_id))
+        per_week = int(config.FREE_BELIEF_CHECKS_PER_WEEK)
+        key, left = None, None
+        if mode == 'free_check':
+            if user in ('', '0'):
+                emit('study_blocked_plan', reason='signin_required', level=level)
+                raise StudyError('Sign in to use your free belief checks.', 403)
+            if args.get('preview') == '1':
+                # Saved-study cards refresh on open; they must never spend a check.
+                raise StudyError('Run this study to use a free belief check.', 403,
+                                 {'preview': True})
+            key, left = spend_free_check(user, level, per_week, today)
+        try:
+            body = answer((token, claims, mode), resource_id, symbol, then_resource_id,
+                          then_symbol, condition, pe, years, since, when_start, when_days,
+                          then_start, then_days, offset)
+        except BaseException:
+            if key is not None:
+                refund(key)
+            raise
+        body['access'] = {'mode': mode, 'free_checks_left': left,
+                          'free_checks_per_week': per_week}
+        emit('study_run', user_id=user, mode=mode, level=level, pair_count=body['pair_count'])
+        if mode == 'free_check':
+            emit('free_check_used', user_id=user, left=left, per_week=per_week)
+        response = jsonify(body)
+        response.headers['Cache-Control'] = 'private, no-store'
+        return response
+
+    def answer(access, resource_id, symbol, then_resource_id, then_symbol, condition, pe,
+               years, since, when_start, when_days, then_start, then_days, offset):
         # A cycle count includes this year when it is a cycle year, and this year is
         # not finished; ask for one more and keep the last `years` finished ones.
         when_years_value = str(years) if pe == 'cons' else '%s-%d' % (pe, min(100, years + 1))
-        when_rows, _, when_echo = engine(token, resource_id, when_start, symbol,
+        when_rows, _, when_echo = engine(access, resource_id, when_start, symbol,
                                          when_days, when_years_value)
         when_by_year = {}
         for row in when_rows:
@@ -214,7 +330,7 @@ def register_study(app, *, config, check_for_token, limiter, chart_data,
 
         # THEN rows cover every completed WHEN year (shifted by the offset).
         then_span = max(2, then_start.year - (completed_when[0] + offset))
-        then_rows, _, _ = engine(token, then_resource_id, then_start, then_symbol, then_days,
+        then_rows, _, _ = engine(access, then_resource_id, then_start, then_symbol, then_days,
                                  then_span)
         then_by_year = {}
         for row in then_rows:
@@ -257,7 +373,7 @@ def register_study(app, *, config, check_for_token, limiter, chart_data,
         def group_stats(then_years):
             if not then_years:
                 return None
-            _, stats, _ = engine(token, then_resource_id, then_start, then_symbol, then_days, then_span,
+            _, stats, _ = engine(access, then_resource_id, then_start, then_symbol, then_days, then_span,
                                  entry_years=','.join(str(y) for y in then_years))
             return summarize(stats)
 
@@ -268,7 +384,7 @@ def register_study(app, *, config, check_for_token, limiter, chart_data,
             'others': group_stats(other_years),
             'all': group_stats([p['then_year'] for p in pairs]),
         }
-        response = jsonify({
+        return {
             'request': {
                 'resourceID': resource_id, 'symbol': symbol, 'condition': condition,
                 'then_resourceID': then_resource_id, 'then_symbol': then_symbol,
@@ -293,6 +409,4 @@ def register_study(app, *, config, check_for_token, limiter, chart_data,
                 'The election-cycle filter uses the year the WHEN window starts. '
                 'Years still in progress are never included. History only, not a forecast.'
             ),
-        })
-        response.headers['Cache-Control'] = 'private, no-store'
-        return response
+        }

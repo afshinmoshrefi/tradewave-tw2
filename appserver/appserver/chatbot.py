@@ -186,6 +186,8 @@ def check_for_token(func):
             ip, ua = _client_meta()
             logging.warning("chatbot.check_for_token: invalid token ip=%s ua=%s", ip, ua)
             return jsonify({'message': 'invalid token'}), 401
+        if data.get('study_grant'):   # a /Study engine grant is never a request credential
+            return jsonify({'message': 'invalid token'}), 401
         # Stash for the wrapped route - resolve user_id once, here.
         from flask import g
         g.chatbot_jwt = data
