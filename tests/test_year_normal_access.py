@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).parents[1] / 'appserver/appserver'))
 
 import study  # noqa: E402
 from study import free_check_key, register_study  # noqa: E402
+from month_rank import MonthRankError, register_month_rank  # noqa: E402
 from year_normal import YearNormalError, register_year_normal  # noqa: E402
 
 pytestmark = pytest.mark.unit
@@ -81,7 +82,8 @@ def _engine(calls, fail=False):
                  'completed': True} for y in range(2016, 2026)]
         rows.append({'year': 2026, 'pct': '3.5,4,-6.5', 'price': '1,1', 'completed': False})
         entry = '2026-03-01' if level == '1' and not claims.get('is_admin') else date
-        return jsonify({'ChartData4': rows, 'request': {'entry_date': entry}})
+        stats = {'Num Winners': '6', 'Num Losers': '4', 'Avg Profit - All': '1.0'}
+        return jsonify({'ChartData4': rows, 'stats': stats, 'request': {'entry_date': entry}})
     return chart_data
 
 
@@ -111,6 +113,7 @@ def make(events):
                 is_date_locked=lambda level, rid, admin: not admin and level == '1',
                 redis_db=redis_db)
         register_year_normal(app, chart_data=chart_data, market_today=lambda: TODAY)
+        register_month_rank(app, chart_data=chart_data, market_today=lambda: TODAY)
         return app, calls
     return build
 
@@ -328,3 +331,50 @@ def test_chat_year_normal_followup_spends_a_check(make, monkeypatch):
     assert route is not None and route[0] == 'reply'
     assert 'Free belief checks left this week: 2 of 3.' in route[1]
     assert redis_db.data[KEY] == 1 and calls[0]['rid'] == '2'
+
+
+# ---- month ranking on the same free checks ------------------------------------------------
+
+def _rank(app, level='1', user='free1', rid='5', symbol='SPX'):
+    token, claims = _verified(level, user)
+    with app.app_context():
+        return app.extensions['tw_month_rank'](token, claims, rid, symbol)
+
+
+def test_free_user_month_rank_spends_one_check_for_twelve_calls(make, events):
+    redis_db = FakeRedis()
+    app, calls = make(redis_db=redis_db)
+    out = _rank(app)
+    assert len(out['ranked']) == 12 and len(calls) == 12
+    assert out['access'] == {'mode': 'free_check', 'free_checks_left': 2,
+                             'free_checks_per_week': 3}
+    assert redis_db.data[KEY] == 1
+    assert all(c['claims']['study_grant'] is True for c in calls)
+    assert [p for n, p in events if n == 'free_check_used'] == [
+        {'left': 2, 'per_week': 3, 'source': 'month_rank'}]
+
+
+def test_month_rank_exhausted_is_the_upgrade_message(make):
+    redis_db = FakeRedis()
+    redis_db.data[KEY] = 3
+    app, calls = make(redis_db=redis_db)
+    with pytest.raises(MonthRankError) as err:
+        _rank(app)
+    assert err.value.code == 'exhausted' and 'Upgrade' in err.value.message
+    assert calls == []
+
+
+def test_month_rank_engine_failure_refunds(make):
+    redis_db = FakeRedis()
+    app, _ = make(redis_db=redis_db, fail=True)
+    with pytest.raises(MonthRankError):
+        _rank(app)
+    assert redis_db.data[KEY] == 0
+
+
+def test_month_rank_plan_user_uses_own_token(make):
+    redis_db = FakeRedis()
+    app, calls = make(redis_db=redis_db)
+    out = _rank(app, level='6', user='pro1')
+    assert out['access']['mode'] == 'plan' and redis_db.data == {}
+    assert not calls[0]['claims'].get('study_grant')

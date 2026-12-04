@@ -1377,7 +1377,7 @@ def test_correct_win_count_does_not_mask_wrong_average_or_sharpe():
 
     assert "8 of the last 10" in fixed
     assert "avg +4.2%" in fixed
-    assert "Sharpe 1.10" in fixed
+    assert "Sharpe" not in fixed     # the plain line carries no Sharpe (2026-12-04)
     assert "+12%" not in fixed
     assert "9.9" not in fixed
 

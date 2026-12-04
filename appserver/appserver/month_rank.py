@@ -1,5 +1,9 @@
 """'Which month is best / is September really the worst?' (Tara, 2026-12-04).
 
+Access (owner decision 2026-12-04): the same weekly free belief checks as Ask a Question
+(belief_access.py). One ranking (twelve engine calls) spends ONE free check, refunded if
+no answer comes back.
+
 Calculation authority: every number comes from ChartData4, one exact-window engine call
 per calendar month (the caller's own token, in-process, so plan and date rules apply).
 This module only SORTS the twelve engine results and COUNTS winners the engine reports.
@@ -11,13 +15,20 @@ import datetime as dt
 import inspect
 from urllib.parse import urlencode
 
+from belief_access import BeliefAccessError, acquire
+
+SOURCE = 'month_rank'
+
 MONTH_NAMES = [calendar.month_name[i] for i in range(1, 13)]
 
 
 class MonthRankError(Exception):
-    def __init__(self, code):
+    def __init__(self, code, message=None):
         super().__init__(code)
-        self.code = code          # 'plan' | 'locked' | 'no_data' | 'engine'
+        # 'plan' | 'locked' | 'no_data' | 'engine'
+        # | 'signin' | 'exhausted' | 'unavailable' (free belief checks)
+        self.code = code
+        self.message = message    # user-facing text for the free-check codes
 
 
 def _num(text):
@@ -69,10 +80,11 @@ def rank_months(rows):
 
 def register_month_rank(app, *, chart_data, market_today):
 
-    def one_month(token, resource_id, symbol, month, years, today):
+    def one_month(grant, resource_id, symbol, month, years, today):
         start = month_entry_date(month, today)
         days = calendar.monthrange(start.year, month)[1]
-        path = '/?' + urlencode({'token': token, 'exact_window': '1',
+        # A fresh token per call: a free/any-market grant lives only 60 s.
+        path = '/?' + urlencode({'token': grant.engine_token(), 'exact_window': '1',
                                  'comparison_direction': 'long'})
         with app.test_request_context(path):
             result = inspect.unwrap(chart_data)(str(resource_id), start.isoformat(), symbol,
@@ -87,11 +99,24 @@ def register_month_rank(app, *, chart_data, market_today):
             raise MonthRankError('locked')
         return summarize_month(month, payload)
 
-    def month_rank(token, resource_id, symbol, years=20):
+    def month_rank(token, claims, resource_id, symbol, years=20):
+        """`token`/`claims` = the caller's verified token and decoded claims.
+        Returns {'ranked': [...], 'access': {...}}."""
+        resource_id = str(resource_id)
         today = market_today()
-        # Sequential on purpose: ~3.6 s for SPX on dev, and the engine shares caches.
-        return rank_months([one_month(token, resource_id, symbol, m, years, today)
-                            for m in range(1, 13)])
+        try:
+            grant = acquire(app, token, claims, resource_id, SOURCE)
+        except BeliefAccessError as exc:
+            raise MonthRankError(exc.code, exc.message)
+        try:
+            # Sequential on purpose: ~3.6 s for SPX on dev, and the engine shares caches.
+            ranked = rank_months([one_month(grant, resource_id, symbol, m, years, today)
+                                  for m in range(1, 13)])
+        except BaseException:
+            grant.release()
+            raise
+        grant.note_used(SOURCE)
+        return {'ranked': ranked, 'access': grant.info()}
 
     app.extensions['tw_month_rank'] = month_rank
     return month_rank
@@ -108,7 +133,7 @@ def _month_phrase(row):
                                                   row['last_year'])
 
 
-def format_month_rank(ranked, label, month=None):
+def format_month_rank(ranked, label, month=None, access=None):
     """Format A style answer: verdict first, compact table, plain rule line, disclaimer."""
     if month:
         pos = next(i for i, r in enumerate(ranked, 1) if r['month'] == month)
@@ -129,6 +154,10 @@ def format_month_rank(ranked, label, month=None):
         for r in ranked)
     table = ('<table><thead><tr><th>Month</th><th>Rose</th><th>Average</th><th>Worst year</th>'
              '</tr></thead><tbody>%s</tbody></table>' % body)
-    return '<br>'.join([head, table,
-                        '<small>Ranked by years up, then by average return.</small>',
-                        '<small>Past results, not a forecast.</small>'])
+    lines = [head, table, '<small>Ranked by years up, then by average return.</small>',
+             '<small>Past results, not a forecast.</small>']
+    access = access or {}
+    if access.get('mode') == 'free_check' and access.get('free_checks_left') is not None:
+        lines.append('<small>Free belief checks left this week: %d of %d.</small>'
+                     % (access['free_checks_left'], access['free_checks_per_week']))
+    return '<br>'.join(lines)

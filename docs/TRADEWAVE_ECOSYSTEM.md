@@ -261,6 +261,12 @@ Tara belief value (2026-12-04, Tara deep dive; brief + research + Fable session 
   worst completed year; only SORTS (years up share, tie-break engine average). Chat matches
   `_MONTH_RANK_RE` (not "how did SPX do in September?"), symbol = named > loaded > SPX, trace
   `month_rank`, event `tara_month_rank`; "what about gold?" after the answer reruns it.
+  Access = the SAME free-check rule as year-normal, shared in `belief_access.py`
+  (`acquire()` -> plan / any_market / free_check): ONE ranking (12 engine calls) spends ONE
+  free check, refunded on any failure; a fresh grant token per engine call (60 s life).
+  `tw_month_rank(token, claims, rid, symbol, years)` returns `{'ranked', 'access'}`.
+- Deterministic evidence line (`tara_gateway._announce_line`): record + average only. No Sharpe
+  and no "Requested chart setup:" prefix (2026-12-04).
 - Prompt rules in `build_system_prompt`: BELIEF CHECKS (never say a two-window conditional
   cannot be tested; end with "Test this: When ... ?") and DATA ANSWER SHAPE (count+years first,
   no Sharpe/TWR/Trend/buy-and-hold noise unless asked).

@@ -21,7 +21,7 @@ import datetime as dt
 import inspect
 from urllib.parse import urlencode
 
-from study import StudyError
+from belief_access import BeliefAccessError, acquire
 
 
 class YearNormalError(Exception):
@@ -80,32 +80,6 @@ SOURCE = 'year_normal'
 
 def register_year_normal(app, *, chart_data, market_today):
 
-    def _access(claims, resource_id):
-        """(access object or None, mode, key, left). Spends a check for 'free_check'."""
-        access = app.extensions.get('tw_study_access')
-        if access is None:          # no /Study rules registered: the caller's own plan only
-            return None, 'plan', None, None
-        if not access.market_ok(resource_id):
-            raise YearNormalError('no_data')
-        try:
-            mode = access.mode(claims, (resource_id,))
-        except StudyError as exc:
-            raise YearNormalError('signin', exc.message)
-        if mode != 'free_check':
-            return access, mode, None, None
-        level = str(claims.get('user_level', '1'))
-        user = str(claims.get('user') or '')
-        if user in ('', '0'):
-            access.note('study_blocked_plan', None, reason='signin_required', level=level,
-                        source=SOURCE)
-            raise YearNormalError('signin', 'Sign in to use your free belief checks.')
-        try:
-            key, left = access.spend(user, level, source=SOURCE)
-        except StudyError as exc:
-            code = 'exhausted' if exc.extra.get('upgrade') else 'unavailable'
-            raise YearNormalError(code, exc.message)
-        return access, mode, key, left
-
     def year_normal(token, claims, resource_id, symbol, start=None, years=100):
         """`token` and `claims` must be the caller's verified token and its decoded claims."""
         claims = dict(claims or {})
@@ -115,25 +89,21 @@ def register_year_normal(app, *, chart_data, market_today):
         days = (today - start).days + 1
         if days < 2:
             raise YearNormalError('no_data')
-        access, mode, key, left = _access(claims, resource_id)
         try:
-            out = _run(access, mode, token, claims, resource_id, symbol, start, today,
-                       days, years)
+            grant = acquire(app, token, claims, resource_id, SOURCE)
+        except BeliefAccessError as exc:
+            raise YearNormalError(exc.code, exc.message)
+        try:
+            out = _run(grant, resource_id, symbol, start, today, days, years)
         except BaseException:
-            if key is not None:
-                access.refund(key)
+            grant.release()
             raise
-        per_week = access.per_week() if access is not None else None
-        out['access'] = {'mode': mode, 'free_checks_left': left,
-                         'free_checks_per_week': per_week}
-        if mode == 'free_check':
-            access.note('free_check_used', str(claims.get('user') or ''), left=left,
-                        per_week=per_week, source=SOURCE)
+        out['access'] = grant.info()
+        grant.note_used(SOURCE)
         return out
 
-    def _run(access, mode, token, claims, resource_id, symbol, start, today, days, years):
-        engine_token = token if access is None else access.engine_token(token, claims, mode)
-        path = '/?' + urlencode({'token': engine_token, 'exact_window': '1',
+    def _run(grant, resource_id, symbol, start, today, days, years):
+        path = '/?' + urlencode({'token': grant.engine_token(), 'exact_window': '1',
                                  'comparison_direction': 'long'})
         with app.test_request_context(path):
             result = inspect.unwrap(chart_data)(resource_id, start.isoformat(), symbol,

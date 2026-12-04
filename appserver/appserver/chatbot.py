@@ -1485,7 +1485,8 @@ def _month_rank_reply(user_message, target=None, wave_viewer=None):
     """The deterministic ranking answer, or None to let Tara answer normally."""
     month_rank = current_app.extensions.get('tw_month_rank')
     token = getattr(g, 'chatbot_token', None)
-    if not month_rank or not token:
+    claims = getattr(g, 'chatbot_jwt', None)
+    if not month_rank or not token or not isinstance(claims, dict):
         return None
     text = user_message or ''
     if target is None:
@@ -1499,12 +1500,14 @@ def _month_rank_reply(user_message, target=None, wave_viewer=None):
     month = ([m.lower()[:3] for m in MONTH_NAMES].index(found.group(1).lower()[:3]) + 1
              if found else None)
     try:
-        ranked = month_rank(token, market, ticker, _month_rank_lookback(text))
-        return format_month_rank(ranked, label, month)
+        out = month_rank(token, claims, market, ticker, _month_rank_lookback(text))
+        return format_month_rank(out['ranked'], label, month, out['access'])
     except MonthRankError as err:
         if err.code in ('plan', 'locked'):
             return ('Ranking the months for %s needs a plan that includes it. Paid plans show '
                     'every month side by side.' % label)
+        if err.code in ('signin', 'exhausted', 'unavailable') and err.message:
+            return err.message
         return None
     except Exception:
         logging.getLogger(__name__).warning('month rank failed', exc_info=True)

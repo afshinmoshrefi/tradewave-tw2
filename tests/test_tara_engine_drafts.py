@@ -536,7 +536,7 @@ def test_announce_line_has_a_form_without_english_words():
     card = {"symbol": "GC", "direction": "long", "headline": "GC long - Won 10/10 years, avg +5.2%",
             "stats": {"sharpe_ratio": 1.9}, "setup": {"entry_date": "2026-12-13", "hold_days": 51}}
     line = tg._announce_line("GC", card, neutral=True)
-    assert line == "<b>GC</b> long · Dec 13 to Feb 1 (51 days) · 10/10 · +5.2% · Sharpe 1.90."
+    assert line == "<b>GC</b> long · Dec 13 to Feb 1 (51 days) · 10/10 · +5.2%."
 
 
 def test_market_switch_is_queued_only_when_the_user_asks_for_the_table():
@@ -698,3 +698,11 @@ def test_empty_symbol_read_is_explained_as_what_happened(monkeypatch):
 def test_coin_names_resolve_to_the_listed_pair():
     named = {symbol: market for _pattern, symbol, market in research._NAMED_SECURITIES}
     assert named["BTC-USD"] == "16" and named["ETH-USD"] == "16"
+
+
+def test_announce_line_has_no_sharpe_and_no_setup_prefix():
+    card = {"symbol": "SPX", "direction": "long", "headline": "SPX long - Won 15/20 years, avg +1.0%",
+            "stats": {"sharpe_ratio": 0.2}, "setup": {"entry_date": "2026-12-01", "hold_days": 31}}
+    line = tg._announce_line("SPX", card)
+    assert "Sharpe" not in line and "Requested chart setup" not in line
+    assert "won 15 of the last 20" in line

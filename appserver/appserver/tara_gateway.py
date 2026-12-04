@@ -2590,9 +2590,8 @@ def _announce_line(sym, card, neutral=False):
             pieces.append("%d/%d" % (record[0], record[1]))
             if record[2] is not None:
                 pieces.append("%+.1f%%" % record[2])
-        ratio = _card_sharpe(card)
-        if ratio is not None:
-            pieces.append("Sharpe %.2f" % ratio)
+        # No Sharpe in the plain line (Tara deep dive 2026-12-04): users asked what
+        # happened, so the line is the record and the average only.
         return "<b>%s</b> %s." % (sym, " \u00b7 ".join(piece for piece in pieces if piece))
     hs = _card_headline_stats(card)
     st = card.get("stats") if isinstance(card.get("stats"), dict) else card
@@ -2617,9 +2616,6 @@ def _announce_line(sym, card, neutral=False):
                          else ("%d%% historical win rate" % round(wr * 100)))
         if isinstance(avg, (int, float)) and not isinstance(avg, bool):
             parts.append("avg %+.1f%%" % avg)
-    sharpe = _card_sharpe(card)
-    if sharpe is not None:
-        parts.append("Sharpe %.2f" % sharpe)
     stat = ", ".join(parts) if parts else (card.get("headline") or "the pattern")
     based = (" based on the last %d %s" % (n, _card_year_word(card))) if n else ""
     dirtxt = (" " + direction) if direction else ""
@@ -2815,7 +2811,7 @@ def _ensure_load_named(text, actions, cards, card_list, current_view=None):
             r"^(?:\s*<br\s*/?>\s*)+|(?:\s*<br\s*/?>\s*)+$", "", "".join(kept).strip(), flags=re.I)
         if not re.sub(r"<[^>]*>", " ", remainder).strip():
             return line
-        return ("" if neutral else "Requested chart setup: ") + line + "<br><br>" + remainder
+        return line + "<br><br>" + remainder
     if sym in text.upper():
         return text
     if text.strip():
