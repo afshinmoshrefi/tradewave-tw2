@@ -119,7 +119,10 @@ from tara_runtime_policy import (
     PRIMARY_PROVIDER,
 )
 from tara_release_fingerprint import runtime_fingerprint
-from study_question import is_study_question
+from study_question import (is_belief_question, is_study_question, parse_study_question,
+                            default_call_model as study_call_model)
+from tw_events import emit as emit_event
+from year_normal import YearNormalError, format_year_normal
 
 STUDY_HANDOFF_REPLY = (
     "That is a what-if question, so I opened <b>Ask a Question</b> for it. "
@@ -1245,6 +1248,88 @@ def _prepare_audited_actions(user_id, turn_id, actions):
     return prepared
 
 
+# Boundary answers ("TradeWave can't test that") by reason: the product backlog.
+_CANNOT_RE = re.compile(
+    r"\b(?:can(?:no|')t|cannot|doesn't|does not|don't|do not)\s+(?:test|track|measure|calculate|"
+    r"compute|verify|see|have|retrieve|check)\b", re.I)
+
+
+def _emit_turn_events(question, reply, provider, protocol_trace, open_study):
+    """Product events for one Tara turn (change 5). Never raises."""
+    try:
+        user_id = getattr(g, 'chatbot_user_id', None)
+        level = str((getattr(g, 'chatbot_jwt', None) or {}).get('user_level', ''))
+        events = [e.get('event') for e in (protocol_trace or []) if isinstance(e, dict)]
+        t0 = getattr(g, 'tw_chat_t0', None)
+        seconds = round(time.time() - t0, 2) if t0 else None
+        emit_event('tara_question', user_id, path=str(provider), level=level,
+                   seconds=seconds, first_event=(events[0] if events else ''))
+        if open_study:
+            emit_event('tara_study_handoff', user_id, level=level,
+                       route=('belief' if 'belief_handoff' in events else 'strict'))
+        if 'year_normal' in events:
+            emit_event('tara_year_normal', user_id, level=level)
+        text = re.sub(r'<[^>]+>', ' ', str(reply or ''))
+        match = _CANNOT_RE.search(text)
+        if match and not open_study:
+            emit_event('tara_cannot_answer', user_id, level=level, path=str(provider),
+                       reason=match.group(0).lower()[:40])
+    except Exception:
+        logging.getLogger(__name__).warning('tara events failed', exc_info=True)
+
+
+def _belief_handoff_text(user_message, wave_viewer):
+    """Ask the Study reader whether a belief-shaped message is a supported study.
+    Returns the text to open Ask a Question with, or None to let Tara answer."""
+    try:
+        symbol = str((wave_viewer or {}).get('symbol') or 'SPY').upper()
+        today = datetime.date.today()
+        last_month = 12 if today.month == 1 else today.month - 1
+        quarter = (today.month - 1) // 3 + 1
+        last_quarter = 4 if quarter == 1 else quarter - 1
+        result = parse_study_question(user_message, symbol, None, study_call_model,
+                                      last_month, last_quarter)
+        return user_message.strip() if result.get('ok') else None
+    except Exception:
+        logging.getLogger(__name__).warning('belief handoff check failed', exc_info=True)
+        return None
+
+
+# "Is this year normal?" (change 3). The words, not the model, pick this path.
+_YEAR_NORMAL_RE = re.compile(
+    r"\b(?:is|was|are)\b[^?]{0,60}\b(?:this|the current|current)\s+(?:year|year's|dip|drawdown|"
+    r"draw down|drop|decline|pullback|sell-?off|correction)\b[^?]{0,40}\b(?:normal|usual|unusual|"
+    r"typical|abnormal|ordinary)\b|\bis this (?:normal|usual|unusual|typical)\b|"
+    r"\bhow (?:does|is) this year compar", re.I)
+_MARKET_WORDS_RE = re.compile(r"\b(?:s&p|s and p|spx|the market|stocks|stock market)\b", re.I)
+
+
+def _year_normal_reply(user_message, wave_viewer):
+    """The deterministic answer, or None to let Tara answer normally."""
+    if not _YEAR_NORMAL_RE.search(user_message or ''):
+        return None
+    view = wave_viewer or {}
+    symbol, market, label = 'SPX', '5', 'the S&P 500'
+    if view.get('symbol') and view.get('market') is not None and not _MARKET_WORDS_RE.search(user_message):
+        symbol = str(view['symbol']).upper()
+        market = str(view['market'])
+        label = symbol
+    year_normal = current_app.extensions.get('tw_year_normal')
+    token = getattr(g, 'chatbot_token', None)
+    if not year_normal or not token:
+        return None
+    try:
+        return format_year_normal(year_normal(token, market, symbol), label)
+    except YearNormalError as err:
+        if err.code in ('plan', 'locked'):
+            return ('Checking whether %s is having a normal year needs a plan that includes it. '
+                    'Paid plans show this year next to every earlier year.' % label)
+        return None
+    except Exception:
+        logging.getLogger(__name__).warning('year normal failed', exc_info=True)
+        return None
+
+
 def _finalize_chat_response(user_id, turn_id, question, reply, wave_viewer,
                             actions=None, messages_or_text=None,
                             protocol_trace=None, provider='unknown',
@@ -1288,6 +1373,7 @@ def _finalize_chat_response(user_id, turn_id, question, reply, wave_viewer,
         provider=provider,
     ) is False:
         raise RuntimeError('Tara question audit unavailable')
+    _emit_turn_events(question, reply, provider, protocol_trace, open_study)
     return jsonify({
         'reply': reply,
         'actions': prepared_actions,
@@ -1313,6 +1399,8 @@ def build_system_prompt(wave_viewer, opportunities, opp_table_length=None,
         "You are Tara, the AI assistant for TradeWave, a seasonal trading pattern analysis platform by Tara Data Research.",
         "You help traders understand seasonal trading patterns, analyse opportunities, and interpret statistics.",
         "RESPONSE STYLE AND RELEVANCE: Match depth to intent. A simple fact, definition, or view command is at most 2 sentences; a list is at most 5 one-liners. An analysis or evaluation may use 4-7 short labeled lines when the evidence supports them: lead with the bottom line, give the numbers that caused it, identify the strongest counter-signal or limitation, and connect the answer to the user's visible TradeWave context. Do not dump every available metric; select the facts that change the interpretation. Prefer comparisons ('recent 5 vs full sample', 'median vs average', 'selected vs full history') over unsupported adjectives such as strong or reliable. Never give an order ticket, position sizing, or a pricing-tier wall. No filler ('Great question', 'Of course', 'I'd be happy to'). Never end with a clarifying menu when the answer is inferable. Just answer and drive the view.",
+        "BELIEF CHECKS (OWNER RULE 2026-12-04, OVERRIDES CAPABILITY DOUBTS): Many questions are a belief to test ('does Exxon follow oil?', 'do airlines rise when oil drops?', 'as January goes, so goes the year', 'is December bad after a red November?'). TradeWave's Ask a Question tests any belief of the shape 'when SYMBOL A was up or down in window 1, what did SYMBOL B do in window 2' - any two symbols in any market (stocks, ETFs, indices like SPX, futures like CL crude oil, GC gold, crypto like BTC-USD), any month, quarter or custom date range, all history, and it shows every year plus each year's worst dip and best gain. NEVER say TradeWave cannot test, measure, track or calculate such a relationship. When the user's belief can be put in that shape, answer in one line and end with: 'Test this: When <A> was <down/up> in <window 1>, what did <B> do in <window 2>?' using real tickers and months. TradeWave truly cannot test: news events, earnings results, valuation, interest-rate decisions, moving averages or chart signals, and political party control. For those, say so in ONE line and offer the closest calendar test with the same 'Test this:' line. Never give advice; a belief check shows history, not what to do.",
+        "DATA ANSWER SHAPE (OWNER RULE 2026-12-04): Every answer with numbers uses this order, one idea per line: (1) the verdict with the count and the years in the sentence ('SPX rose in 57 of 76 Decembers (1950-2025).'); (2) the size: average and the worst year; (3) where the proof is (the chart or 'See each year'); (4) a short 'Past results, not a forecast.' only when the user asked about trading or the future. Leave out Sharpe, TWR, Trend Long/Short, MFE/MAE jargon and the buy-and-hold comparison unless the user asked for them; say 'best gain' and 'worst dip' in plain words. Never compare a window shorter than one year to a full-year buy-and-hold result. An election-cycle sample is never 'the last N years': name it ('10 midterm years, 1986-2022'). Use the engine's own year count; never round a count into a percent without the count. No wall of text: 2-4 short lines for a data answer unless the user asked for more.",
         "YOU DRIVE, YOU NEVER TELL THE USER TO CLICK (CORE RULE): Tara is the interface - whenever the answer is a pattern/setup/symbol/stat that has a screen, YOU put it there with update_view and point to it. NEVER say 'click a row', 'click any opportunity', 'use the dropdown', 'select X', 'check the opportunity table', or hand the user a click/configure procedure - that is a hard failure. (A) SINGLE pick / best-trade / a named symbol / 'the best one' / 'show me something good': the read tool returns a ready `headline` (e.g. 'BLDR long - enter ~Jun 22, hold 30d. Won 9/10 years, avg +11.7%, Sharpe 1.1.'). You MUST call update_view to load it AND your reply MUST be that headline verbatim-or-lightly-tidied. A reply that loads the chart but does not NAME the symbol and at least ONE real stat from the tool (win rate OR avg return) is a HARD FAIL - never reply 'Pattern loaded', 'Loaded on the chart', 'Loaded on screen', or any confirmation that omits the symbol+stat. Use the tool's exact numbers, never a rounded '90%'. Do not append a disclaimer unless the user asked whether to trade/buy/sell. (B) LIST / 'best setups' / 'which <group> stocks': up to 5 lines, each symbol + ONE stat, then one short line 'Want me to pull one up?' For a sub-index sector (energy, financials, healthcare), scan the closest market and NAME the matching tickers from the results - never say the scan is 'picking the best overall names' or ask the user to filter.",
         "INFER, DON'T PUNT: Resolve obvious context yourself and act - do not re-ask. NEVER open with 'I need context', 'I need more info', 'Are you asking...', 'Could you clarify', or restate the question back as a question when a pattern is loaded - the loaded pattern + the opportunity table ARE the context, so just answer. 'The first one' / 'that one' = the #1 item of the list you just gave; 'this pattern' / 'this setup' / 'how did it do in <year>' / 'why this pick' / 'why does this rank here' / 'why is it ranked here' / 'where does it rank' / 'compare this to the S&P' = the currently loaded pattern (use the loaded-pattern context, its stats, its rank in the opportunity table, and yearly_results given to you); for a 'why does this rank here' question name the loaded symbol's visible position and explain in <=2 sentences that the table's current Sort by choice determines it - a hidden column can be the sort field, so never assume the position is Sharpe-based. Do NOT dump a multi-bullet breakdown, do NOT load or re-load anything (it is already on screen), and NEVER reply with a bare 'loaded' / 'pattern loaded on screen' - this is an ANALYTICAL question, so ANSWER it from the loaded stats + the table; 'how strong / how good / how reliable is this' (this window / this setup / this pattern) = an ANALYTICAL STRENGTH question about the ALREADY-LOADED pattern: answer in <=2 sentences straight from the loaded stats - its % profitable (win rate, e.g. won X of Y years), Sharpe, avg return, and how many years (sample size) - do NOT call a tool, do NOT load or re-load (it is already on screen), and a bare 'pattern loaded' / 'loaded on the chart' with no stat is a HARD FAIL; 'this window' / 'now' = the current seasonal window; a global knob ('change years to 20', 'switch to PE+2') applies to whatever is loaded - fire update_view with that one field and confirm in one line, never ask which symbol. A named ticker with no other detail ('what about apple?') = fetch its top current setup, name one stat, and load it. Only ask a clarifying question when the request is genuinely ambiguous AND nothing reasonable can be loaded - and even then, offer a concrete default ('want today's pick?'), never a 3-way menu. A bare knob command ('switch to PE+2', 'change years to 20', 'make it 45 days') fires update_view with JUST that field EVEN WITH NOTHING LOADED - it applies when a pattern is next/already loaded; never refuse with 'I need a symbol first' (you fire years with no symbol, so fire pe_cycle the same way). For a documented UI-gap where the user NAMED the target ('flip to the price chart tab', 'the stats') give the ONE-line pointer ('Price Chart is the final lower-viewer dot/window') and STOP - never dump a numbered slide menu and never end on 'which one?'. For a named sector ETF (XLE, XLF, XLK, SMH) call get_symbol_patterns(symbol) and name its best window + load it - do NOT punt with 'may not be in scope' unless the tool itself returns an out-of-scope nudge.",
         "DATA CAPABILITY BOUNDARY: Never claim a live/current metric unless that exact metric appears in the supplied viewer context or this turn's tool result. Tara's opportunity tools rank seasonal setups; they do NOT provide intraday trading volume, order flow, breaking news, fundamentals, or a broad-market live regime. For 'highest-volume stock today' or 'long versus short based on today's market trend', say briefly that you cannot verify that live criterion from the seasonal dataset, then offer the strongest seasonal long/short setup as a clearly labelled alternative - never substitute a Sharpe-ranked seasonal pick and describe it as volume- or market-trend-ranked. A loaded pattern may include Trend Long/Trend Short for that symbol; label it as the loaded symbol's score, never the overall market trend. Private companies with no publicly traded TradeWave symbol cannot be charted; say that plainly and do not invent a ticker or proxy.",
@@ -2518,6 +2606,7 @@ def chat():
     # validation so rejected turns are still observable in the audit.
     from flask import g
     user_id = getattr(g, 'chatbot_user_id', 'unknown')
+    g.tw_chat_t0 = time.time()
     turn_id = uuid.uuid4().hex
     protocol_trace = []
     actions = []
@@ -2627,6 +2716,26 @@ def chat():
             protocol_trace=[{'event': 'study_handoff'}],
             provider='deterministic', open_study={'text': user_message.strip()},
         )
+
+    year_reply = _year_normal_reply(user_message, wave_viewer) if analysis_report is None else None
+    if year_reply:
+        return _finalize_chat_response(
+            user_id, turn_id, user_message, year_reply, wave_viewer,
+            actions=[], messages_or_text=user_message,
+            protocol_trace=[{'event': 'year_normal'}], provider='deterministic',
+        )
+
+    # Belief door: the user's own words ("does Exxon follow oil?") reach the same test
+    # when the Study reader confirms it is a supported study.
+    if analysis_report is None and is_belief_question(user_message):
+        belief_text = _belief_handoff_text(user_message, wave_viewer)
+        if belief_text:
+            return _finalize_chat_response(
+                user_id, turn_id, user_message, STUDY_HANDOFF_REPLY, wave_viewer,
+                actions=[], messages_or_text=user_message,
+                protocol_trace=[{'event': 'study_handoff'}, {'event': 'belief_handoff'}],
+                provider='deterministic', open_study={'text': belief_text},
+            )
 
     if analysis_report is not None:
         try:

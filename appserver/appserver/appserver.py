@@ -9285,6 +9285,10 @@ register_study_question(
     lookup=_study_lookup, find_name=_study_find_name,
 )
 
+# "Is this year normal?" for Tara (year_normal.py): one in-process ChartData4 call.
+from year_normal import register_year_normal  # noqa: E402
+register_year_normal(app, chart_data=getChartData4, market_today=_market_today)
+
 # Saved studies: Redis db2 user_studies_{userid} (TW-TASK-0038).
 from study_saved import register_study_saved
 register_study_saved(app, check_for_token=check_for_token, limiter=limiter, redis_db=redis_client2)

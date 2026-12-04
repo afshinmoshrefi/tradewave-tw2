@@ -173,6 +173,28 @@ new request. Print renders a print-only portal (`.tw-study-print`, body class
 `tw-study-printing`); "Save as PDF" in the browser's print window is the PDF. CSV is one
 row per year per study, percentages only, formula-like text cells prefixed with `'`.
 
+Tara belief value (2026-12-04, Tara deep dive; brief + research + Fable session 1 report in
+`/home/flask/scratchpad/tara_deep_dive_20261204/`):
+- Belief door: after the strict `is_study_question` handoff, `/chatbot/chat` runs the looser
+  `study_question.is_belief_question` ("does Exxon follow oil?", "as January goes...") and, on a
+  match, asks the Study reader (`parse_study_question`, one cheap model call). Only `ok:true`
+  hands off (`open_study`, trace `belief_handoff`); anything else falls through to normal Tara.
+- "Is this year normal?": `year_normal.py` registers `app.extensions['tw_year_normal']` (one
+  in-process exact-window ChartData4 call, Jan 1 to market today, caller token so plan/date
+  rules apply). Chat matches `_YEAR_NORMAL_RE` and answers deterministically (trace
+  `year_normal`): this year's return and worst dip so far, then COUNTS of earlier years with a
+  deeper dip / lower return. Counting only; no average or percentile. Loaded symbol, else SPX.
+- Prompt rules in `build_system_prompt`: BELIEF CHECKS (never say a two-window conditional
+  cannot be tested; end with "Test this: When ... ?") and DATA ANSWER SHAPE (count+years first,
+  no Sharpe/TWR/Trend/buy-and-hold noise unless asked).
+- `tara_gateway._card_year_word`: a PE-cycle card says "N midterm years", never "the last N years".
+- Starter cards (`taraGuidedQuestions.js`): Study SYMBOL (when loaded), "Is this year normal?",
+  then belief cards (`BELIEF_CARDS`).
+- Events (`tw_events.emit`, fail-open): JSON lines in `/var/log/tradewave/tara_events.log`
+  (override `TW_EVENT_LOG`) plus GA4 Measurement Protocol when `TW2_GA_MEASUREMENT_ID` and
+  `GA4_MP_API_SECRET` are set on THAT box (appserver box on prod: check). Names in
+  `tw_events.EVENTS`; never question text. `tara_cannot_answer` (reason) is the backlog feed.
+
 Tara handoff: Tara never answers a what-if Study in chat. `/chatbot/chat` runs
 `study_question.is_study_question` (cue when/if/after + condition word + named period +
 what/how ... do/did, or a drawdown/MAE/MFE/worst-dip/best-gain word) before the model; on a match it returns a fixed reply and

@@ -196,7 +196,7 @@ test('an answer with no suggestions keeps the starter cards, including Study SYM
   });
   renderTara(jest.fn());
   fireEvent.click(screen.getByRole('button', { name: /show guided questions/i }));
-  fireEvent.click(screen.getByTitle('Show me the Buy & Hold workflow for long-term investors'));
+  fireEvent.click(screen.getByTitle('When crude oil was down in November, what did XOM do in December?'));
   expect(await screen.findByText(/gained in 8 of the last 10 years/i)).toBeInTheDocument();
   // Same cards as before, so no "new ideas" dot.
   const ideas = screen.getByRole('button', { name: /^show guided questions/i });

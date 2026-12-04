@@ -2443,6 +2443,27 @@ def _card_sharpe(card):
     return None
 
 
+_CYCLE_YEAR_WORDS = {"pe0": "election years", "pe1": "post-election years",
+                     "pe2": "midterm years", "pe3": "pre-election years"}
+
+
+def _card_year_word(c):
+    """'years', or the cycle name for an election-cycle sample. A PE+2 sample of 10 is
+    '10 midterm years' (1986-2022), never 'the last 10 years' (Tara deep dive 2026-12-04:
+    a writer would print a false sentence)."""
+    if not isinstance(c, dict):
+        return "years"
+    for src in (c.get("setup"), c.get("stats"), c):
+        if not isinstance(src, dict):
+            continue
+        for key in ("pe_cycle", "years"):
+            value = str(src.get(key) or "").strip().lower()
+            match = re.match(r"^(pe[0-3])\b", value)
+            if match:
+                return _CYCLE_YEAR_WORDS[match.group(1)]
+    return "years"
+
+
 def _card_entry_date(c):
     s = c.get("setup") if isinstance(c, dict) and isinstance(c.get("setup"), dict) else c
     return s.get("entry_date") if isinstance(s, dict) else None
@@ -2582,7 +2603,7 @@ def _announce_line(sym, card, neutral=False):
     n = None
     if hs:
         wins, n, avg = hs
-        parts.append("won %d of the last %d years" % (wins, n))
+        parts.append("won %d of the last %d %s" % (wins, n, _card_year_word(card)))
         if avg is not None:
             parts.append("avg %+.1f%%" % avg)
     else:
@@ -2594,7 +2615,7 @@ def _announce_line(sym, card, neutral=False):
         wr = st.get("historical_win_rate")
         avg = st.get("avg_return_pct")
         if isinstance(wr, (int, float)) and not isinstance(wr, bool):
-            parts.append(("won %d of the last %d years" % (round(wr * n), n)) if n
+            parts.append(("won %d of the last %d %s" % (round(wr * n), n, _card_year_word(card))) if n
                          else ("%d%% historical win rate" % round(wr * 100)))
         if isinstance(avg, (int, float)) and not isinstance(avg, bool):
             parts.append("avg %+.1f%%" % avg)
@@ -2602,7 +2623,7 @@ def _announce_line(sym, card, neutral=False):
     if sharpe is not None:
         parts.append("Sharpe %.2f" % sharpe)
     stat = ", ".join(parts) if parts else (card.get("headline") or "the pattern")
-    based = (" based on the last %d years" % n) if n else ""
+    based = (" based on the last %d %s" % (n, _card_year_word(card))) if n else ""
     dirtxt = (" " + direction) if direction else ""
     return "<b>%s</b>%s%s%s: %s." % (sym, dirtxt, _card_window_text(card), based, stat)
 

@@ -62,6 +62,8 @@ December?" gives when_symbol "MSFT" and then_symbol "INTC".  For each side set:
 Leave both null when the side is not named.  An unnamed window A means SYMBOL; an
 unnamed window B means the same security as window A ("when Colgate was up in Q3,
 how did Q4 go?" -> then_symbol null).
+"CL" next to an energy, oil or airline name (XOM, CVX, Exxon, Delta, airlines) or the
+words oil / crude means crude oil: set that side's kind "future".
 Commodities and futures use TradeWave's futures tickers: crude oil / oil / WTI = CL,
 natural gas = NG, gold = GC, silver = SI, copper = HG, corn = ZC, soybeans = ZS,
 wheat = ZW, S&P futures = ES, Nasdaq futures = NQ.
@@ -491,3 +493,40 @@ def is_study_question(text):
     has_period = bool(_HANDOFF_PERIOD.search(text) or _HANDOFF_MAY.search(text))
     return bool(has_period and _HANDOFF_CUE.search(text) and _HANDOFF_CONDITION.search(text)
                 and _HANDOFF_OUTCOME.search(text))
+
+
+# ---- Belief door (Tara deep dive 2026-12-04, change 1) -------------------------
+# The strict test above needs the exact "when X was down in <month>, what did Y do"
+# sentence. Most people state a belief in their own words ("does Exxon follow oil?",
+# "what happens to December if November is red?", "as January goes, so goes the
+# year"). This looser test only decides whether to ASK the Study reader; the reader
+# (one cheap model call) still decides if it is a supported study, so a false match
+# costs one call and falls back to normal Tara.
+_BELIEF_IF_THEN = re.compile(r"\b(?:when|if|after|following|whenever|once)\b", re.I)
+_BELIEF_FOLLOW = re.compile(
+    r"\b(?:follows?|track(?:s)?|move(?:s)? with|lead(?:s)?|lag(?:s)?|predict(?:s)?|"
+    r"so goes|as \w+ goes)\b", re.I)
+_BELIEF_PERIOD_WORD = re.compile(
+    r"\b(?:next|following|prior|previous|last|this)\s+(?:day|week|month|quarter|year)\b|"
+    r"\b(?:the|a|its)\s+(?:year|month|quarter)\b|\bdown year\b|\bup year\b", re.I)
+_BELIEF_ADVICE_ONLY = re.compile(
+    r"^\s*(?:should i|do i|can i|is it (?:a )?good (?:time )?to)\b", re.I)
+
+
+def is_belief_question(text):
+    """True when a chat message MAY be a belief a Study can test. Looser than
+    is_study_question; the Study reader makes the final call."""
+    text = (text or '').strip()
+    if not text or len(text) > MAX_QUESTION_CHARS or _BELIEF_ADVICE_ONLY.search(text):
+        return False
+    if is_study_question(text):
+        return True
+    has_period = bool(_HANDOFF_PERIOD.search(text) or _HANDOFF_MAY.search(text)
+                      or _BELIEF_PERIOD_WORD.search(text))
+    has_condition = bool(_HANDOFF_CONDITION.search(text))
+    if _BELIEF_FOLLOW.search(text):
+        return True
+    if _BELIEF_IF_THEN.search(text) and has_condition and (
+            has_period or re.search(r"\b(?:go|goes|went|rise|rises|fall|falls)\b", text, re.I)):
+        return True
+    return False

@@ -19,26 +19,27 @@ test('normalizes and caps server-provided guided questions', () => {
   ]);
 });
 
-test('starter questions surface opportunity, current-pattern, and Buy & Hold paths', () => {
+test('starter questions are Study SYMBOL plus belief checks', () => {
   const questions = taraStarterQuestions('aapl');
 
   expect(questions).toHaveLength(3);
-  expect(questions[0].label).toBe('Find opportunities');
-  expect(questions[0].prompt).toBe('Show me bullish S&P 500 stock patterns this time of year');
-  expect(questions[1]).toEqual({
-    label: 'Study AAPL',
-    prompt: "Analyze AAPL's current seasonal pattern",
-  });
-  expect(questions[2].prompt).toMatch(/Buy & Hold workflow/);
+  expect(questions[0]).toEqual({ label: 'Study AAPL', prompt: "Analyze AAPL's current seasonal pattern" });
+  expect(questions[1]).toEqual({ label: 'Is this year normal?', prompt: 'Is this year normal for AAPL?' });
+  expect(questions[2].label).toBe('Does Exxon follow oil?');
+  expect(questions[2].prompt).toBe('When crude oil was down in November, what did XOM do in December?');
+});
+
+test('with no chart the starter cards are three beliefs', () => {
+  const questions = taraStarterQuestions('');
+  expect(questions.map(q => q.label)).toEqual(['Is this year normal?', 'Does Exxon follow oil?', 'As January goes, so goes the year?']);
+  expect(questions[0].prompt).toBe('Is this year normal for the S&P 500?');
 });
 
 test('starter questions never interpolate an invalid symbol', () => {
   const questions = taraStarterQuestions('AAPL<script>');
 
-  expect(questions[1]).toEqual({
-    label: 'Learn the method',
-    prompt: 'How does TradeWave test a seasonal pattern?',
-  });
+  expect(questions[0].label).toBe('Is this year normal?');
+  expect(questions.some(q => /script/i.test(q.prompt))).toBe(false);
 });
 
 test('retry questions preserve the failed question and provide a safe next path', () => {

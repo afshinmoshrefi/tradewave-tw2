@@ -22,24 +22,26 @@ export const normalizeTaraGuidedQuestions = (value) => {
   return questions;
 };
 
+// Starter cards are BELIEFS people already hold (Tara deep dive 2026-12-04): each one
+// opens a year-by-year test, not a menu. "Study SYMBOL" stays first while a chart is
+// loaded (owner 2026-12-03).
+export const BELIEF_CARDS = [
+  { label: 'Does Exxon follow oil?', prompt: 'When crude oil was down in November, what did XOM do in December?' },
+  { label: 'As January goes, so goes the year?', prompt: 'When SPY was up in January, what did SPY do from February 1 to December 31?' },
+];
+
 export const taraStarterQuestions = (currentSymbol) => {
   const symbol = cleanSymbol(currentSymbol);
   return normalizeTaraGuidedQuestions([
-    {
-      label: 'Find opportunities',
-      prompt: 'Show me bullish S&P 500 stock patterns this time of year',
-    },
     symbol ? {
       label: `Study ${symbol}`,
       prompt: `Analyze ${symbol}'s current seasonal pattern`,
-    } : {
-      label: 'Learn the method',
-      prompt: 'How does TradeWave test a seasonal pattern?',
-    },
+    } : null,
     {
-      label: 'Invest for years',
-      prompt: 'Show me the Buy & Hold workflow for long-term investors',
+      label: 'Is this year normal?',
+      prompt: symbol ? `Is this year normal for ${symbol}?` : 'Is this year normal for the S&P 500?',
     },
+    ...BELIEF_CARDS,
   ]);
 };
 

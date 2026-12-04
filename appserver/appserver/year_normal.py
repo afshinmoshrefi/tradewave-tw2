@@ -1,0 +1,126 @@
+"""'Is this year normal?' (Tara deep dive 2026-12-04, change 3).
+
+Compares this year so far with every earlier year over the SAME calendar window
+(Jan 1 to today, or another start). Calculation authority: every return and every
+worst dip comes from one ChartData4 call (exact window, in-process, the caller's own
+token so plan and date rules apply unchanged). This module only reads the engine's
+per-year rows and COUNTS how many earlier years were deeper or lower. It computes no
+average, median or percentile.
+"""
+
+import datetime as dt
+import inspect
+from urllib.parse import urlencode
+
+
+class YearNormalError(Exception):
+    def __init__(self, code):
+        super().__init__(code)
+        self.code = code          # 'plan' | 'locked' | 'no_data' | 'engine'
+
+
+def _values(row):
+    parts = str(row.get('pct') or '').split(',')
+    try:
+        return float(parts[0]), float(parts[2])
+    except (IndexError, ValueError):
+        return None
+
+
+def summarize_rows(rows, this_year):
+    """Pure function over engine rows: this year's row plus counts over earlier years."""
+    current, past = None, []
+    for row in rows or []:
+        try:
+            year = int(row.get('year'))
+        except (TypeError, ValueError):
+            continue
+        values = _values(row)
+        if values is None:
+            continue
+        placeholder = str(row.get('price') or '') in ('0,0', '')
+        if year == this_year:
+            if not placeholder:
+                current = {'year': year, 'return': values[0], 'dip': values[1]}
+        elif year < this_year and row.get('completed'):
+            past.append({'year': year, 'return': values[0], 'dip': values[1]})
+    if current is None or not past:
+        raise YearNormalError('no_data')
+    deepest = min(past, key=lambda p: p['dip'])
+    return {
+        'year': this_year,
+        'return': current['return'],
+        'dip': current['dip'],
+        'past_count': len(past),
+        'first_year': min(p['year'] for p in past),
+        'last_year': max(p['year'] for p in past),
+        'deeper_dip': sum(1 for p in past if p['dip'] < current['dip']),
+        'lower_return': sum(1 for p in past if p['return'] < current['return']),
+        'deepest_year': deepest['year'],
+        'deepest_dip': deepest['dip'],
+    }
+
+
+def register_year_normal(app, *, chart_data, market_today):
+
+    def year_normal(token, resource_id, symbol, start=None, years=100):
+        today = market_today()
+        start = start or dt.date(today.year, 1, 1)
+        days = (today - start).days + 1
+        if days < 2:
+            raise YearNormalError('no_data')
+        path = '/?' + urlencode({'token': token, 'exact_window': '1',
+                                 'comparison_direction': 'long'})
+        with app.test_request_context(path):
+            result = inspect.unwrap(chart_data)(str(resource_id), start.isoformat(), symbol,
+                                                str(days - 1), str(years))
+            response = app.process_response(app.make_response(result))
+        if response.status_code == 403:
+            raise YearNormalError('plan')
+        payload = response.get_json(silent=True) or {}
+        if response.status_code != 200 or payload.get('error'):
+            raise YearNormalError('engine')
+        echo = payload.get('request') or {}
+        if echo.get('entry_date') != start.isoformat():
+            raise YearNormalError('locked')
+        out = summarize_rows(payload.get('ChartData4'), today.year)
+        out.update({'symbol': symbol, 'start': start, 'end': today})
+        return out
+
+    app.extensions['tw_year_normal'] = year_normal
+    return year_normal
+
+
+def _pct(value):
+    return '%+.2f%%' % value
+
+
+def format_year_normal(info, label):
+    """Format A style answer: verdict first, counts with the years, plain words."""
+    n = info['past_count']
+    span = '%d-%d' % (info['first_year'], info['last_year'])
+    window = '%s to %s' % (info['start'].strftime('%b %-d'), info['end'].strftime('%b %-d'))
+    direction = 'up' if info['return'] >= 0 else 'down'
+    lines = ['<b>So far in %d (%s), %s is %s %.2f%%.</b>'
+             % (info['year'], window, label, direction, abs(info['return']))]
+    if info['dip'] < 0:
+        lines.append('Its lowest point this year was %.2f%% below the %s level.'
+                     % (abs(info['dip']), info['start'].strftime('%b %-d')))
+        deeper = info['deeper_dip']
+        lines.append('In %d of %d earlier years (%s), the dip by this date was deeper.'
+                     % (deeper, n, span))
+        if deeper * 2 >= n:
+            lines.append('So this year\'s dip is smaller than in most years.')
+        elif deeper * 10 <= n:
+            lines.append('Few earlier years had a deeper dip by this date.')
+        else:
+            lines.append('So this year\'s dip is deeper than in most years, but not rare.')
+    else:
+        lines.append('It has not traded below the %s level this year.'
+                     % info['start'].strftime('%b %-d'))
+    lines.append('In %d of %d earlier years, the return by this date was lower.'
+                 % (info['lower_return'], n))
+    lines.append('Deepest dip by this date: %s in %d.' % (_pct(info['deepest_dip']),
+                                                          info['deepest_year']))
+    lines.append('<small>Past results, not a forecast.</small>')
+    return '<br>'.join(lines)
