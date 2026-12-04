@@ -87,6 +87,11 @@ kind stays null, even when you think you know it: "CL down in November" -> when_
 null (CL is both crude oil and Colgate), "SPX" -> null.
 TradeWave finds the market itself and asks the user when a ticker is truly unclear.
 
+A sector or group is supported through its ETF, kind "etf": airlines = JETS,
+banks = KBE, financials = XLF, tech = XLK, energy stocks = XLE, oil stocks = XLE,
+semiconductors / chips = SMH, gold miners = GDX, homebuilders = XHB, retail = XRT,
+small caps = IWM, utilities = XLU, health care = XLV, the market / stocks = SPY.
+"In a month", "any month" or "a month" with no month named counts as no time (below).
 A belief with no time at all ("does Exxon follow oil?", "do airlines rise when oil
 drops?") IS supported: window A = LAST_MONTH as a month, window B = null (the next
 month), condition "down" unless the words say up/rise/gain for window A.

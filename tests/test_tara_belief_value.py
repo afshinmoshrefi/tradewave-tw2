@@ -207,3 +207,18 @@ def test_test_this_card_keeps_a_size_limit():
     reply = 'One line.<br>Test this: When CL was down more than 5% in November, what did XOM do in December?'
     cards = chatbot._with_test_this_card(reply, [])
     assert cards[0]['prompt'] == 'When CL was down more than 5% in November, what did XOM do in December?'
+
+
+def test_common_names_map_to_futures_and_crypto_not_stocks():
+    import chatbot
+    assert chatbot._SECURITY_ALIASES['gold'][:2] == ('GC', '7')
+    assert chatbot._SECURITY_ALIASES['bitcoin'][:2] == ('BTC-USD', '16')
+    assert chatbot._SECURITY_ALIASES['oil'][:2] == ('CL', '7')
+
+
+def test_reader_and_tara_know_sectors_and_sizes():
+    import chatbot
+    from study_question import SYSTEM_PROMPT
+    assert 'airlines = JETS' in SYSTEM_PROMPT and '"In a month"' in SYSTEM_PROMPT
+    source = (APPSERVER / 'chatbot.py').read_text()
+    assert "an optional size ('down more than 5%')" in source
