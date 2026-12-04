@@ -538,8 +538,18 @@ test('a paid plan answer shows no free-checks line, and other errors get no plan
   expect(within(alert).queryByRole('link')).not.toBeInTheDocument()
 })
 
-test('with no chart loaded, the dialog still asks and uses SPY only as the default', () => {
+test('with no chart loaded, the dialog still asks and uses AAPL only as the default', () => {
   renderDialog({ symbol: '', resourceID: undefined, marketLabel: '' })
   expect(screen.queryByText(/Load a symbol in the Wave Viewer first/i)).not.toBeInTheDocument()
-  expect(screen.getByText(/ready question about SPY/i)).toBeInTheDocument()
+  expect(screen.getByText(/ready question about AAPL/i)).toBeInTheDocument()
+})
+
+test('with no chart loaded, an answered question hands its study to the chart loader', async () => {
+  const onStudyAnswered = jest.fn()
+  twFetch.mockResolvedValueOnce(ok({ ok: true, study: typedStudy() }))
+  twFetch.mockResolvedValueOnce(ok(fixture))
+  renderDialog({ symbol: '', resourceID: undefined, marketLabel: '', onStudyAnswered })
+  ask('if CL was down in July how did Exxon do in December')
+  await waitFor(() => expect(onStudyAnswered).toHaveBeenCalledTimes(1))
+  expect(onStudyAnswered.mock.calls[0][0]).toMatchObject({ when_symbol: 'CL', then_symbol: 'XOM' })
 })

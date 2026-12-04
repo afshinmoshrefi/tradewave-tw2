@@ -554,16 +554,20 @@ export const shareTargets = (url, sentence) => {
 const typeHint = symbol => `For example: if ${symbol || 'CL'} was weak in November, how did ${symbol || 'CL'} do in December?`
 
 // With no chart loaded, a question that names its own symbols ("if CL was down in July,
-// how did Exxon do in December?") must still work: SPY only fills a side the user left out.
-export const DEFAULT_STUDY_SYMBOL = 'SPY'
-export const DEFAULT_STUDY_RESOURCE = '11'
+// how did Exxon do in December?") must still work. AAPL (Dow 30, in every plan) only fills
+// a side the user left out; the first named symbol then loads into the chart (owner 2026-12-04).
+export const DEFAULT_STUDY_SYMBOL = 'AAPL'
+export const DEFAULT_STUDY_RESOURCE = '0'
 
-export const StudyDialog = ({ onClose, UITheme, resourceID: chartResourceID, symbol, marketLabel: chartMarketLabel, token, now, initialQuestion, onAskTara }) => {
+export const StudyDialog = ({ onClose, UITheme, resourceID: chartResourceID, symbol, marketLabel: chartMarketLabel, token, now, initialQuestion, onAskTara, onStudyAnswered }) => {
+  // Latest callback without re-creating runStudy (its deps are [token]).
+  const onStudyAnsweredRef = useRef(onStudyAnswered)
+  onStudyAnsweredRef.current = onStudyAnswered
   const tc = useMemo(() => themeColors(UITheme), [UITheme])
   const chartSymbol = String(symbol || '').trim().toUpperCase()
   const cleanSymbol = chartSymbol || DEFAULT_STUDY_SYMBOL
   const resourceID = chartSymbol ? chartResourceID : DEFAULT_STUDY_RESOURCE
-  const marketLabel = chartSymbol ? chartMarketLabel : 'ETFs'
+  const marketLabel = chartSymbol ? chartMarketLabel : 'Dow 30'
   const [text, setText] = useState('')
   const [study, setStudy] = useState(null)
   const [askedCount, setAskedCount] = useState(0)
@@ -626,6 +630,7 @@ export const StudyDialog = ({ onClose, UITheme, resourceID: chartResourceID, sym
       .then((response) => {
         if (controller.signal.aborted) return
         setAnswer({ response, query })
+        if (typeof onStudyAnsweredRef.current === 'function') onStudyAnsweredRef.current(nextStudy)
         setAskedCount(count => count + 1)
         const entry = studySessionEntry(nextStudy, query, response)
         setSession(list => addToSession(list, entry))

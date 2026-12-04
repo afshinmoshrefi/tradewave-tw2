@@ -1560,6 +1560,16 @@ const SeasonalBarChart = (props) => {
   //   1 locked    -> "Unlock This Market" upsell
   //   >1 matches  -> always show the market picker; never auto-guess (e.g. CL = stock + future)
   //-----------------------------------------------------------------------------------------------------------
+  // Ask a Question with no chart loaded: load the question's first symbol (CL in "if CL was
+  // down in July..."), or AAPL (Dow 30, every plan) when that market is not in the plan.
+  const loadStudySymbolIfNoChart = (study) => {
+    if (props.symbol || !study || !study.when_symbol) return
+    const entitled = isMarketEntitled(props.securityTypeList2, props.resourceObj, study.when_resourceID)
+    const match = entitled
+      ? { resourceID: String(study.when_resourceID), name: study.when_label || study.when_symbol }
+      : { resourceID: '0', name: 'Apple Inc.' }
+    applyResolvedMatch(props, match, entitled ? study.when_symbol : 'AAPL')
+  }
   const resolveSymbolAcrossMarkets = (symbolValue, opts = {}) => {
     // A truly-unknown symbol must NOT destroy the current view: props.symbol was never
     // overwritten (only accepted symbols are Set), so every chart still shows the old
@@ -3713,6 +3723,7 @@ const SeasonalBarChart = (props) => {
         symbol={props.symbol}
         marketLabel={props.selectedSecurity}
         token={token}
+        onStudyAnswered={loadStudySymbolIfNoChart}
       />}
 
       <AnalysisReportNoticeDialog

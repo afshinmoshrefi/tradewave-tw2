@@ -461,7 +461,8 @@ def register_study_question(app, *, check_for_token, limiter, market_today, look
         if not symbol and not resource_id:
             # No chart loaded: the chart symbol only fills a side the question leaves out,
             # so a question that names its symbols must still work (owner 2026-12-04).
-            symbol, resource_id = 'SPY', '11'
+            # AAPL (Dow 30) is in every plan.
+            symbol, resource_id = 'AAPL', '0'
         if not SYMBOL.fullmatch(symbol or '') or not resource_id.isdigit():
             return jsonify({'ok': False, 'error': 'Load a symbol first.'}), 400
         today = market_today()
