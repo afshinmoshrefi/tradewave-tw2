@@ -36,7 +36,10 @@ export const taraStarterQuestions = (currentSymbol) => {
     symbol ? {
       label: `Study ${symbol}`,
       prompt: `Analyze ${symbol}'s current seasonal pattern`,
-    } : null,
+    } : {
+      label: 'Find opportunities',
+      prompt: 'Show me bullish S&P 500 stock patterns this time of year',
+    },
     {
       label: 'Is this year normal?',
       prompt: symbol ? `Is this year normal for ${symbol}?` : 'Is this year normal for the S&P 500?',

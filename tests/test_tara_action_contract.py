@@ -854,11 +854,9 @@ def test_capability_guide_is_deterministic_and_outcome_oriented(monkeypatch):
     assert calls == []
     assert actions == []
     # Belief-first capability answer (Tara deep dive 2026-12-04).
-    assert "something you already believe" in text
-    assert "Is this year normal?" in text
-    assert "Does Exxon follow oil?" in text
-    assert "strongest patterns" in text
-    assert "not advice" in text
+    for part in ("Find opportunities", "Research a symbol", "Check a belief",
+                 "100-Year Pattern", "Long-term investing", "Learn TradeWave", "not advice"):
+        assert part in text
 
 
 def test_long_term_followup_teaches_buy_hold_comparison_and_access_without_model(monkeypatch):
@@ -1746,7 +1744,7 @@ def test_blank_chat_turn_is_correlated_and_audited(audit_app):
     assert len(body["turn_id"]) == 32
     assert len(body["suggestions"]) == 3
     assert body["suggestions"][2]["prompt"] == (
-        "When SPY was up in January, what did SPY do from February 1 to December 31?"
+        "When crude oil was down in November, what did XOM do in December?"
     )
     row = json.loads(open(chatbot.QUESTION_LOG, encoding="utf-8").readline())
     assert row["turn_id"] == body["turn_id"]

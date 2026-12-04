@@ -29,16 +29,16 @@ test('starter questions are Study SYMBOL plus belief checks', () => {
   expect(questions[2].prompt).toBe('When crude oil was down in November, what did XOM do in December?');
 });
 
-test('with no chart the starter cards are three beliefs', () => {
+test('with no chart the starter cards mix opportunities and beliefs', () => {
   const questions = taraStarterQuestions('');
-  expect(questions.map(q => q.label)).toEqual(['Is this year normal?', 'Does Exxon follow oil?', 'As January goes, so goes the year?']);
-  expect(questions[0].prompt).toBe('Is this year normal for the S&P 500?');
+  expect(questions.map(q => q.label)).toEqual(['Find opportunities', 'Is this year normal?', 'Does Exxon follow oil?']);
+  expect(questions[1].prompt).toBe('Is this year normal for the S&P 500?');
 });
 
 test('starter questions never interpolate an invalid symbol', () => {
   const questions = taraStarterQuestions('AAPL<script>');
 
-  expect(questions[0].label).toBe('Is this year normal?');
+  expect(questions[0].label).toBe('Find opportunities');
   expect(questions.some(q => /script/i.test(q.prompt))).toBe(false);
 });
 

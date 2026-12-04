@@ -203,3 +203,24 @@ test('an answer with no suggestions keeps the starter cards, including Study SYM
   fireEvent.click(ideas);
   expect(screen.getByTitle("Analyze AAPL's current seasonal pattern")).toBeInTheDocument();
 });
+
+test('an answer with no chart loaded does not crash the cards', async () => {
+  global.fetch = jest.fn().mockResolvedValue({
+    ok: true,
+    json: async () => ({
+      reply: '<b>I can help you:</b><br>&bull; Find opportunities',
+      actions: [],
+      turn_id: 'turn-null',
+      suggestions: [{ label: 'Is this year normal?', prompt: 'Is this year normal for the S&P 500?' }],
+    }),
+  });
+  render(
+    <UserContext.Provider value={{ token: 'test-token', resourceObj: [] }}>
+      <Chatbot {...baseProps} symbol="" BeginTaraViewAction={jest.fn()} />
+    </UserContext.Provider>,
+  );
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'what should I ask?' } });
+  fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter', code: 'Enter' });
+  expect(await screen.findByText(/I can help you/i)).toBeInTheDocument();
+  expect(screen.queryByText(/Cannot read properties of null/i)).not.toBeInTheDocument();
+});

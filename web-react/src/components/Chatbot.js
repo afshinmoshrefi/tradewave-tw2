@@ -262,7 +262,7 @@ function Chatbot(props) {
     }
     conversationGenerationRef.current += 1;
     setMessages([{ role: 'bot', text: taraPatternResetMessage(currentPatternContext) }]);
-    setGuidedQuestions(taraStarterQuestions(currentPatternContext.symbol));
+    setGuidedQuestions(taraStarterQuestions(currentPatternContext?.symbol));
     setHistory([]);
     activeReportIdRef.current = '';
     activeReportTitleRef.current = '';
@@ -426,8 +426,8 @@ function Chatbot(props) {
       // chart that just loaded, so "Study SYMBOL" stays available (owner 2026-12-03).
       const loadedGuided = pendingViewTransaction.guidedQuestions || [];
       setGuidedQuestions(loadedGuided.length
-        ? withStudyCard(loadedGuided, symbol || currentPatternContext.symbol)
-        : taraStarterQuestions(symbol || currentPatternContext.symbol));
+        ? withStudyCard(loadedGuided, symbol || currentPatternContext?.symbol)
+        : taraStarterQuestions(symbol || currentPatternContext?.symbol));
     } else {
       const symbol = state.target?.symbol;
       const detail = taraFailureDetail(state.reason);
@@ -790,8 +790,8 @@ function Chatbot(props) {
 
         displayMessage('bot', reply, data.reply_parts);
         setGuidedQuestions(nextGuidedQuestions.length
-          ? withStudyCard(nextGuidedQuestions, currentPatternContext.symbol)
-          : taraStarterQuestions(currentPatternContext.symbol));
+          ? withStudyCard(nextGuidedQuestions, currentPatternContext?.symbol)
+          : taraStarterQuestions(currentPatternContext?.symbol));
         // Keep history in plain text (strip HTML tags for history context)
         const plainReply = reply.replace(/<[^>]*>/g, '');
         setHistory([...updatedHistory, { role: 'assistant', content: plainReply }]);
@@ -1210,7 +1210,7 @@ function Chatbot(props) {
         <input
           type="text"
           placeholder={currentPatternContext
-            ? `Ask Tara about ${currentPatternContext.symbol} or today's opportunities...`
+            ? `Ask Tara about ${currentPatternContext?.symbol} or today's opportunities...`
             : 'Ask about the current pattern or opportunities...'}
           style={{
             flex: 1,
