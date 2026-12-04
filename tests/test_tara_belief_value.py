@@ -171,3 +171,9 @@ def test_test_this_card_drops_years_from_months():
     reply = 'Test this: When CL was down in November 2026, what did CVX do in December 2026?'
     cards = chatbot._with_test_this_card(reply, [])
     assert cards[0]['prompt'] == 'When CL was down in November, what did CVX do in December?'
+
+
+def test_reader_prompt_keeps_the_other_side_in_two_symbol_follow_ups():
+    from study_question import SYSTEM_PROMPT
+    assert 'replaces only the side of the same kind' in SYSTEM_PROMPT
+    assert 'when_symbol "CL" (kept), then_name "Chevron"' in SYSTEM_PROMPT

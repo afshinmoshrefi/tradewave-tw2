@@ -112,7 +112,13 @@ the side the user points to:
   when_symbol "SPX" (kept), then_name "Exxon", then window December.
 - a security named with window A's time or with "was down/up" changes ONLY window A:
   "what if XOM was down in November?" -> when_symbol "XOM", then_symbol kept.
-- a security named with no time ("what about XOM?", "and for INTC?") changes both.
+- a security named with no time ("what about XOM?", "and for INTC?"):
+  * when PREVIOUS_STUDY uses the SAME symbol on both sides, it changes both;
+  * when the two sides differ (CL -> XOM), it replaces only the side of the same kind:
+    a stock replaces the stock, a future or commodity replaces the future, an index
+    replaces the index. PREVIOUS_STUDY CL November -> XOM December, "what about Chevron?"
+    -> when_symbol "CL" (kept), then_name "Chevron". If the kind is unclear, change
+    window B's side only.
 
 PATH QUESTIONS ARE SUPPORTED: a Study also shows, for every year, the worst dip (MAE,
 the lowest point inside window B) and the best gain (MFE, the highest point inside
