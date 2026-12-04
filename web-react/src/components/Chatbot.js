@@ -1,6 +1,6 @@
 ﻿import React, { useState, useEffect, useRef, useContext } from 'react';
 import { UserContext } from './UserContext';
-import { appserverURL, trend_chart_left_gap_days, incrementDate, themeColors, getSelectedIDFromSecuritiesList2, setCookie, lsGet, lsSet } from './Common';
+import { appserverURL, trend_chart_left_gap_days, incrementDate, themeColors, getSelectedIDFromSecuritiesList2, setCookie } from './Common';
 import TrendScorePopup from './TrendScorePopup';
 import SharpeRatioPopup from './SharpeRatioPopup';
 import SeasonalPatternsPopup from './SeasonalPatternsPopup';
@@ -44,13 +44,13 @@ import {
 import {
   normalizeTaraGuidedQuestions,
   withStudyCard,
+  taraIntroQuestions,
   taraRetryQuestions,
-  taraStarterQuestions,
 } from './taraGuidedQuestions';
 
-const TARA_INTRO_MESSAGE = "Hi, I'm <b>Tara</b>. Ask me anything, or tap <b>Guided</b> for ideas.";
-// Closed by default (owner 2026-12-02: the cards took space; open them with the Guided questions button).
-const TARA_GUIDED_QUESTIONS_EXPANDED_KEY = 'taraIdeasOpen';
+// Owner 2026-12-04: no Guided button. The greeting offers one tap ("What can I ask?") and
+// Tara's own suggestions show right under her latest answer.
+const TARA_INTRO_MESSAGE = "Hi, I'm <b>Tara</b>. Ask me anything.";
 
 const CHATBOT_DERIVED_STAT_KEYS = [
   'Trade Dir', 'Num Winners', 'Num Losers', 'Percent Profitable',
@@ -122,12 +122,7 @@ function Chatbot(props) {
   const [messages, setMessages] = useState([]);     // { role, text } for display
   const [history, setHistory] = useState([]);        // { role, content } for API context
   const [userInput, setUserInput] = useState('');
-  const [guidedQuestions, setGuidedQuestions] = useState(
-    () => taraStarterQuestions(props.symbol),
-  );
-  const [guidedQuestionsExpanded, setGuidedQuestionsExpanded] = useState(
-    () => lsGet(TARA_GUIDED_QUESTIONS_EXPANDED_KEY, false) === true,
-  );
+  const [guidedQuestions, setGuidedQuestions] = useState(() => taraIntroQuestions());
   const [isLoading, setIsLoading] = useState(false);
   const [pendingViewTransaction, setPendingViewTransaction] = useState(null);
   const [previousChat, setPreviousChat] = useState(null);
@@ -181,33 +176,6 @@ function Chatbot(props) {
     cut_off_year: props.trimYear,
   });
 
-  // New cards from Tara while the panel is closed put a dot on the Guided questions button.
-  const [hasNewIdeas, setHasNewIdeas] = useState(false);
-  const firstIdeasRef = useRef(true);
-  const lastIdeasKeyRef = useRef('');
-  useEffect(() => {
-    // The dot means "different cards", not "the same cards set again".
-    const key = guidedQuestions.map((q) => `${q.label}|${q.prompt}`).join('\n');
-    // Cards are cleared while Tara works; compare with the last cards actually shown.
-    const changed = key !== '' && key !== lastIdeasKeyRef.current;
-    if (key) lastIdeasKeyRef.current = key;
-    if (firstIdeasRef.current) { firstIdeasRef.current = false; return; }
-    if (changed && !guidedQuestionsExpanded && guidedQuestions.length > 0) setHasNewIdeas(true);
-  }, [guidedQuestions]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const toggleGuidedQuestions = () => {
-    setHasNewIdeas(false);
-    setGuidedQuestionsExpanded((current) => {
-      const next = !current;
-      lsSet(TARA_GUIDED_QUESTIONS_EXPANDED_KEY, next);
-      return next;
-    });
-  };
-  // Owner 2026-12-03: a tapped card closes the panel so the answer gets Tara's full height.
-  const closeGuidedQuestions = () => {
-    setGuidedQuestionsExpanded(false);
-    lsSet(TARA_GUIDED_QUESTIONS_EXPANDED_KEY, false);
-  };
   const currentPatternKey = taraPatternContextKey(currentPatternContext);
 
   // Intro greeting on first open.
@@ -262,7 +230,7 @@ function Chatbot(props) {
     }
     conversationGenerationRef.current += 1;
     setMessages([{ role: 'bot', text: taraPatternResetMessage(currentPatternContext) }]);
-    setGuidedQuestions(taraStarterQuestions(currentPatternContext?.symbol));
+    setGuidedQuestions(taraIntroQuestions());
     setHistory([]);
     activeReportIdRef.current = '';
     activeReportTitleRef.current = '';
@@ -422,12 +390,12 @@ function Chatbot(props) {
       finalParts = pendingViewTransaction.replyParts || null;
       finalNote = confirmation;
       auditStatus = 'succeeded';
-      // No server suggestions (format-A answers send none): keep the starter cards for the
-      // chart that just loaded, so "Study SYMBOL" stays available (owner 2026-12-03).
+      // Server suggestions keep "Study SYMBOL" first (owner 2026-12-03). With none
+      // (format-A answers carry their own buttons), nothing is shown under the answer.
       const loadedGuided = pendingViewTransaction.guidedQuestions || [];
       setGuidedQuestions(loadedGuided.length
         ? withStudyCard(loadedGuided, symbol || currentPatternContext?.symbol)
-        : taraStarterQuestions(symbol || currentPatternContext?.symbol));
+        : []);
     } else {
       const symbol = state.target?.symbol;
       const detail = taraFailureDetail(state.reason);
@@ -575,7 +543,7 @@ function Chatbot(props) {
       activeChatRequestRef.current = null;
       conversationGenerationRef.current += 1;
       setMessages([{ role: 'bot', text: TARA_INTRO_MESSAGE }]);
-      setGuidedQuestions(taraStarterQuestions(props.symbol));
+      setGuidedQuestions(taraIntroQuestions());
       setHistory([]);
       setPreviousChat(null);
       setShowPreviousChat(false);
@@ -791,7 +759,7 @@ function Chatbot(props) {
         displayMessage('bot', reply, data.reply_parts);
         setGuidedQuestions(nextGuidedQuestions.length
           ? withStudyCard(nextGuidedQuestions, currentPatternContext?.symbol)
-          : taraStarterQuestions(currentPatternContext?.symbol));
+          : []);
         // Keep history in plain text (strip HTML tags for history context)
         const plainReply = reply.replace(/<[^>]*>/g, '');
         setHistory([...updatedHistory, { role: 'assistant', content: plainReply }]);
@@ -874,7 +842,7 @@ function Chatbot(props) {
       role: 'bot',
       text: `Report closed. I’m back to the <b>${formatTaraPatternLabel(currentPatternContext, true) || 'current pattern'}</b> in the Wave Viewer.`,
     }]);
-    setGuidedQuestions(taraStarterQuestions(currentPatternContext?.symbol));
+    setGuidedQuestions(taraIntroQuestions());
     setUserInput('');
     setIsLoading(false);
   };
@@ -1131,71 +1099,36 @@ function Chatbot(props) {
         {isLoading && (
           <div style={{ color: mutedColor, fontStyle: 'italic' }}>Tara is thinking...</div>
         )}
-      </div>
-
-      {guidedQuestionsExpanded && !isLoading && (
-        <div
-          aria-label="Suggested questions for Tara"
-          className="tara-guided-questions"
-          style={{
-            // Its own tint and a blue top edge, so the open list stands apart from the chat.
-            backgroundColor: props.UITheme === 'dark' ? '#1d2a44' : '#e6f0fb',
-            borderTop: '2px solid ' + userLabelColor,
-            borderLeft: '1px solid ' + tc.inputBorder,
-            borderRight: '1px solid ' + tc.inputBorder,
-            padding: '6px 8px',
-          }}
-        >
+        {!isLoading && guidedQuestions.length > 0 && (
           <div
-            id="tara-guided-questions-body"
-            className={`tara-guided-questions-body${guidedQuestionsExpanded ? ' is-expanded' : ' is-collapsed'}`}
-            aria-hidden={!guidedQuestionsExpanded}
+            aria-label="Suggested questions for Tara"
+            className="tara-inline-ideas"
+            style={{ display: 'flex', flexWrap: 'wrap', gap: '5px', margin: '2px 0 6px' }}
           >
-            <div className="tara-guided-questions-inner">
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
-                {guidedQuestions.map((question) => (
-                  <button
-                    key={`${question.label}|${question.prompt}`}
-                    type="button"
-                    onClick={() => { closeGuidedQuestions(); handleSend(question.prompt, { guided: true }); }}
-                    disabled={isLoading}
-                    tabIndex={guidedQuestionsExpanded ? 0 : -1}
-                    title={question.prompt}
-                    style={{
-                      flex: '1 1 150px',
-                      minWidth: 0,
-                      padding: '5px 7px',
-                      textAlign: 'left',
-                      cursor: isLoading ? 'default' : 'pointer',
-                      color: tc.text,
-                      backgroundColor: tc.statValueBg,
-                      border: '1px solid ' + tc.inputBorder,
-                      borderRadius: '5px',
-                    }}
-                  >
-                    <span style={{
-                      display: 'block',
-                      fontWeight: 700,
-                      fontSize: 'clamp(11px, 0.68vw, 13px)',
-                    }}>
-                      {question.label}
-                    </span>
-                    <span style={{
-                      display: 'block',
-                      marginTop: '2px',
-                      color: tc.textSecondary,
-                      fontSize: 'clamp(10px, 0.62vw, 12px)',
-                      lineHeight: 1.25,
-                    }}>
-                      {`"${question.prompt}"`}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
+            {guidedQuestions.map((question) => (
+              <button
+                key={`${question.label}|${question.prompt}`}
+                type="button"
+                onClick={() => handleSend(question.prompt, { guided: true })}
+                aria-label={question.label}
+                title={question.prompt}
+                style={{
+                  padding: '3px 9px',
+                  cursor: 'pointer',
+                  fontWeight: 600,
+                  fontSize: 'clamp(11px, 0.68vw, 13px)',
+                  color: botLabelColor,
+                  backgroundColor: tc.statValueBg,
+                  border: '1px solid ' + tc.inputBorder,
+                  borderRadius: '12px',
+                }}
+              >
+                {question.label}
+              </button>
+            ))}
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Input Field and Button */}
       <div
@@ -1245,27 +1178,6 @@ function Chatbot(props) {
             What-if
           </button>
         )}
-        <button
-          type="button"
-          className="tara-ideas-button"
-          onClick={toggleGuidedQuestions}
-          aria-expanded={guidedQuestionsExpanded}
-          aria-controls="tara-guided-questions-body"
-          aria-label={guidedQuestionsExpanded ? 'Hide guided questions' : (hasNewIdeas ? 'Show new guided questions' : 'Show guided questions')}
-          title={guidedQuestionsExpanded ? 'Hide guided questions' : 'Show guided questions'}
-          style={{
-            padding: '5px 9px',
-            fontSize: '0.8vw',
-            fontWeight: 700,
-            backgroundColor: guidedQuestionsExpanded ? tc.statValueBg : tc.closeBtnBg,
-            color: tc.text,
-            border: '1px solid ' + (hasNewIdeas ? botLabelColor : tc.inputBorder),
-            cursor: 'pointer',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          {guidedQuestionsExpanded ? 'Guided ▾' : (hasNewIdeas ? '● Guided ▴' : 'Guided ▴')}
-        </button>
         <button
           type="button"
           aria-label="Send"

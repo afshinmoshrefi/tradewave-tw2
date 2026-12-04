@@ -48,6 +48,10 @@ export const taraStarterQuestions = (currentSymbol) => {
   ]);
 };
 
+// The only card before the first question (owner 2026-12-04): the capability answer
+// then lists every TradeWave feature with its own cards.
+export const taraIntroQuestions = () => [{ label: 'What can I ask?', prompt: 'What can I ask?' }];
+
 export const taraRetryQuestions = (currentSymbol, originalPrompt = '') => {
   const symbol = cleanSymbol(currentSymbol);
   const retryPrompt = typeof originalPrompt === 'string'

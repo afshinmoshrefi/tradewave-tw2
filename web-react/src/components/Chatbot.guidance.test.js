@@ -71,23 +71,21 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-test('guided questions stay closed until their button opens them, and the choice is remembered', () => {
-  const view = renderTara(jest.fn());
-  const ideas = screen.getByRole('button', { name: /show guided questions/i });
-  expect(ideas).toHaveAttribute('aria-expanded', 'false');
-  expect(screen.queryByTitle("Analyze AAPL's current seasonal pattern")).not.toBeInTheDocument();
-  expect(screen.getByPlaceholderText(/ask tara about aapl/i)).toBeInTheDocument();
+const ask = (text) => {
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: text } });
+  fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter', code: 'Enter' });
+};
 
-  fireEvent.click(ideas);
-  expect(screen.getByRole('button', { name: /hide guided questions/i })).toHaveAttribute('aria-expanded', 'true');
-  expect(screen.getByTitle("Analyze AAPL's current seasonal pattern")).toBeInTheDocument();
-
-  view.unmount();
+test('no Guided button; the greeting offers one tap: What can I ask?', async () => {
   renderTara(jest.fn());
-  expect(screen.getByRole('button', { name: /hide guided questions/i })).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.queryByRole('button', { name: /guided/i })).not.toBeInTheDocument();
+  expect(screen.getByText(/Ask me anything/i)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'What can I ask?' }));
+  await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1));
+  expect(JSON.parse(global.fetch.mock.calls[0][1].body).message).toBe('What can I ask?');
 });
 
-test('reveals server guidance only after the requested graph is verified', async () => {
+test('reveals server guidance under the answer only after the requested graph is verified', async () => {
   const beginAction = jest.fn().mockReturnValue({
     ok: true,
     transaction: {
@@ -98,11 +96,11 @@ test('reveals server guidance only after the requested graph is verified', async
   });
   const view = renderTara(beginAction);
 
-  fireEvent.click(screen.getByRole('button', { name: /show guided questions/i }));
-  fireEvent.click(screen.getByTitle("Analyze AAPL's current seasonal pattern"));
+  ask("Analyze AAPL's current seasonal pattern");
   await waitFor(() => expect(beginAction).toHaveBeenCalledTimes(1));
 
   expect(screen.queryByText('Judge reliability')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'What can I ask?' })).not.toBeInTheDocument();
   expect(screen.getByText('Tara is thinking...')).toBeInTheDocument();
 
   view.rerenderWithAction({
@@ -115,33 +113,9 @@ test('reveals server guidance only after the requested graph is verified', async
     data_points: 20,
   });
 
-  // A tapped card closes the panel (owner 2026-12-03); the new cards mark the button.
-  fireEvent.click(await screen.findByRole('button', { name: /show new guided questions/i }));
-  expect(await screen.findByText('Judge reliability')).toBeInTheDocument();
+  expect(await screen.findByRole('button', { name: 'Judge reliability' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Study AAPL' })).toBeInTheDocument();
   expect(screen.getByText(/pattern and seasonal graph loaded/i)).toBeInTheDocument();
-});
-
-test('a tapped card closes the panel and new questions mark the button', async () => {
-  const beginAction = jest.fn().mockReturnValue({
-    ok: true,
-    transaction: { action_ids: ['action-3'], action_proofs: [], request_key: 'requested-view' },
-  });
-  const view = renderTara(beginAction);
-  fireEvent.click(screen.getByRole('button', { name: /show guided questions/i }));
-  fireEvent.click(screen.getByTitle("Analyze AAPL's current seasonal pattern"));
-  expect(screen.queryByRole('button', { name: /hide guided questions/i })).not.toBeInTheDocument();
-  await waitFor(() => expect(beginAction).toHaveBeenCalledTimes(1));
-  view.rerenderWithAction({
-    action_ids: ['action-3'],
-    status: 'succeeded',
-    requested_spec: serverTurn.actions[0].spec,
-    target: { symbol: 'AAPL' },
-    requires_chart_data: true,
-    observed_view: serverTurn.actions[0].spec,
-    data_points: 20,
-  });
-  expect(await screen.findByRole('button', { name: /show new guided questions/i })).toBeInTheDocument();
-  expect(screen.queryByText('Judge reliability')).not.toBeInTheDocument();
 });
 
 test('a failed graph load offers retry guidance instead of advancing', async () => {
@@ -155,8 +129,7 @@ test('a failed graph load offers retry guidance instead of advancing', async () 
   });
   const view = renderTara(beginAction);
 
-  fireEvent.click(screen.getByRole('button', { name: /show guided questions/i }));
-  fireEvent.click(screen.getByTitle("Analyze AAPL's current seasonal pattern"));
+  ask("Analyze AAPL's current seasonal pattern");
   await waitFor(() => expect(beginAction).toHaveBeenCalledTimes(1));
 
   view.rerenderWithAction({
@@ -169,8 +142,7 @@ test('a failed graph load offers retry guidance instead of advancing', async () 
     data_points: 0,
   });
 
-  fireEvent.click(await screen.findByRole('button', { name: /show new guided questions/i }));
-  expect(await screen.findByText('Try the question again')).toBeInTheDocument();
+  expect(await screen.findByRole('button', { name: 'Try the question again' })).toBeInTheDocument();
   expect(screen.queryByText('Judge reliability')).not.toBeInTheDocument();
   expect(screen.getByText(/I have not marked it as loaded/i)).toBeInTheDocument();
 });
@@ -189,19 +161,15 @@ test('a green What-if button next to Send opens Ask a Question', () => {
   expect(open).toHaveBeenCalledWith('');
 });
 
-test('an answer with no suggestions keeps the starter cards, including Study SYMBOL', async () => {
+test('an answer with no suggestions shows no cards under it', async () => {
   global.fetch = jest.fn().mockResolvedValue({
     ok: true,
     json: async () => ({ reply: '<div>AAPL gained in 8 of the last 10 years.</div>', actions: [], turn_id: 'turn-9' }),
   });
   renderTara(jest.fn());
-  fireEvent.click(screen.getByRole('button', { name: /show guided questions/i }));
-  fireEvent.click(screen.getByTitle('When crude oil was down in November, what did XOM do in December?'));
+  ask('How did AAPL do in December?');
   expect(await screen.findByText(/gained in 8 of the last 10 years/i)).toBeInTheDocument();
-  // Same cards as before, so no "new ideas" dot.
-  const ideas = screen.getByRole('button', { name: /^show guided questions/i });
-  fireEvent.click(ideas);
-  expect(screen.getByTitle("Analyze AAPL's current seasonal pattern")).toBeInTheDocument();
+  expect(screen.queryByLabelText('Suggested questions for Tara')).not.toBeInTheDocument();
 });
 
 test('an answer with no chart loaded does not crash the cards', async () => {
@@ -219,8 +187,8 @@ test('an answer with no chart loaded does not crash the cards', async () => {
       <Chatbot {...baseProps} symbol="" BeginTaraViewAction={jest.fn()} />
     </UserContext.Provider>,
   );
-  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'what should I ask?' } });
-  fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter', code: 'Enter' });
+  ask('what should I ask?');
   expect(await screen.findByText(/I can help you/i)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Is this year normal?' })).toBeInTheDocument();
   expect(screen.queryByText(/Cannot read properties of null/i)).not.toBeInTheDocument();
 });

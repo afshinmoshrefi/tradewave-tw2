@@ -271,8 +271,11 @@ Tara belief value (2026-12-04, Tara deep dive; brief + research + Fable session 
   cannot be tested; end with "Test this: When ... ?") and DATA ANSWER SHAPE (count+years first,
   no Sharpe/TWR/Trend/buy-and-hold noise unless asked).
 - `tara_gateway._card_year_word`: a PE-cycle card says "N midterm years", never "the last N years".
-- Starter cards (`taraGuidedQuestions.js`): Study SYMBOL (when loaded), "Is this year normal?",
-  then belief cards (`BELIEF_CARDS`).
+- Cards (`taraGuidedQuestions.js`, owner 2026-12-04): NO Guided button. Before the first question
+  the only card is "What can I ask?" (`taraIntroQuestions`, also after Clear / chart reset). After
+  that, server suggestions (Study SYMBOL first via `withStudyCard`) or retry cards render as chips
+  right under the latest answer (`.tara-inline-ideas`); an answer with no suggestions shows none.
+  `taraStarterQuestions`/`BELIEF_CARDS` are kept for tests only (not rendered).
 - Follow-ups (`chatbot._followup_route`, before the strict handoff): "what about X?" after a
   year-normal answer reruns `tw_year_normal` for X (ticker/name via
   `app.extensions['tw_study_lookup']`); after a handoff it re-reads the `Question: When ...?`
@@ -333,11 +336,10 @@ Gotcha (fixed e0243b62): an in-process call to a Flask view inside
 its `after_this_request` hooks never run; ChartData4's single-flight lock then stayed
 for its 115 s TTL and the next identical study waited 10 s per engine call.
 Doors (2026-12-02): an analysis expert advised moving Ask a Question next to Tara because
-they overlap. Tara's input row is now [message box][What-if][Guided v][up-arrow Send].
+they overlap. Tara's input row is now [message box][What-if][up-arrow Send] (Guided removed 2026-12-04).
 What-if (`.tara-what-if-button`, purple since efc7bc7c, always visible) calls `OpenStudyQuestion('')`
-(empty text = open the dialog with no question). Guided (`.tara-ideas-button`) opens Tara's
-suggestion cards, closed by default (localStorage `taraIdeasOpen`); the open list has its own
-tint and a blue top edge, and new cards from Tara put a dot on the closed button. The greeting
+(empty text = open the dialog with no question). The former Guided button (`.tara-ideas-button`,
+localStorage `taraIdeasOpen`) was removed as clutter (owner 2026-12-04). The greeting
 is one line (owner: Tara said too much). Earlier tries (a loose line under the box; a what-if
 card inside the list) were dropped on owner feedback. The dialog title
 shows a "with Tara" tag when Tara exists. The Analysis menu entry stays for now (owner:
