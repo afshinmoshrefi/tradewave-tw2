@@ -109,12 +109,15 @@ def format_year_normal(info, label):
         deeper = info['deeper_dip']
         lines.append('In %d of %d earlier years (%s), the dip by this date was deeper.'
                      % (deeper, n, span))
-        if deeper * 2 >= n:
-            lines.append('So this year\'s dip is smaller than in most years.')
-        elif deeper * 10 <= n:
+        # Plain-word reading of the two counts only (deeper vs not deeper).
+        if deeper * 10 <= n:
             lines.append('Few earlier years had a deeper dip by this date.')
-        else:
+        elif deeper * 5 <= n * 2:
             lines.append('So this year\'s dip is deeper than in most years, but not rare.')
+        elif deeper * 5 >= n * 3:
+            lines.append('So this year\'s dip is smaller than in most years.')
+        else:
+            lines.append('So this year\'s dip is about in the middle of past years.')
     else:
         lines.append('It has not traded below the %s level this year.'
                      % info['start'].strftime('%b %-d'))

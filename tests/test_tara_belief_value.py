@@ -104,3 +104,12 @@ def test_events_write_a_json_line_and_never_raise(tmp_path, monkeypatch):
     assert len(lines) == 1
     assert lines[0]['event'] == 'tara_question' and lines[0]['path'] == 'deterministic'
     assert 'text' not in lines[0]
+
+
+@pytest.mark.parametrize('deeper,word', [(47, 'about in the middle'), (70, 'smaller than in most'),
+                                         (30, 'deeper than in most'), (5, 'Few earlier years')])
+def test_year_normal_reading_words(deeper, word):
+    info = {'year': 2026, 'return': 1.0, 'dip': -7.9, 'past_count': 97, 'first_year': 1929,
+            'last_year': 2025, 'deeper_dip': deeper, 'lower_return': 40, 'deepest_year': 2008,
+            'deepest_dip': -48.79, 'start': dt.date(2026, 1, 1), 'end': dt.date(2026, 12, 4)}
+    assert word in format_year_normal(info, 'SPX')
