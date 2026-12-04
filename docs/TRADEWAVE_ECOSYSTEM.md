@@ -173,6 +173,11 @@ input validates, from the WHEN and THEN markets; no query parameter can choose i
   `preview=1` (saved-study card refresh on dialog open) never spends: it is refused 403 in
   this mode, and the card's Run button spends. Sharing (`POST /StudyShare`) re-runs `/Study`,
   so it spends a check too.
+- Shared with "Is this year normal?" (2026-12-04): `register_study` publishes these rules as
+  `app.extensions['tw_study_access']` (`study.StudyAccess`: `mode(claims, markets)`,
+  `spend(user, level, source)`, `refund(key)`, `engine_token(token, claims, mode)`,
+  `market_ok`, `note`, `per_week`). Same counter key, so a free user's 3 checks a week are
+  shared between Ask a Question and year-normal answers. Events carry `source='year_normal'`.
 - For `any_market`/`free_check` ChartData4 runs with an engine GRANT token minted per engine
   call inside `engine()`: the caller's claims + `user_level '6'`, `is_admin False`,
   `study_grant True`, exp now+60 s, same SECRET_KEY/HS256/aud/iss. Never returned or logged.
@@ -237,9 +242,16 @@ Tara belief value (2026-12-04, Tara deep dive; brief + research + Fable session 
   `study_question.is_belief_question` ("does Exxon follow oil?", "as January goes...") and, on a
   match, asks the Study reader (`parse_study_question`, one cheap model call). Only `ok:true`
   hands off (`open_study`, trace `belief_handoff`); anything else falls through to normal Tara.
-- "Is this year normal?": `year_normal.py` registers `app.extensions['tw_year_normal']` (one
-  in-process exact-window ChartData4 call, Jan 1 to market today, caller token so plan/date
-  rules apply). Chat matches `_YEAR_NORMAL_RE` and answers deterministically (trace
+- "Is this year normal?": `year_normal.py` registers `app.extensions['tw_year_normal']`
+  (`year_normal(token, claims, market, symbol)`; one in-process exact-window ChartData4 call,
+  Jan 1 to market today). Access = the Study modes via `tw_study_access`, decided from the
+  VERIFIED chat claims (`g.chatbot_jwt`) + the one market, never a client value: `plan` runs on
+  the caller token; `any_market` (Navigator/Analyst, e.g. Analyst SPX) gets the 60 s grant with
+  no counter; `free_check` (Explorer) spends ONE weekly free check before the engine call
+  (refunded on any failure, incl. no data), then the grant. Chat adds
+  "Free belief checks left this week: N of M." when a check was spent; exhausted -> the Ask a
+  Question upgrade text; Redis down -> "try again" (no grant); user '0' -> "Sign in". A
+  year-normal follow-up ("what about Apple?") spends a check too. Chat matches `_YEAR_NORMAL_RE` and answers deterministically (trace
   `year_normal`): this year's return and worst dip so far, then COUNTS of earlier years with a
   deeper dip / lower return. Counting only; no average or percentile. Loaded symbol, else SPX.
 - Prompt rules in `build_system_prompt`: BELIEF CHECKS (never say a two-window conditional
@@ -1545,7 +1557,8 @@ persistent (reports/portfolios/watchlists), db3 news. Reads CSV under
     getChartData4, OppBySymbol, GetListSymbols + dr_report_publish -> out-of-scope market = 403.
     EXCEPTION: Ask a Question (`/Study`) lets `STUDY_ANY_MARKET_LEVELS` ('2','4','5') study any
     market and gives other levels `FREE_BELIEF_CHECKS_PER_WEEK` free checks a week on any
-    market (owner 2026-12-04); see "Study access modes" in the Study section.
+    market (owner 2026-12-04); "Is this year normal?" in Tara uses the same rules and counter;
+    see "Study access modes" in the Study section.
   - AI/ML = LADDER A: `ml_score_access_levels=['4','5','6','7']` x `ml_score_resource_ids=
     ['0','1','2','3','4','11']` -> AI scoring STARTS at ANALYST. Explorer + Navigator get NO
     score (deterministic patterns only); reverse-trial (level 6) + Analyst+ get it. (Supersedes

@@ -20,6 +20,10 @@ decided here from the markets on BOTH sides and never from a client parameter:
 For the last two the engine runs with a grant token minted per engine call (caller
 claims, user_level '6', study_grant True, 60 s). It lives only inside engine(): it is
 never returned or logged, and check_for_token refuses any HTTP request that carries it.
+
+The same rules serve "Is this year normal?" (year_normal.py) through
+app.extensions['tw_study_access'] (a StudyAccess): one mode per answer, one free check
+per free_check answer, the same weekly counter and the same in-process grant.
 """
 
 import datetime as dt
@@ -166,6 +170,20 @@ def _row_values(row):
             'completed': bool(row.get('completed')), 'placeholder': placeholder}
 
 
+class StudyAccess:
+    """The /Study access rules for other in-process features (year_normal.py).
+    Built by register_study; every method is a closure over the same config and Redis."""
+
+    def __init__(self, *, mode, spend, refund, engine_token, market_ok, note, per_week):
+        self.mode = mode                  # (claims, markets) -> 'plan'|'any_market'|'free_check'
+        self.spend = spend                # (user, level, source=None) -> (key, left); StudyError
+        self.refund = refund              # (key) -> None, never raises
+        self.engine_token = engine_token  # (token, claims, mode) -> token for ONE engine call
+        self.market_ok = market_ok        # (resource_id) -> bool
+        self.note = note                  # (event, user, **params) -> product event
+        self.per_week = per_week          # () -> int
+
+
 def free_check_key(user, today):
     iso = today.isocalendar()
     return FREE_CHECK_KEY % (user, iso[0], iso[1])
@@ -185,12 +203,16 @@ def register_study(app, *, config, check_for_token, limiter, chart_data,
         grant.pop('nbf', None)
         return jwt.encode(grant, app.config['SECRET_KEY'], algorithm='HS256')
 
+    def engine_token(token, claims, mode):
+        """The token for one in-process engine call: the caller's own in 'plan' mode,
+        else a fresh grant. Callers must use it only inside that call."""
+        return token if mode == 'plan' else grant_token(claims)
+
     def engine(access, resource_id, entry_date, symbol, days, years, **query):
         # access = (caller token, caller claims, mode). The grant token is minted here,
         # per call, and goes only into this in-process request context.
         token, claims, mode = access
-        if mode != 'plan':
-            token = grant_token(claims)
+        token = engine_token(token, claims, mode)
         path = '/?' + urlencode({'token': token, 'exact_window': '1',
                                  'comparison_direction': 'long', **query})
         with app.test_request_context(path):
@@ -228,8 +250,9 @@ def register_study(app, *, config, check_for_token, limiter, chart_data,
         except Exception:
             log.warning('study: free check refund failed', exc_info=True)
 
-    def spend_free_check(user, level, per_week, today):
+    def spend_free_check(user, level, per_week, today, source=None):
         """Take one free check atomically. Returns (key, checks left). Fails closed."""
+        src = {'source': source} if source else {}
         if redis_db is None:
             raise StudyError(TRY_AGAIN, 503)
         key = free_check_key(user, today)
@@ -237,7 +260,8 @@ def register_study(app, *, config, check_for_token, limiter, chart_data,
             used = int(redis_db.incr(key))
         except Exception:
             log.warning('study: free check counter unavailable', exc_info=True)
-            emit('study_blocked_plan', user_id=user, reason='quota_unavailable', level=level)
+            emit('study_blocked_plan', user_id=user, reason='quota_unavailable', level=level,
+                 **src)
             raise StudyError(TRY_AGAIN, 503)
         try:
             if used == 1:
@@ -245,17 +269,39 @@ def register_study(app, *, config, check_for_token, limiter, chart_data,
         except Exception:
             log.warning('study: free check expiry failed', exc_info=True)
             refund(key)
-            emit('study_blocked_plan', user_id=user, reason='quota_unavailable', level=level)
+            emit('study_blocked_plan', user_id=user, reason='quota_unavailable', level=level,
+                 **src)
             raise StudyError(TRY_AGAIN, 503)
         if used > per_week:
             refund(key)
-            emit('free_checks_exhausted', user_id=user, level=level, per_week=per_week)
-            emit('study_blocked_plan', user_id=user, reason='free_checks_exhausted', level=level)
+            emit('free_checks_exhausted', user_id=user, level=level, per_week=per_week, **src)
+            emit('study_blocked_plan', user_id=user, reason='free_checks_exhausted', level=level,
+                 **src)
             raise StudyError(
                 'You used your %d free belief checks this week. Upgrade for unlimited checks.'
                 % per_week, 403,
                 {'free_checks_left': 0, 'free_checks_per_week': per_week, 'upgrade': True})
         return key, per_week - used
+
+    def mode_for(claims, markets):
+        if claims.get('study_grant'):   # an engine grant never decides another grant
+            raise StudyError('Please sign in again.', 401)
+        return access_mode(str(claims.get('user_level', '1')), bool(claims.get('is_admin')),
+                           tuple(str(m) for m in markets))
+
+    def per_week():
+        return int(config.FREE_BELIEF_CHECKS_PER_WEEK)
+
+    app.extensions['tw_study_access'] = StudyAccess(
+        mode=mode_for,
+        spend=lambda user, level, source=None: spend_free_check(
+            user, level, per_week(), market_today(), source),
+        refund=refund,
+        engine_token=engine_token,
+        market_ok=lambda resource_id: str(resource_id) in config.exchange_mapping,
+        note=lambda name, user, **params: emit(name, user_id=user, **params),
+        per_week=per_week,
+    )
 
     @app.route('/Study', methods=['GET'])
     @check_for_token

@@ -1364,19 +1364,11 @@ def _followup_route(user_message, history, wave_viewer):
     if last_answer.lstrip().startswith('So far in '):
         # "Is this year normal?" -> "what about Apple?": the same check for the new symbol.
         target = _resolve_security(match.group('x') or match.group('y') or '')
-        year_normal = current_app.extensions.get('tw_year_normal')
-        token = getattr(g, 'chatbot_token', None)
-        if not target or not year_normal or not token:
+        if not target:
             return None
         ticker, market, label = target
-        try:
-            return 'reply', format_year_normal(year_normal(token, market, ticker), label)
-        except YearNormalError as err:
-            if err.code in ('plan', 'locked'):
-                return 'reply', ('Checking whether %s is having a normal year needs a plan that '
-                                 'includes it. Paid plans show this year next to every earlier year.'
-                                 % label)
-            return None
+        reply = _run_year_normal(market, ticker, label)
+        return ('reply', reply) if reply else None
     previous = _QUESTION_IN_HANDOFF_RE.search(last_answer)
     if previous:
         # A belief follow-up: the Study reader changes only the part the user named.
@@ -1432,16 +1424,26 @@ def _year_normal_reply(user_message, wave_viewer):
         symbol = str(view['symbol']).upper()
         market = str(view['market'])
         label = symbol
+    return _run_year_normal(market, symbol, label)
+
+
+def _run_year_normal(market, symbol, label):
+    """One "is this year normal?" answer as the authenticated caller, or None to let
+    Tara answer. Free users and lower plans spend one weekly free belief check
+    (year_normal.py decides the mode from the verified claims, never from the client)."""
     year_normal = current_app.extensions.get('tw_year_normal')
     token = getattr(g, 'chatbot_token', None)
-    if not year_normal or not token:
+    claims = getattr(g, 'chatbot_jwt', None)
+    if not year_normal or not token or not isinstance(claims, dict):
         return None
     try:
-        return format_year_normal(year_normal(token, market, symbol), label)
+        return format_year_normal(year_normal(token, claims, market, symbol), label)
     except YearNormalError as err:
         if err.code in ('plan', 'locked'):
             return ('Checking whether %s is having a normal year needs a plan that includes it. '
                     'Paid plans show this year next to every earlier year.' % label)
+        if err.code in ('signin', 'exhausted', 'unavailable') and err.message:
+            return err.message
         return None
     except Exception:
         logging.getLogger(__name__).warning('year normal failed', exc_info=True)

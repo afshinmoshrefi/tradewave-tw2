@@ -6,17 +6,31 @@ worst dip comes from one ChartData4 call (exact window, in-process, the caller's
 token so plan and date rules apply unchanged). This module only reads the engine's
 per-year rows and COUNTS how many earlier years were deeper or lower. It computes no
 average, median or percentile.
+
+Access (owner decision 2026-12-04): the same weekly free belief checks as Ask a
+Question, through app.extensions['tw_study_access'] (study.py). The mode is decided
+here from the caller's verified claims and the one market, never from a client value:
+  * 'plan'       the caller's own token, so ChartData4's plan and date gates apply.
+  * 'any_market' (Navigator/Analyst) an in-process grant, no counter.
+  * 'free_check' one free check is spent BEFORE the engine call and refunded if no
+                 answer comes back; then an in-process grant.
+The grant token exists only inside the one engine call below.
 """
 
 import datetime as dt
 import inspect
 from urllib.parse import urlencode
 
+from study import StudyError
+
 
 class YearNormalError(Exception):
-    def __init__(self, code):
+    def __init__(self, code, message=None):
         super().__init__(code)
-        self.code = code          # 'plan' | 'locked' | 'no_data' | 'engine'
+        # 'plan' | 'locked' | 'no_data' | 'engine'
+        # | 'signin' | 'exhausted' | 'unavailable' (free belief checks)
+        self.code = code
+        self.message = message    # user-facing text for the free-check codes
 
 
 def _values(row):
@@ -61,18 +75,68 @@ def summarize_rows(rows, this_year):
     }
 
 
+SOURCE = 'year_normal'
+
+
 def register_year_normal(app, *, chart_data, market_today):
 
-    def year_normal(token, resource_id, symbol, start=None, years=100):
+    def _access(claims, resource_id):
+        """(access object or None, mode, key, left). Spends a check for 'free_check'."""
+        access = app.extensions.get('tw_study_access')
+        if access is None:          # no /Study rules registered: the caller's own plan only
+            return None, 'plan', None, None
+        if not access.market_ok(resource_id):
+            raise YearNormalError('no_data')
+        try:
+            mode = access.mode(claims, (resource_id,))
+        except StudyError as exc:
+            raise YearNormalError('signin', exc.message)
+        if mode != 'free_check':
+            return access, mode, None, None
+        level = str(claims.get('user_level', '1'))
+        user = str(claims.get('user') or '')
+        if user in ('', '0'):
+            access.note('study_blocked_plan', None, reason='signin_required', level=level,
+                        source=SOURCE)
+            raise YearNormalError('signin', 'Sign in to use your free belief checks.')
+        try:
+            key, left = access.spend(user, level, source=SOURCE)
+        except StudyError as exc:
+            code = 'exhausted' if exc.extra.get('upgrade') else 'unavailable'
+            raise YearNormalError(code, exc.message)
+        return access, mode, key, left
+
+    def year_normal(token, claims, resource_id, symbol, start=None, years=100):
+        """`token` and `claims` must be the caller's verified token and its decoded claims."""
+        claims = dict(claims or {})
+        resource_id = str(resource_id)
         today = market_today()
         start = start or dt.date(today.year, 1, 1)
         days = (today - start).days + 1
         if days < 2:
             raise YearNormalError('no_data')
-        path = '/?' + urlencode({'token': token, 'exact_window': '1',
+        access, mode, key, left = _access(claims, resource_id)
+        try:
+            out = _run(access, mode, token, claims, resource_id, symbol, start, today,
+                       days, years)
+        except BaseException:
+            if key is not None:
+                access.refund(key)
+            raise
+        per_week = access.per_week() if access is not None else None
+        out['access'] = {'mode': mode, 'free_checks_left': left,
+                         'free_checks_per_week': per_week}
+        if mode == 'free_check':
+            access.note('free_check_used', str(claims.get('user') or ''), left=left,
+                        per_week=per_week, source=SOURCE)
+        return out
+
+    def _run(access, mode, token, claims, resource_id, symbol, start, today, days, years):
+        engine_token = token if access is None else access.engine_token(token, claims, mode)
+        path = '/?' + urlencode({'token': engine_token, 'exact_window': '1',
                                  'comparison_direction': 'long'})
         with app.test_request_context(path):
-            result = inspect.unwrap(chart_data)(str(resource_id), start.isoformat(), symbol,
+            result = inspect.unwrap(chart_data)(resource_id, start.isoformat(), symbol,
                                                 str(days - 1), str(years))
             response = app.process_response(app.make_response(result))
         if response.status_code == 403:
@@ -126,4 +190,8 @@ def format_year_normal(info, label):
     lines.append('Deepest dip by this date: %s in %d.' % (_pct(info['deepest_dip']),
                                                           info['deepest_year']))
     lines.append('<small>Past results, not a forecast.</small>')
+    access = info.get('access') or {}
+    if access.get('mode') == 'free_check' and access.get('free_checks_left') is not None:
+        lines.append('<small>Free belief checks left this week: %d of %d.</small>'
+                     % (access['free_checks_left'], access['free_checks_per_week']))
     return '<br>'.join(lines)
