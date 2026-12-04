@@ -77,6 +77,10 @@ kind stays null, even when you think you know it: "CL down in November" -> when_
 null (CL is both crude oil and Colgate), "SPX" -> null.
 TradeWave finds the market itself and asks the user when a ticker is truly unclear.
 
+A belief with no time at all ("does Exxon follow oil?", "do airlines rise when oil
+drops?") IS supported: window A = LAST_MONTH as a month, window B = null (the next
+month), condition "down" unless the words say up/rise/gain for window A.
+
 Windows are calendar windows that repeat each year:
   {"mode":"month","month":1-12}
   {"mode":"quarter","quarter":1-4}

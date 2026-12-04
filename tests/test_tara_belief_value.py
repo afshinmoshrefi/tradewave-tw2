@@ -113,3 +113,16 @@ def test_year_normal_reading_words(deeper, word):
             'last_year': 2025, 'deeper_dip': deeper, 'lower_return': 40, 'deepest_year': 2008,
             'deepest_dip': -48.79, 'start': dt.date(2026, 1, 1), 'end': dt.date(2026, 12, 4)}
     assert word in format_year_normal(info, 'SPX')
+
+
+def test_test_this_line_becomes_a_safe_card():
+    import chatbot
+    rest = [{'label': 'A', 'prompt': 'a'}, {'label': 'B', 'prompt': 'b'}, {'label': 'C', 'prompt': 'c'}]
+    reply = 'One line.<br>Test this: When CL was down in November, what did XOM do in December?'
+    cards = chatbot._with_test_this_card(reply, rest)
+    assert cards[0] == {'label': 'Test this belief',
+                        'prompt': 'When CL was down in November, what did XOM do in December?'}
+    assert len(cards) == 3
+    assert chatbot._with_test_this_card('Test this: <script>alert(1)</script>?', rest) == rest
+    assert chatbot._with_test_this_card('Test this: what is the best stock?', rest) == rest
+    assert chatbot._with_test_this_card('No card here.', rest) == rest
