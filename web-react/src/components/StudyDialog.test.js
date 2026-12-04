@@ -2,7 +2,7 @@ import React from 'react'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import {
   StudyDialog, shareTargets, addToSession, autoThenWindow, csvCell, studyCsv, studySessionEntry, buildStudyQuery, customWindow, lastCompletedMonth, lastCompletedQuarter,
-  quarterWindow, resolveWindow, studyChartData, studyChartGroups, studyChartRange, studyLiveLine, studyMeaning, studySentence, studyVerdict, studyViewerLink, studyYearsLabel,
+  quarterWindow, resolveWindow, studyChartData, studyChartGroups, studyChartRange, studyLiveLine, studyMeaning, studyPathLine, studySentence, studyVerdict, studyViewerLink, studyYearsLabel,
 } from './StudyDialog'
 import { twFetch } from './twFetch'
 import { deleteSavedStudy, deleteSharedStudy, listSavedStudies, saveStudy, shareStudy } from './studyService'
@@ -487,4 +487,20 @@ test('share targets carry the question and the link', () => {
   const stocktwits = decodeURIComponent(targets[1].href.split('body=')[1])
   expect(stocktwits).toBe('When CL was down in November, what did CL do in December? Here is what history says: https://t.test/s/a1b2c3d4e5f6/')
   expect(targets[3].href.startsWith('mailto:?subject=When%20CL')).toBe(true)
+})
+
+test('a worst-dip question adds the engine MAE of each matching year, and the deepest one', () => {
+  const when = { mode: 'month', month: 11 }
+  const pairs = [
+    { when_year: 2018, then_year: 2018, when_return: -2.1, then_return: -9.18, then_mfe: 1.2, then_mae: -15.71, matched: true },
+    { when_year: 2019, then_year: 2019, when_return: 3.4, then_return: 2.86, then_mfe: 3.1, then_mae: -30.5, matched: false },
+    { when_year: 2021, then_year: 2021, when_return: -0.83, then_return: 4.36, then_mfe: 4.9, then_mae: -3.02, matched: true },
+  ]
+  const mae = buildStudyQuery({ condition: 'down', when, then: null, years: '20', pe: 'cons', whenSymbol: 'SPX', whenResourceID: '5', focus: 'mae' })
+  expect(studyPathLine({ pairs }, mae)).toBe('SPX December worst dip in those years: 2018 -15.71%, 2021 -3.02%. The deepest dip was -15.71% in 2018.')
+  expect(studyVerdict({ ...fixture, pairs }, mae).slice(-1)[0]).toMatch(/^SPX December worst dip/)
+  const mfe = buildStudyQuery({ condition: 'down', when, then: null, years: '20', pe: 'cons', whenSymbol: 'SPX', whenResourceID: '5', focus: 'mfe' })
+  expect(studyPathLine({ pairs }, mfe)).toBe('SPX December best gain in those years: 2018 +1.20%, 2021 +4.90%. The biggest gain was +4.90% in 2021.')
+  const plain = buildStudyQuery({ condition: 'down', when, then: null, years: '20', pe: 'cons', whenSymbol: 'SPX', focus: 'bogus' })
+  expect(studyPathLine({ pairs }, plain)).toBe('')
 })

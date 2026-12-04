@@ -99,7 +99,8 @@ export const autoThenWindow = (when) => {
   return customWindow(start.month, start.day, end.month, end.day)
 }
 
-export const buildStudyQuery = ({ condition, when, then, years, pe, since = null, whenSymbol = '', whenResourceID, thenSymbol, thenResourceID }) => {
+const STUDY_FOCUS = ['mae', 'mfe']
+export const buildStudyQuery = ({ condition, when, then, years, pe, since = null, whenSymbol = '', whenResourceID, thenSymbol, thenResourceID, focus = null }) => {
   const whenResolved = resolveWindow(when)
   const thenResolved = resolveWindow(then || autoThenWindow(when))
   const cleanWhen = String(whenSymbol || '').toUpperCase()
@@ -127,6 +128,8 @@ export const buildStudyQuery = ({ condition, when, then, years, pe, since = null
     whenPhrase: whenResolved.phrase,
     thenName: thenResolved.name,
     thenPhrase: thenResolved.phrase,
+    // 'mae' or 'mfe' when the typed question asked about the worst dip or best gain.
+    focus: STUDY_FOCUS.includes(focus) ? focus : null,
   }
 }
 
@@ -159,7 +162,25 @@ export const studyVerdict = (response, query) => {
   if (others && others.count) {
     lines.push(`In the other ${others.count} ${yearsWord(others.count)}, ${query.thenSubject} rose ${others.up} ${timesWord(others.up)} (${wholePercent(others.pct_up)}).`)
   }
+  const path = studyPathLine(response, query)
+  if (path) lines.push(path)
   return lines
+}
+
+// Worst dip (MAE) or best gain (MFE) inside the THEN window, for the matching years.
+// No new math: it lists the engine's own per-year values and names the deepest one.
+export const studyPathLine = (response, query) => {
+  if (!query?.focus) return ''
+  const key = query.focus === 'mae' ? 'then_mae' : 'then_mfe'
+  const pairs = (response?.pairs || []).filter(pair => pair.matched && isNumber(pair[key]))
+  if (!pairs.length) return ''
+  const pick = query.focus === 'mae'
+    ? pairs.reduce((a, b) => (b[key] < a[key] ? b : a))
+    : pairs.reduce((a, b) => (b[key] > a[key] ? b : a))
+  const label = query.focus === 'mae' ? 'worst dip' : 'best gain'
+  const list = pairs.map(pair => `${pair.then_year} ${signedPercent(pair[key])}`).join(', ')
+  return `${query.thenSubject} ${label} in those years: ${list}. `
+    + `The ${query.focus === 'mae' ? 'deepest dip' : 'biggest gain'} was ${signedPercent(pick[key])} in ${pick.then_year}.`
 }
 
 export const studyLiveLine = (live, query) => {
@@ -308,6 +329,7 @@ export const studyToQuery = study => buildStudyQuery({
   whenResourceID: study.when_resourceID,
   thenSymbol: study.then_symbol,
   thenResourceID: study.then_resourceID,
+  focus: study.focus,
 })
 
 // The ready question as a full sentence: symbol and windows named on both sides.

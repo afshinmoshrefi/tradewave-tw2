@@ -137,6 +137,11 @@ validates it strictly (windows, years, pe, tickers) and never takes a number fro
 model. Follow-ups send the previous study so "what about election years?" changes only
 that part. Unsupported asks (size limits, advice, baskets) return `{ok:false, message,
 suggestion}` where the suggestion is a validated study.
+Path questions (2026-12-04): drawdown / MAE / worst dip asks get `study.focus = 'mae'`,
+MFE / best gain asks get `'mfe'` (key present only when set). `StudyDialog.studyPathLine`
+then adds one verdict line listing each MATCHING year's engine `then_mae`/`then_mfe` from
+`/Study` pairs and names the deepest one. No new statistic: ChartData4 stats have no MAE
+summary, so no average MAE is computed (calculation authority).
 
 Security resolution (`resolve_symbols` + `_study_lookup` / `_study_find_name` in
 `appserver.py`), meant to work the way a person reads the question:
@@ -170,7 +175,7 @@ row per year per study, percentages only, formula-like text cells prefixed with 
 
 Tara handoff: Tara never answers a what-if Study in chat. `/chatbot/chat` runs
 `study_question.is_study_question` (cue when/if/after + condition word + named period +
-what/how ... do/did) before the model; on a match it returns a fixed reply and
+what/how ... do/did, or a drawdown/MAE/MFE/worst-dip/best-gain word) before the model; on a match it returns a fixed reply and
 `open_study: {text}` (protocol trace `study_handoff`). `Chatbot.js` calls
 `OpenStudyQuestion(text)` (App state `studyRequest {text,id}`), `SeasonalBarChart` opens
 the dialog with `initialQuestion`, and the dialog asks it at once. The first Study screen

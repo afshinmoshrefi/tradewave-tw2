@@ -19,6 +19,8 @@ MIN_YEARS, MAX_YEARS = 2, 100
 DEFAULT_YEARS = 20
 # A first year ("since 2000"); the engine checks it against the real calendar.
 MIN_SINCE, MAX_SINCE = 1900, 2100
+# A typed question about the worst dip (MAE) or best gain (MFE) inside window B.
+FOCUS_VALUES = ('mae', 'mfe')
 CYCLES = ('cons', 'pe0', 'pe1', 'pe2', 'pe3')
 # Which markets hold each kind of security, most common first.  A kind only breaks a
 # tie such as CL (the crude future) versus CL (Colgate); the market lists stay the
@@ -106,6 +108,15 @@ the side the user points to:
   "what if XOM was down in November?" -> when_symbol "XOM", then_symbol kept.
 - a security named with no time ("what about XOM?", "and for INTC?") changes both.
 
+PATH QUESTIONS ARE SUPPORTED: a Study also shows, for every year, the worst dip (MAE,
+the lowest point inside window B) and the best gain (MFE, the highest point inside
+window B).  A question about drawdown, draw down, MAE, worst dip, worst drop, how far
+it fell or how low it went inside window B is a normal Study with "focus": "mae".
+A question about MFE, best gain, best point or how high it went inside window B is a
+normal Study with "focus": "mfe".  Otherwise "focus" is null.
+"what is December drawdown (MAE) if November is negative?" -> condition "down",
+when November, then December, focus "mae".
+
 NOT SUPPORTED YET (set "supported": false):
 - a size limit ("down more than 5%", "a big drop"): say size limits are coming later,
   and suggest the same question with any loss or gain.
@@ -120,7 +131,8 @@ Answer with ONE JSON object and nothing else:
  "study": {"when_symbol": string|null, "when_name": string|null, "when_kind": string|null,
            "then_symbol": string|null, "then_name": string|null, "then_kind": string|null,
            "condition": "down"|"up", "when": WINDOW, "then": WINDOW|null,
-           "years": number|null, "since": number|null, "pe": string|null}}
+           "years": number|null, "since": number|null, "pe": string|null,
+           "focus": "mae"|"mfe"|null}}
 or
 {"supported": false,
  "message": "one short plain sentence for the user",
@@ -217,8 +229,11 @@ def clean_study(value, previous=None):
             kind = None
         symbols.update({side + '_symbol': raw, side + '_name': name,
                         side + '_kind': kind if kind in KIND_MARKETS else None})
+    focus = value.get('focus')
     return {
         **symbols,
+        # Only a worst-dip / best-gain question carries a focus; other studies keep their shape.
+        **({'focus': focus} if focus in FOCUS_VALUES else {}),
         'condition': value['condition'],
         'when': clean_window(value.get('when')),
         'then': None if then is None else clean_window(then),
@@ -457,7 +472,10 @@ _HANDOFF_CONDITION = re.compile(
     r"\b(?:down|up|weak|strong|bad|good|red|green|fell|fall|falls|rose|rise|rises|dropped|"
     r"drops?|rall(?:y|ied|ies)|lost|loss|gain(?:ed|s)?|negative|positive|sold off|sell[- ]?off)\b", re.I)
 _HANDOFF_OUTCOME = re.compile(
-    r"\b(?:what|how)\b.{0,80}?\b(?:do|did|does|perform(?:ed|s)?|go|goes|went|fare[sd]?|behave[sd]?)\b", re.I)
+    r"\b(?:what|how)\b.{0,80}?\b(?:do|did|does|perform(?:ed|s)?|go|goes|went|fare[sd]?|behave[sd]?)\b"
+    # Path questions: the Study also shows each year's worst dip (MAE) and best gain (MFE).
+    r"|\b(?:draw[- ]?downs?|mae|mfe|worst (?:dip|drop|point)|best (?:gain|point)|"
+    r"max(?:imum)? (?:adverse|favou?rable) excursion)\b", re.I)
 _HANDOFF_PERIOD = re.compile(
     r"\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|june?|july?|aug(?:ust)?|"
     r"sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|q[1-4]|"

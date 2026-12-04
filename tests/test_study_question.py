@@ -298,6 +298,8 @@ def test_a_cycle_follow_up_ignores_the_copied_old_count():
     'if crude was weak in Q3 how did Exxon perform in Q4',
     'After a bad May, how does June usually go for GC?',
     'when CL was up last month what did it do the following month',
+    'what is december draw down in december MAE if November is negative',
+    'if November was bad what was the worst dip in December',
 ])
 def test_study_shaped_chat_questions_go_to_ask_a_question(text):
     from study_question import is_study_question
@@ -308,6 +310,7 @@ def test_study_shaped_chat_questions_go_to_ask_a_question(text):
     'What is the best seasonal trade right now?',
     'load TSLA',
     'What did SPX do in November?',
+    'what is the December drawdown for SPX?',
     'How do I read the bar chart when bars are red?',
     'It may be down, what do you think about XOM?',
     '',
@@ -315,3 +318,19 @@ def test_study_shaped_chat_questions_go_to_ask_a_question(text):
 def test_other_chat_questions_stay_with_tara(text):
     from study_question import is_study_question
     assert not is_study_question(text)
+
+
+def test_a_drawdown_question_is_a_study_with_the_mae_focus():
+    study = _study()
+    result = _parse({'supported': True, 'study': {**study, 'focus': 'mae'}},
+                    text='what is december draw down in december MAE if November is negative')
+    assert result['ok'] and result['study']['focus'] == 'mae'
+    assert result['study']['condition'] == 'down'
+    plain = _parse({'supported': True, 'study': {**study, 'focus': 'nonsense'}})
+    assert 'focus' not in plain['study']
+
+
+def test_the_prompt_says_drawdown_questions_are_supported():
+    from study_question import SYSTEM_PROMPT
+    assert 'PATH QUESTIONS ARE SUPPORTED' in SYSTEM_PROMPT
+    assert '"focus": "mae"' in SYSTEM_PROMPT
