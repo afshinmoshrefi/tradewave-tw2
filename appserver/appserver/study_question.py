@@ -458,6 +458,10 @@ def register_study_question(app, *, check_for_token, limiter, market_today, look
         body = request.get_json(silent=True) or {}
         symbol = _plain(body.get('symbol'), 20).upper()
         resource_id = _plain(body.get('resourceID'), 4)
+        if not symbol and not resource_id:
+            # No chart loaded: the chart symbol only fills a side the question leaves out,
+            # so a question that names its symbols must still work (owner 2026-12-04).
+            symbol, resource_id = 'SPY', '11'
         if not SYMBOL.fullmatch(symbol or '') or not resource_id.isdigit():
             return jsonify({'ok': False, 'error': 'Load a symbol first.'}), 400
         today = market_today()

@@ -139,9 +139,21 @@ def test_route_returns_study_and_no_store():
     assert response.headers['Cache-Control'] == 'private, no-store'
 
 
-def test_route_rejects_missing_symbol():
-    response = _client({}).post('/StudyQuestion', json={'text': 'hi'})
+def test_route_rejects_a_bad_symbol():
+    response = _client({}).post('/StudyQuestion', json={'text': 'hi', 'symbol': '<x>', 'resourceID': '7'})
     assert response.status_code == 400
+
+
+def test_route_works_with_no_chart_loaded():
+    # Owner 2026-12-04: "if CL was down in July how did Exxon do in December" with no chart
+    # said "Load a symbol first". SPY only fills a side the question leaves out.
+    client = _client({'supported': True, 'study': {'when_symbol': 'CL', 'then_symbol': 'XOM',
+                                                   'condition': 'down', 'when': {'mode': 'month', 'month': 7},
+                                                   'then': {'mode': 'month', 'month': 12}}})
+    response = client.post('/StudyQuestion', json={'text': 'if CL was down in July how did Exxon do in December'})
+    assert response.status_code == 200
+    study = response.get_json()['study']
+    assert (study['when_symbol'], study['then_symbol']) == ('CL', 'XOM')
 
 
 def _study(**extra):

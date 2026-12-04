@@ -553,9 +553,17 @@ export const shareTargets = (url, sentence) => {
 
 const typeHint = symbol => `For example: if ${symbol || 'CL'} was weak in November, how did ${symbol || 'CL'} do in December?`
 
-export const StudyDialog = ({ onClose, UITheme, resourceID, symbol, marketLabel, token, now, initialQuestion, onAskTara }) => {
+// With no chart loaded, a question that names its own symbols ("if CL was down in July,
+// how did Exxon do in December?") must still work: SPY only fills a side the user left out.
+export const DEFAULT_STUDY_SYMBOL = 'SPY'
+export const DEFAULT_STUDY_RESOURCE = '11'
+
+export const StudyDialog = ({ onClose, UITheme, resourceID: chartResourceID, symbol, marketLabel: chartMarketLabel, token, now, initialQuestion, onAskTara }) => {
   const tc = useMemo(() => themeColors(UITheme), [UITheme])
-  const cleanSymbol = String(symbol || '').trim().toUpperCase()
+  const chartSymbol = String(symbol || '').trim().toUpperCase()
+  const cleanSymbol = chartSymbol || DEFAULT_STUDY_SYMBOL
+  const resourceID = chartSymbol ? chartResourceID : DEFAULT_STUDY_RESOURCE
+  const marketLabel = chartSymbol ? chartMarketLabel : 'ETFs'
   const [text, setText] = useState('')
   const [study, setStudy] = useState(null)
   const [askedCount, setAskedCount] = useState(0)

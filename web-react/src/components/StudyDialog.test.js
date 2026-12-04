@@ -537,3 +537,9 @@ test('a paid plan answer shows no free-checks line, and other errors get no plan
   const alert = await screen.findByRole('alert')
   expect(within(alert).queryByRole('link')).not.toBeInTheDocument()
 })
+
+test('with no chart loaded, the dialog still asks and uses SPY only as the default', () => {
+  renderDialog({ symbol: '', resourceID: undefined, marketLabel: '' })
+  expect(screen.queryByText(/Load a symbol in the Wave Viewer first/i)).not.toBeInTheDocument()
+  expect(screen.getByText(/ready question about SPY/i)).toBeInTheDocument()
+})
