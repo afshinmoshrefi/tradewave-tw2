@@ -227,3 +227,12 @@
         display: none;
     }
 }
+
+/* Phone portrait Tara launcher: sits beside the back arrow in the footer. */
+.opp-filter-left-space { gap: 6px; }
+.tara-phone-launcher {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 34px; height: 30px; padding: 0; margin: 0;
+  border: 1px solid #f5c842; border-radius: 15px;
+  background: rgba(245, 200, 66, 0.12); color: #f5c842; cursor: pointer;
+}

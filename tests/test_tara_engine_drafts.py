@@ -560,6 +560,15 @@ def test_no_retraction_and_language_rules_are_in_the_cached_prefix():
     assert len(stable) < 330000         # ~4 chars per token keeps the prefix far below 100K tokens
 
 
+def test_phone_rules_ride_outside_the_cached_prefix_and_only_for_phones():
+    desktop = chatbot.build_system_prompt({}, [], screen_context={"device": "desktop"})
+    phone = chatbot.build_system_prompt({}, [], screen_context={"device": "phone"})
+    assert phone[0]["text"] == desktop[0]["text"]          # cache stays byte-stable
+    text = lambda blocks: "\n".join(b.get("text", "") for b in blocks)
+    assert "PHONE USER" in text(phone) and "PHONE USER" not in text(desktop)
+    assert "PHONE USER" not in text(chatbot.build_system_prompt({}, [], screen_context={"device": "tv"}))
+
+
 # ---------------------------------------------------------------------------
 # Step 2: route templates
 # ---------------------------------------------------------------------------

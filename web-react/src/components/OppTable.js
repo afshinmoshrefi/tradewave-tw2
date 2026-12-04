@@ -1839,9 +1839,11 @@ const OppTable = (props) => {
         spanFontSize = globalTextSize
         //filter widths
         expandDivWidth = '10%'
-        selectDivWidth = '36%'
-        spanDivWidth = '46%'
-        leftSpaceDivWidth = '8%'
+        // Phone portrait also carries the Tara button in the left slot (same
+        // slot as the desktop Tara icon), so the left slot is wider here.
+        selectDivWidth = props.chatbotEnabled ? '30%' : '36%'
+        spanDivWidth = props.chatbotEnabled ? '42%' : '46%'
+        leftSpaceDivWidth = props.chatbotEnabled ? '18%' : '8%'
 
       }
       else { //landscape
@@ -2408,6 +2410,22 @@ const OppTable = (props) => {
           {
             (rdd.isMobile && browserH > browserW) &&
             <FaAngleLeft size={(rdd.isTablet ? 40 : 30)} style={{ fill: "white" }} onClick={handleBackClick} />
+          }
+          {
+            // Phone portrait: Tara opens as a sheet over this table (MobileLayoutP).
+            (rdd.isMobile && browserH > browserW && props.chatbotEnabled && typeof props.SetTaraSheetOpen === 'function') &&
+            <button
+              type="button"
+              className="tara-phone-launcher"
+              aria-label="Open Tara, TradeWave AI guide"
+              onClick={(event) => {
+                event.stopPropagation();
+                props.SetTaraSheetOpen(true);
+                if (props.onChatbotIconClick) props.onChatbotIconClick();
+              }}
+            >
+              <BsChatDots aria-hidden="true" size={rdd.isTablet ? 26 : 20} className={props.chatbotIconBlink ? 'chatbot-icon-blink' : ''} />
+            </button>
           }
           {
             (rdd.isDesktop && props.chatbotEnabled) &&

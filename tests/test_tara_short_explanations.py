@@ -202,7 +202,7 @@ def test_react_payload_names_underlying_price_move_and_screen_snapshot():
 
     assert "underlying_return_pct: parseOptionalNumber(plist[0])" in source
     assert "\n          return_pct:" not in source
-    assert "screen_context: buildChatbotScreenContext(props)" in source
+    assert "screen_context: { ...buildChatbotScreenContext(props), device:" in source
     assert "visibleOpportunities" in source
     assert "const [priceChartContext, SetPriceChartContext]" in app_source
     assert "selected_projection_visible" in price_source

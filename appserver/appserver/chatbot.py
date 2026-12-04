@@ -1619,6 +1619,24 @@ def _finalize_chat_response(user_id, turn_id, question, reply, wave_viewer,
         **({'reply_parts': reply_parts} if reply_parts else {}),
     })
 
+# Phone portrait: Tara opens as a sheet over the opportunity table, and the chart
+# carousel stays visible above her. The knowledge base describes the desktop layout,
+# so these rules override its navigation directions for phone users.
+_PHONE_RULES = (
+    "PHONE USER: The user is on a phone held upright. The screen is small. "
+    "Layout: the chart is at the top. Swipe left or right on the chart to change it: "
+    "bar chart, AI Scores (U.S. stocks and ETFs only), price chart, Pattern Stats, "
+    "cumulative return, seasonal chart. The opportunity table is below the chart. "
+    "Tara opens over the table; the user taps the X in Tara's header to see the table again. "
+    "Never point to a toolbar, a left panel, a right panel, 'top right', or hover tooltips. "
+    "These price-chart tools are on the desktop app only: the 3M/6M/1Y range buttons, "
+    "daily/weekly bars, earnings markers, and the projection lines. If the user asks for one, "
+    "say it is on the desktop app. "
+    "Keep every answer short: at most 3 short lines unless the user asks for detail. "
+    "When you change the chart, say in a few words what changed, because the user may be looking at the chat."
+)
+
+
 #-------------------------------------------------------------------------------------------------------------------
 def build_system_prompt(wave_viewer, opportunities, opp_table_length=None,
                         opp_table_market=None, opp_table_market_name=None,
@@ -1715,6 +1733,8 @@ def build_system_prompt(wave_viewer, opportunities, opp_table_length=None,
     if _KNOWLEDGE:
         static_parts.append(_KNOWLEDGE_BLOCK)
     parts = []
+    if normalize_screen_context(screen_context).get("device") == "phone":
+        parts.append(_PHONE_RULES)
 
     # Detect if the loaded pattern is the named "100-Year Pattern"
     def is_100_year_pattern(wv):

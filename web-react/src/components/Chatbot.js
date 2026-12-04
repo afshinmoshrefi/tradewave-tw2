@@ -600,7 +600,7 @@ function Chatbot(props) {
       message: text,
       history: updatedHistory.slice(-20), // send last 20 turns max
       wave_viewer: buildWaveViewerContext(),
-      screen_context: buildChatbotScreenContext(props),
+      screen_context: { ...buildChatbotScreenContext(props), device: props.compact ? 'phone' : 'desktop' },
       opportunities: buildOppTableContext(),
       opp_table_length: props.oppTableLength,
       opp_table_market: oppMarketId,
@@ -712,6 +712,12 @@ function Chatbot(props) {
             return;
           }
           const accepted = await props.BeginTaraViewAction(viewActions, data.turn_id || '');
+          // Phone: the chart sits above the chat. A new pattern shows on the bar chart,
+          // unless Tara asked for a specific panel (MobileLayoutP handles that request).
+          if (props.compact && accepted?.ok && typeof props.chartTo === 'function'
+              && !viewActions.some(action => action.spec && action.spec.bottom_slide)) {
+            props.chartTo('bar_chart');
+          }
           if (!accepted || !accepted.ok) {
             const safeReply = "I couldn't validate that chart request, so I haven't changed the chart.";
             if (accepted?.audit) {
@@ -956,7 +962,7 @@ function Chatbot(props) {
           overflowY: 'auto',
           padding: '10px',
           boxSizing: 'border-box',
-          fontSize: '0.85vw',
+          fontSize: props.compact ? '14px' : '0.85vw',
           color: tc.text,
           backgroundColor: tc.statValueBg,
           colorScheme: props.UITheme === 'dark' ? 'dark' : 'light',
@@ -973,7 +979,7 @@ function Chatbot(props) {
               padding: '6px 8px',
               color: tc.text,
               backgroundColor: tc.panelBg,
-              fontSize: '0.72vw',
+              fontSize: props.compact ? '12px' : '0.72vw',
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -1023,7 +1029,7 @@ function Chatbot(props) {
                 backgroundColor: 'transparent',
                 color: tc.textSecondary,
                 cursor: 'pointer',
-                fontSize: '0.72vw',
+                fontSize: props.compact ? '12px' : '0.72vw',
               }}
             >
               {showPreviousChat ? 'Hide previous chat' : `Previous chat: ${previousChat.label}`}
@@ -1116,7 +1122,8 @@ function Chatbot(props) {
                   padding: '3px 9px',
                   cursor: 'pointer',
                   fontWeight: 600,
-                  fontSize: 'clamp(11px, 0.68vw, 13px)',
+                  fontSize: props.compact ? '13px' : 'clamp(11px, 0.68vw, 13px)',
+                  ...(props.compact ? { padding: '6px 11px', borderRadius: '14px' } : {}),
                   color: botLabelColor,
                   backgroundColor: tc.statValueBg,
                   border: '1px solid ' + tc.inputBorder,
@@ -1142,13 +1149,17 @@ function Chatbot(props) {
       >
         <input
           type="text"
-          placeholder={currentPatternContext
+          placeholder={props.compact
+            ? 'Ask Tara...'
+            : currentPatternContext
             ? `Ask Tara about ${currentPatternContext?.symbol} or today's opportunities...`
             : 'Ask about the current pattern or opportunities...'}
           style={{
             flex: 1,
-            padding: '5px',
-            fontSize: '0.8vw',
+            padding: props.compact ? '8px 10px' : '5px',
+            // 16px on phones: smaller input text makes iOS zoom the page on focus.
+            fontSize: props.compact ? '16px' : '0.8vw',
+            ...(props.compact ? { borderRadius: '18px', minWidth: 0 } : {}),
             backgroundColor: tc.selectBg,
             color: tc.selectText,
             border: '1px solid ' + tc.inputBorder,
@@ -1165,8 +1176,8 @@ function Chatbot(props) {
             onClick={() => props.OpenStudyQuestion('')}
             title={`Test a what-if, like "When ${currentPatternContext?.symbol || 'SPX'} was down in November, what did ${currentPatternContext?.symbol || 'SPX'} do in December?"`}
             style={{
-              padding: '5px 10px',
-              fontSize: '0.8vw',
+              padding: props.compact ? '5px 8px' : '5px 10px',
+              fontSize: props.compact ? '13px' : '0.8vw',
               fontWeight: 700,
               backgroundColor: props.UITheme === 'dark' ? '#b48cff' : '#6b3fc4',
               color: props.UITheme === 'dark' ? '#1a1030' : '#ffffff',
@@ -1183,7 +1194,7 @@ function Chatbot(props) {
           aria-label="Send"
           title="Send (Enter)"
           style={{
-            width: '34px',
+            width: props.compact ? '40px' : '34px',
             padding: '3px 0',
             fontSize: '16px',
             fontWeight: 700,

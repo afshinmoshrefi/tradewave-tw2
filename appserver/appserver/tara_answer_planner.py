@@ -1578,6 +1578,8 @@ def normalize_screen_context(raw: Any) -> Dict[str, Any]:
         "selected_projection_visible": src.get("selected_projection_visible") is True,
         "full_history_projection_visible": src.get("full_history_projection_visible") is True,
         "opportunity_table_visible": src.get("opportunity_table_visible") is True,
+        # Which screen the user is on. Only "phone" changes Tara's wording.
+        "device": "phone" if src.get("device") == "phone" else "desktop",
     }
 
     for key in ("selected_window_path", "full_history_window_path"):

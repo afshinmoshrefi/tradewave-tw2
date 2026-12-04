@@ -29,6 +29,7 @@ import TradeReport from "./PortfolioTradeReport"
 import AIScorePanel from './AIScorePanel'
 import { supportsAIScoreSlide, resolveMobileSlideIndex } from './bottomSlides'
 import { liveSwiper } from './swiperInstance'
+import { BsXLg } from "react-icons/bs";
 
 
 // Import Swiper styles
@@ -41,6 +42,9 @@ import SwiperCore, { Pagination, Navigation, Virtual } from 'swiper/core';
 
 // install Swiper modules
 SwiperCore.use([Pagination, Navigation, Virtual]);
+
+// Loaded on first open only, like the desktop panel.
+const Chatbot = React.lazy(() => import('./Chatbot'))
 
 
 
@@ -109,6 +113,27 @@ const MobileLayoutP = (props) => {
     }
 
 
+
+    // Tara asked for a chart panel (show the price chart, AI Scores, the stats).
+    // The phone carousel has its own slide names; map the desktop names to them.
+    const taraBottomSlideRequest = props.taraBottomSlideRequest
+    const reportTaraBottomSlideApplied = props.ReportTaraBottomSlideApplied
+    useEffect(() => {
+        const request = taraBottomSlideRequest
+        if (!request || typeof request.turn_id !== 'string' || typeof request.slide !== 'string') return
+        const phoneSlide = { trend_chart: 'price_chart', price_chart: 'price_chart', wave_stats: 'trade_detail', ai_scores: 'ai_scores' }[request.slide]
+        const idx = phoneSlide ? resolveMobileSlideIndex(phoneSlide, { hasAIScores }) : -1
+        const swiper = liveSwiper(props.swiper)
+        if (idx < 0 || !swiper) return
+        swiper.slideTo(idx)
+        if (typeof reportTaraBottomSlideApplied === 'function') reportTaraBottomSlideApplied(request.turn_id, request.slide)
+    }, [taraBottomSlideRequest]) // eslint-disable-line react-hooks/exhaustive-deps
+
+    const taraOpen = !!(props.chatbotEnabled && props.taraSheetOpen)
+    // After the first open, keep Tara mounted while hidden so the chat history and
+    // any chart change in progress survive closing the sheet (same as desktop).
+    const [taraHasOpened, SetTaraHasOpened] = useState(false)
+    useEffect(() => { if (taraOpen) SetTaraHasOpened(true) }, [taraOpen])
 
     let resizeWindow = () => {
         // if (!debug) {
@@ -241,8 +266,27 @@ const MobileLayoutP = (props) => {
             </div>
 
 
-            <div className="p-bottom-content" >
+            <div className="p-bottom-content" style={{ position: 'relative' }}>
                 <OppTable {...props} />
+                {/* Tara takes the table's place; the table stays mounted underneath so
+                    its state (and the loaded chart) does not reset when Tara closes. */}
+                {(taraOpen || (taraHasOpened && props.chatbotEnabled)) && (
+                    <div className="tara-phone-sheet" role="dialog" aria-label="Tara chat" style={{ display: taraOpen ? 'flex' : 'none' }}>
+                        <div className="tara-phone-sheet-head">
+                            <span className="tara-phone-sheet-dot" aria-hidden="true" />
+                            <span className="tara-phone-sheet-title">Tara</span>
+                            <span className="tara-phone-sheet-hint">The chart above follows the chat</span>
+                            <button type="button" className="tara-phone-sheet-close" aria-label="Close Tara and show the table" onClick={() => props.SetTaraSheetOpen(false)}>
+                                <BsXLg aria-hidden="true" size={16} />
+                            </button>
+                        </div>
+                        <div className="tara-phone-sheet-body">
+                            <React.Suspense fallback={null}>
+                                <Chatbot {...props} compact hasAIScores={hasAIScores} chartTo={chartTo} />
+                            </React.Suspense>
+                        </div>
+                    </div>
+                )}
             </div>
 
 

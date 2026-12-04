@@ -294,7 +294,7 @@ what/how ... do/did, or a drawdown/MAE/MFE/worst-dip/best-gain word) before the 
 `open_study: {text}` (protocol trace `study_handoff`). `Chatbot.js` calls
 `OpenStudyQuestion(text)` (App state `studyRequest {text,id}`), `SeasonalBarChart` opens
 the dialog with `initialQuestion`, and the dialog asks it at once. The first Study screen
-shows "Not sure what to ask? Ask Tara" (desktop; Tara is not on mobile). Phones: portrait
+shows "Not sure what to ask? Ask Tara". Phones: portrait
 hides the toolbar Analysis menu (`displayElement[7..11]` in `SeasonalBarChart.js`), so the
 More row (the white down arrow next to the chart icon, not a hamburger) wraps and ends with
 an "Ask a Question" button; on phones the dialog keeps Save / Download PDF / Start over in
@@ -2015,10 +2015,27 @@ the charts (:191-193) - reaching the table means swiping away from whatever char
 open. `InfoPopupHelpMobileP.js`/`InfoPopupHelpMobileL.js` (per-slide mobile coach-mark
 overlays) are DEAD CODE in both layouts - imported once each but their only render site is
 commented out (`MobileLayoutP.js:142`, `MobileLayoutL.js:163`), no other reference anywhere
-in `src`. `<Chatbot/>` (Tara) mounts ONLY in `DesktopLayout.js:1452-1464` - never imported
-into either mobile layout - so tablet-landscape gets Tara (routes to DesktopLayout) but
-phones in either orientation do not (matches the deferred-by-decision Tara-mobile scope,
-memory `enh_tara_mobile`).
+in `src`. **Tara on phones (2026-12-04, branch `feat/tara-mobile`):** `<Chatbot/>` mounts in
+`DesktopLayout.js` AND in `MobileLayoutP.js` (phone + tablet portrait). Tablet-landscape
+routes to DesktopLayout. Phone LANDSCAPE (`MobileLayoutL`) has no Tara; a home-page
+`?ask=` there shows "Turn your phone upright to chat with Tara." Phone design: a gold
+chat button in the opp-table footer, beside the back arrow (the same slot as the desktop
+Tara icon; `.tara-phone-launcher`, OppTable.js). It sets App state `taraSheetOpen`
+(separate from `showChatbot`, so a phone never opens Tara on load or overwrites the
+desktop panel choice). The sheet (`.tara-phone-sheet`) covers ONLY the opp-table area;
+the chart carousel stays visible above it. OppTable stays mounted under the sheet (an
+unmount would re-run its first-row auto-load and move the chart). Chatbot stays mounted
+after the first open (chat history survives closing). `Chatbot compact` = phone px fonts
+(input 16px: smaller makes iOS zoom), short placeholder, sends
+`screen_context.device='phone'` (allowlisted in `normalize_screen_context`). The server
+then adds `_PHONE_RULES` (chatbot.py) to the per-turn (uncached) part of the prompt: the
+phone layout, never point at toolbars/panels, desktop-only price-chart tools, at most
+3 short lines. After a pattern load the phone swipes to the bar chart; a Tara
+`bottom_slide` request is mapped to the phone slides in MobileLayoutP
+(trend_chart/price_chart -> price_chart, wave_stats -> trade_detail, ai_scores).
+While the sheet is open, the LessonBox bulb, the Getting Started video button and the
+trial days pill are hidden. The full KB platform-tagging audit
+(`docs/TARA_MOBILE_PLAN.md` step 4) is NOT done; `_PHONE_RULES` is the interim guard.
 
 **Phone-portrait opportunity columns live in ONE place (2026-08-16):**
 `opportunityAIScores.js:MOBILE_OPPORTUNITY_COLUMNS` - `symbol, date, daysOut, lOrS,

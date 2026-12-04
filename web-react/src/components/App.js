@@ -632,7 +632,10 @@ const App = () => {
   const [studyRequest, SetStudyRequest] = useState(null); // Tara -> Ask a Question handoff: { text, id }
   const [activeAnalysisReport, SetActiveAnalysisReport] = useState(null);
   const [taraReportExplainRequest, SetTaraReportExplainRequest] = useState(null);
-  const [askMobileNote, SetAskMobileNote] = useState(false);  // mobile note when home asks Tara but no chat UI exists
+  const [askMobileNote, SetAskMobileNote] = useState(false);  // phone held sideways: Tara needs the phone upright
+  // Phone portrait: Tara opens as a sheet over the opportunity table. Separate from
+  // showChatbot so a phone never opens Tara on load or overwrites the desktop choice.
+  const [taraSheetOpen, SetTaraSheetOpen] = useState(false);
   // Tara actions are transactions, not setter calls. SeasonalBarChart is the
   // authority that marks chart-backed actions successful after ChartData4
   // returns current, non-empty data for this exact request key.
@@ -1993,6 +1996,7 @@ const App = () => {
     showWatermark,
     downloadImageName,
     showChatbot: chatbotEnabled && showChatbot,
+    taraSheetOpen,
     chatbotEnabled,
     chatbotIconBlink,
     chatbotPendingTip,
@@ -2164,6 +2168,7 @@ const App = () => {
     SetShowWatermark,
     SetDownloadImageName,
     SetShowChatbot,
+    SetTaraSheetOpen,
     SetChatbotIconBlink,
     SetChatbotPendingTip,
     SetChatbotPrefill,
@@ -3172,8 +3177,12 @@ const App = () => {
           // desktop: open Tara and hand the question to the Chatbot to auto-send
           SetShowChatbot(true);
           SetChatbotPrefill(ask.trim());
+        } else if (rdd.isTablet || window.innerHeight > window.innerWidth) {
+          // phone or tablet held upright: open the Tara sheet and auto-send the question
+          SetTaraSheetOpen(true);
+          SetChatbotPrefill(ask.trim());
         } else {
-          // mobile: no chat UI exists - show a brief graceful note instead
+          // phone held sideways has no Tara sheet - ask the user to turn it
           SetAskMobileNote(true);
         }
       }
@@ -3570,12 +3579,12 @@ const App = () => {
                 onClose={() => { try { markSubscriptionWelcomed(); } catch (e) { /* noop */ } setSubWelcome(null); }} />
             )}
             {LEGACY_SEVEN_DAY_LESSONS_ENABLED && (
-              <LessonBox UITheme={UITheme} rdd={rdd} hidden={infoBoxVisible || !!subWelcome} dateRangeLabel={_lessonRange} onHighlightChatbot={handleLessonHighlightChatbot} onOpenChatbot={handleLessonOpenChatbot} />
+              <LessonBox UITheme={UITheme} rdd={rdd} hidden={infoBoxVisible || !!subWelcome || taraSheetOpen} dateRangeLabel={_lessonRange} onHighlightChatbot={handleLessonHighlightChatbot} onOpenChatbot={handleLessonOpenChatbot} />
             )}
             {showGettingStartedVideo && !subWelcome && !infoBoxVisible && !convCard && (
               <GettingStartedVideoModal UITheme={UITheme} onClose={closeGettingStartedVideo} />
             )}
-            {rdd.isMobile && !(rdd.isTablet && browserH < browserW) && !showGettingStartedVideo && (
+            {rdd.isMobile && !(rdd.isTablet && browserH < browserW) && !showGettingStartedVideo && !taraSheetOpen && (
               <button
                 type="button"
                 className="tw-getting-started-video-mobile-button"
@@ -3586,7 +3595,7 @@ const App = () => {
                 <MdOndemandVideo aria-hidden="true" />
               </button>
             )}
-            {_ts.onTrial && _ts.daysRemaining != null && (
+            {_ts.onTrial && _ts.daysRemaining != null && !taraSheetOpen && (
               <div style={{ position: 'fixed', bottom: '86px', right: '18px', zIndex: 9000 }}>
                 <DaysRemainingPill UITheme={UITheme} daysRemaining={_ts.daysRemaining} totalDays={7}
                   onClick={() => setConvCard({ nonConverter: false })} />
@@ -3615,7 +3624,7 @@ const App = () => {
           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
           padding: '12px 16px', gap: '12px', lineHeight: 1.4,
         }}>
-          <span>Tara chat is available on desktop - open this on a larger screen to chat.</span>
+          <span>Turn your phone upright to chat with Tara.</span>
           <button onClick={() => SetAskMobileNote(false)} aria-label="Dismiss" style={{
             backgroundColor: 'transparent', color: '#93b5f6', border: 'none',
             fontSize: '20px', lineHeight: 1, cursor: 'pointer', padding: '0 4px', flexShrink: 0,
