@@ -161,3 +161,18 @@ def test_entry_years_with_no_completed_match_returns_empty_statistics(engine):
     data = run(extra='&entry_years=1999')
     assert data['ChartData4'] == []
     assert data['stats'] == {}
+
+
+def test_first_year_snaps_over_a_holiday_gap_before_the_first_quote(engine):
+    # Data begins Thu 2020-01-02; a Jan 1 window must keep 2020 (like SPX 1928-01-03).
+    _, run = engine
+    data = run(date='2026-01-01', days=365, years='99')
+    years = [row['year'] for row in data['ChartData4'] if row['completed']]
+    assert years[0] == 2020 and years == sorted(set(years))
+    assert len(years) == 6
+
+
+def test_start_far_before_the_first_quote_is_still_skipped(engine):
+    _, run = engine
+    data = run(date='2026-12-20', days=10, years='99')
+    assert data['ChartData4'][0]['year'] == 2020   # 2019-12-20 is 13 days early: skipped

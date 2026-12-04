@@ -12,7 +12,10 @@ from flask import jsonify, request
 from holding_returns import long_return_pct
 
 HORIZONS = (1, 2, 4, 6, 10, 15, 20)
-US_RESOURCES = ('0', '1', '2', '3', '4')
+# U.S. stock groups, indices ('5') and ETFs ('11'). Owner 2026-12-04: index funds are what
+# long-term investors hold, so SPX/SPY/QQQ must work here too.
+US_RESOURCES = ('0', '1', '2', '3', '4', '5', '11')
+INDEX_RESOURCES = ('5',)
 INITIAL_VALUE = 1000
 
 
@@ -80,7 +83,7 @@ def register_buy_hold_across_time(app, *, config, check_for_token, limiter,
             return error('Please sign in again.', 401)
         rid = request.args.get('resourceID', '')
         if rid not in US_RESOURCES:
-            return error('Choose a US stocks group to explore Buy & Hold Across Time.')
+            return error('Choose U.S. stocks, an index or an ETF to explore Buy & Hold Across Time.')
         level = str(claims.get('user_level', '1'))
         admin = bool(claims.get('is_admin'))
         if not admin and rid not in config.level_access_hierarchy.get(level, []):
@@ -91,7 +94,7 @@ def register_buy_hold_across_time(app, *, config, check_for_token, limiter,
         raw_horizons = request.args.get('holding_years', '').split(',')
         if (not 1 <= len(symbols) <= 3 or len(set(symbols)) != len(symbols)
                 or any(not re.fullmatch(r'[A-Z0-9.^_-]{1,32}', s) for s in symbols)):
-            return error('Enter one to three distinct valid stock tickers.')
+            return error('Enter one to three distinct valid tickers.')
         if (not 1 <= len(raw_horizons) <= 3 or len(set(raw_horizons)) != len(raw_horizons)
                 or any(h not in {str(y) for y in HORIZONS} for h in raw_horizons)):
             return error('Choose up to three holding periods: 1, 2, 4, 6, 10, 15 or 20 years.')
@@ -118,7 +121,8 @@ def register_buy_hold_across_time(app, *, config, check_for_token, limiter,
             'initial_value': INITIAL_VALUE, 'as_of': as_of.isoformat(),
             'history_start': history_start.isoformat() if history_start else None,
             'series': series,
-            'price_basis': 'TradeWave stored adjusted closes. The provider adjusts for splits and dividends; '
+            'price_basis': ('Index levels are price only: dividends are not included. '
+                            if rid in INDEX_RESOURCES else '') + 'TradeWave stored adjusted closes. The provider adjusts for splits and dividends; '
                            'historical adjustment completeness has not been audited. This is not a separately reconstructed dividend-reinvestment account. No additional dividends, fees or taxes are applied. Values use the engine return rounded to two decimals.',
             'date_convention': 'Each point starts on a trading day. Exit is the first available trading day on or after '
                                'the calendar-year anniversary. February 29 uses February 28 in non-leap years. '

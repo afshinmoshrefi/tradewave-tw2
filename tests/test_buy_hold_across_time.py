@@ -119,3 +119,30 @@ def test_multiple_symbols_horizons_and_empty_series(client):
     assert len(body['series']) == 4
     assert reads == ['MSFT', 'AAPL']
     assert [s['points'] for s in body['series'] if s['holding_years'] == 20] == [[], []]
+
+
+
+@pytest.mark.parametrize('rid', ['5', '11'])
+def test_index_and_etf_markets_work_under_plan_rules(rid):
+    app = Flask(__name__)
+    app.config['SECRET_KEY'] = 'test-only-secret-not-a-real-credential'
+    register_buy_hold_across_time(
+        app, config=SimpleNamespace(level_access_hierarchy={'6': ['5', '11'], '2': ['0']},
+                                    exchange_mapping={'5': 'IDX', '11': 'ETF'}),
+        check_for_token=lambda fn: fn, limiter=SimpleNamespace(limit=lambda _: lambda fn: fn),
+        load_prices=lambda symbol, exchange: frame(
+            ['2000-01-03', '2020-01-03', '2021-01-04', '2026-01-05'], [1, 100, 120, 150]),
+        symbol_in_resource=lambda r, symbol: symbol == 'SPX',
+        market_today=lambda: dt.date(2026, 1, 5), years_cap=lambda level, admin: None,
+        is_date_locked=lambda level, r, admin: False)
+
+    def get(level):
+        token = jwt.encode({'aud': 'tw2-appserver', 'iss': 'tw2-web', 'user_level': level},
+                           app.config['SECRET_KEY'], algorithm='HS256')
+        return app.test_client().get('/buy_hold_across_time', query_string={
+            'resourceID': rid, 'symbols': 'SPX', 'holding_years': '1', 'token': token})
+
+    ok = get('6')
+    assert ok.status_code == 200
+    assert ok.get_json()['price_basis'].startswith('Index levels are price only') == (rid == '5')
+    assert get('2').status_code == 403   # a plan without the market is still refused

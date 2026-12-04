@@ -11,11 +11,12 @@ const money=v=>Number.isFinite(v)?new Intl.NumberFormat('en-US',{style:'currency
 const percent=v=>Number.isFinite(v)?v.toFixed(2)+'%':'-'
 const period=y=>y+(y===1?' year':' years')
 const purchaseRange=points=>{const dates=points.map(p=>p.purchase_date).sort();return dates[0]+' to '+dates[dates.length-1]}
-export const isSupportedBuyHoldMarket=id=>/^[0-4]$/.test(String(id))
+// U.S. stock groups 0-4, indices 5 and ETFs 11 (owner 2026-12-04: index funds are what investors hold).
+export const isSupportedBuyHoldMarket=id=>/^(?:[0-5]|11)$/.test(String(id))
 export const parseBuyHoldSymbols=text=>{
   const values=String(text).split(/[\s,]+/).map(s=>s.trim().toUpperCase()).filter(Boolean)
-  if(!values.length)throw Error('Enter at least one company ticker.')
-  if(values.length>3)throw Error('Compare up to three company tickers.')
+  if(!values.length)throw Error('Enter at least one ticker.')
+  if(values.length>3)throw Error('Compare up to three tickers.')
   if(new Set(values).size!==values.length)throw Error('Enter each ticker only once.')
   if(values.some(s=>!/^[A-Z][A-Z0-9.^-]{0,14}$/.test(s)))throw Error('Use valid ticker symbols separated by commas.')
   return values
@@ -157,9 +158,9 @@ export const BuyHoldAcrossTimeDialog=({onClose,UITheme,resourceID,initialSymbol,
         <header className="tw-bhat-header"><div><p className="tw-bhat-eyebrow">Historical analysis</p><h2>Buy & Hold Across Time</h2><p>Compare completed calendar-year holds for purchases made on different trading days.</p></div>
           <button type="button" ref={closeRef} className="tw-bhat-close" aria-label="Close Buy & Hold Across Time" onClick={onClose}>×</button></header>
         <div className="tw-bhat-body">
-          {!supported?<p role="status" className="tw-bhat-message">This historical comparison currently supports U.S. stock markets. Select a U.S. stock market to use it.</p>:!token?<p role="status" className="tw-bhat-message">Waiting for your session to load. Sign in to view this historical comparison.</p>:<>
+          {!supported?<p role="status" className="tw-bhat-message">This historical comparison currently supports U.S. stocks, indices and ETFs. Select one of those markets to use it.</p>:!token?<p role="status" className="tw-bhat-message">Waiting for your session to load. Sign in to view this historical comparison.</p>:<>
             <form onSubmit={submit} className="tw-bhat-form">
-              <label className="tw-bhat-symbols">Company tickers <span>Up to 3, separated by commas</span><input aria-label="Company tickers" value={symbolsText} onChange={e=>setSymbolsText(e.target.value)} placeholder="MSFT, AAPL, WMT"/></label>
+              <label className="tw-bhat-symbols">Tickers <span>Up to 3, separated by commas</span><input aria-label="Tickers" value={symbolsText} onChange={e=>setSymbolsText(e.target.value)} placeholder="MSFT, AAPL, WMT"/></label>
               <fieldset><legend>Holding period <span>Choose up to 3</span></legend><div className="tw-bhat-years">{PERIODS.map(y=><label key={y} className={years.includes(y)?'is-selected':''}><input type="checkbox" checked={years.includes(y)} disabled={!years.includes(y)&&years.length>=3} onChange={()=>toggle(y)}/>{period(y)}</label>)}</div></fieldset>
               <button type="submit" className="tw-bhat-run">Compare history</button>
             </form>

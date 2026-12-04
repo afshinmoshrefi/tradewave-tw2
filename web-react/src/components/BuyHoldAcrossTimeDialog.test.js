@@ -1,6 +1,6 @@
 import React from 'react'
 import {fireEvent, render, screen, waitFor} from '@testing-library/react'
-import {BuyHoldAcrossTimeDialog,buyHoldChartData} from './BuyHoldAcrossTimeDialog'
+import {BuyHoldAcrossTimeDialog,buyHoldChartData,isSupportedBuyHoldMarket} from './BuyHoldAcrossTimeDialog'
 import {twFetch} from './twFetch'
 import {visibleChart,visibleYBounds,moveRange} from './buyHoldRange'
 jest.mock('react-chartjs-2',()=>{
@@ -42,7 +42,7 @@ test('loads selected company and holding periods, then shows coverage and empty 
   expect(screen.getByTestId('line-chart')).toHaveAttribute('data-tick','2020')
   expect(screen.getByTestId('line-chart').getAttribute('data-color')).toBeTruthy()
   expect(screen.getByText(/Each trading-day purchase date is a separate completed hold/)).toBeInTheDocument()
-  fireEvent.change(screen.getByLabelText('Company tickers'),{target:{value:'MSFT,AAPL,WMT'}})
+  fireEvent.change(screen.getByLabelText('Tickers'),{target:{value:'MSFT,AAPL,WMT'}})
   fireEvent.click(screen.getByRole('checkbox',{name:'4 years'}))
   fireEvent.click(screen.getByRole('button',{name:'Compare history'}))
   await waitFor(()=>expect(twFetch).toHaveBeenCalledTimes(2))
@@ -53,7 +53,7 @@ test('loads selected company and holding periods, then shows coverage and empty 
 })
 test('unsupported market does not request and service errors are visible',async()=>{
   const first=render(<BuyHoldAcrossTimeDialog onClose={()=>{}} UITheme="light" resourceID={10} initialSymbol="MSFT" token="test-token"/>)
-  expect(screen.getByText(/currently supports U.S. stock markets/)).toBeInTheDocument()
+  expect(screen.getByText(/currently supports U.S. stocks, indices and ETFs/)).toBeInTheDocument()
   expect(twFetch).not.toHaveBeenCalled()
   first.unmount()
   twFetch.mockResolvedValue({ok:false,json:async()=>({error:'Historical access is unavailable for this market.'})})
@@ -125,4 +125,11 @@ test('range helpers clamp handles and pan width, and keep unmodified engine poin
   expect(bounds[0]).toBeLessThan(secondPoint.ending_value)
   expect(bounds[1]).toBeGreaterThan(secondPoint.ending_value)
   expect(visibleYBounds(chart,[early.x+1,late.x-1])).toBeNull()
+})
+
+test('indices and ETFs are supported markets',()=>{
+  expect(isSupportedBuyHoldMarket('5')).toBe(true)
+  expect(isSupportedBuyHoldMarket(11)).toBe(true)
+  expect(isSupportedBuyHoldMarket('7')).toBe(false)
+  expect(isSupportedBuyHoldMarket('16')).toBe(false)
 })

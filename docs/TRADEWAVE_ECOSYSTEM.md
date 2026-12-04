@@ -61,7 +61,8 @@ to resume work. The owner wants interchangeable agents with no provider preferen
 ### Buy & Hold Across Time (TW-TASK-0025)
 
 Phase-one engine endpoint `/buy_hold_across_time` accepts the existing appserver JWT,
-a US-stock resource ID (0..4), up to three exact group-member symbols and up to three
+a resource ID in US stocks (0..4), indices (5) or ETFs (11) (indices/ETFs added 2026-12-04
+for investors; index responses say "price only, dividends not included"), up to three exact group-member symbols and up to three
 calendar-year horizons from 1,2,4,6,10,15,20. It checks current market entitlement,
 rejects date-locked tiers, and bounds earliest purchase by the existing history cap.
 The React Analysis menu opens a dedicated responsive historical comparison view;
@@ -2310,9 +2311,11 @@ Flat completed years remain observations; ChartData4 counts zero as a long win a
 Consecutive N retains N prior entry
 years plus a completed current year; PE-N selects N completed matching occurrences. The
 actual `years_tested` survives every card projection and is what MCP text reports. Lookbacks
-before listing cannot snap to the first quote and fabricate history. Engine excursions
+before listing cannot snap to the first quote and fabricate history, EXCEPT a start at most 4
+calendar days before the first quote, which snaps forward like any holiday start (2026-12-04:
+SPX data starts Tue 1928-01-03, so a Jan 1 window dropped 1928; SPX all history = 98 full years). Engine excursions
 include entry zero, including one-interval holds; averages and compounded returns retain
-fractional percentage points. Cache versions are `chartdata_v3`, `gw:opp-evidence:v3`, and
+fractional percentage points. Cache versions are `chartdata_v4` (bumped 2026-12-04 for the first-year snap), `gw:opp-evidence:v3`, and
 `tw:api:scan-core:v5` so older semantics cannot return after deployment.
 
 The Wave Viewer's Wave Info rows consume named ChartData4 fields: Percent Profitable,
@@ -2429,6 +2432,9 @@ temporary model outage. Historical seasonal analysis remains available without M
 Pinned `analyze_symbol` calls (entry date or period/reverse) bypass detection and accept
 analysis lookbacks 1-99; they never substitute a detected hold with the same entry date.
 Unpinned best-setup discovery still uses detection bands. Invalid window values return 400.
+Chart/stats requests (`routes._clean_chart_args`: get_seasonal_pattern, compare same-window,
+pinned analyze) accept `years=max` (or `all`) = `ALL_HISTORY_YEARS` (150), and 1-150 numbers
+(2026-12-04). MCP `get_seasonal_pattern` / `compare_opportunities` take `years` int or 'max'.
 The server-generated Wave Viewer URL adds `direction=long|short` to the established `o`
 payload and `view=evidence`. React validates the whole link, waits only for auth/catalog,
 and applies it even when the opportunity table is empty. URL synchronization waits for

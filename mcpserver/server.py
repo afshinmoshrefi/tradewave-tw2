@@ -40,7 +40,7 @@ import sys
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Annotated, Any, Literal, Optional
+from typing import Annotated, Any, Literal, Optional, Union
 
 import httpx
 from pydantic import Field
@@ -1607,9 +1607,9 @@ async def compare_opportunities(
     period: Annotated[Optional[str], Field(description=(
         "SAME-WINDOW MODE: shared date-range preset instead of entry_date/days_out: 'jan'..'dec', "
         "'q1'..'q4', 'spring'|'summer'|'fall'|'winter', 'ytd', 'year_end', 'buy_hold'."))] = None,
-    years: Annotated[Optional[int], Field(description=(
+    years: Annotated[Optional[Union[int, str]], Field(description=(
         "SAME-WINDOW MODE: how many completed years to compare (default 10); in PE mode the "
-        "number of election-cycle years."))] = None,
+        "number of election-cycle years. Use 'max' for all history."))] = None,
     pe_cycle: Annotated[Optional[str], Field(description=(
         "SAME-WINDOW MODE: 'consecutive' (default), 'pe' (current cycle position, e.g. midterm "
         "years in 2026), or 'pe0'..'pe3'."))] = None,
@@ -2071,9 +2071,9 @@ async def get_seasonal_pattern(
     pe_cycle: Annotated[Optional[str], Field(description=(
         "Presidential cycle filter: 'consecutive' (default), 'pe' (current cycle "
         "position), or a specific position 'pe0' | 'pe1' | 'pe2' | 'pe3'."))] = None,
-    years: Annotated[Optional[int], Field(description=(
+    years: Annotated[Optional[Union[int, str]], Field(description=(
         "Lookback count (number of years, or number of cycle occurrences when pe_cycle "
-        "is set)."))] = None,
+        "is set). Use 'max' for every year TradeWave has for the symbol (all history)."))] = None,
     period: Annotated[Optional[str], Field(description=(
         "Date-range PRESET: month 'jan'..'dec', quarter 'q1'..'q4', season "
         "'spring'|'summer'|'fall'|'winter', 'ytd', 'year_end', or 'buy_hold'."))] = None,

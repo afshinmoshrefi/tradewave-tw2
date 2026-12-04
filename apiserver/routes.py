@@ -179,6 +179,11 @@ def _numeric_arg(name, *, integer=False, default=None, minimum=None, maximum=Non
     return value
 
 
+# Longest lookback a chart/stats request may ask for; "max" maps to it. SPX history starts
+# 1928, so this covers every symbol with room to spare.
+ALL_HISTORY_YEARS = 150
+
+
 def _clean_chart_args(entry_date, days_out, years, symbol=None):
     """Validate the path/query values that feed internal appserver paths. Defense in depth
     on top of appserver_client._seg() encoding: reject obviously bad input with a clean 400
@@ -191,8 +196,13 @@ def _clean_chart_args(entry_date, days_out, years, symbol=None):
     except (ValueError, TypeError):
         raise ValueError("entry_date must be YYYY-MM-DD")
     d = _integer(days_out, "days_out", 1, 367)
-    if not str(years).isdigit() or not (1 <= int(years) <= 99):
-        raise ValueError("years must be an integer between 1 and 99")
+    # "max"/"all" = every year the engine has for the symbol (owner 2026-12-04). The engine
+    # skips years before a symbol's first quote, so a lookback past the history is safe.
+    if str(years).strip().lower() in ("max", "all"):
+        years = ALL_HISTORY_YEARS
+    if not str(years).isdigit() or not (1 <= int(years) <= ALL_HISTORY_YEARS):
+        raise ValueError("years must be an integer between 1 and %d, or 'max' for all history"
+                         % ALL_HISTORY_YEARS)
     if symbol is not None and (not isinstance(symbol, str) or not _SYMBOL_RE.fullmatch(symbol)):
         raise ValueError("symbol contains invalid characters")
     return entry_date, str(d), str(years)

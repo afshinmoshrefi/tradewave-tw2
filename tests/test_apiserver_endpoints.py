@@ -1662,3 +1662,14 @@ def test_chart_argument_validation_keeps_367_calendar_days_inclusive():
     )
     with pytest.raises(ValueError, match="between 1 and 367"):
         _clean_chart_args("2026-01-01", "368", "20", "AAPL")
+
+
+def test_chart_years_accept_max_for_all_history():
+    from apiserver import routes
+    assert routes._clean_chart_args("2026-01-01", "365", "max")[2] == str(routes.ALL_HISTORY_YEARS)
+    assert routes._clean_chart_args("2026-01-01", "365", "ALL")[2] == str(routes.ALL_HISTORY_YEARS)
+    assert routes._clean_chart_args("2026-01-01", "365", "120")[2] == "120"
+    with pytest.raises(ValueError):
+        routes._clean_chart_args("2026-01-01", "365", "151")
+    with pytest.raises(ValueError):
+        routes._clean_chart_args("2026-01-01", "365", "lots")

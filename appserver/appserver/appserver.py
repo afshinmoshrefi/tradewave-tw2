@@ -3965,7 +3965,7 @@ def getChartData4(resourceID, date, symbol, daysOut, yrs, cut_off_year=0):
     # ----------------------------------------------
     # Redis cache key
     # ----------------------------------------------
-    redis_key_chartdata = f'chartdata_v3_{resourceID}_{symbol}_{date}_{daysOut}_{yrs}_{cut_off_year}'
+    redis_key_chartdata = f'chartdata_v4_{resourceID}_{symbol}_{date}_{daysOut}_{yrs}_{cut_off_year}'
     if _comparison_direction:
         redis_key_chartdata += f'_comparison_{_comparison_direction}'
     if _report_completed_years:
@@ -4100,7 +4100,14 @@ def getChartData4(resourceID, date, symbol, daysOut, yrs, cut_off_year=0):
         d_start_0 = inc_date_year(date, -y)
         # A requested lookback can exceed a symbol's history. Snapping a date
         # from before listing to its first quote invents duplicate observations.
-        if d_start_0 < first_date_in_csv or d_start_0 > last_date_in_csv:
+        # Exception (2026-12-04): a start at most 4 calendar days before the first
+        # quote snaps forward like any weekend/holiday start does in later years
+        # (SPX data begins Tue 1928-01-03; a Jan 1 window used to drop 1928). Years
+        # are a year apart, so at most one year can snap to the first quote.
+        if d_start_0 > last_date_in_csv or (
+                d_start_0 < first_date_in_csv
+                and (datetime.date.fromisoformat(str(first_date_in_csv)[:10])
+                     - datetime.date.fromisoformat(d_start_0[:10])).days > 4):
             continue
         year_int = int(d_start_0[:4])
         incomplete_observation = bool(
