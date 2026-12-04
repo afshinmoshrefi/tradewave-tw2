@@ -1841,8 +1841,8 @@ const OppTable = (props) => {
         expandDivWidth = '10%'
         // Phone portrait also carries the Tara button in the left slot (same
         // slot as the desktop Tara icon), so the left slot is wider here.
-        selectDivWidth = props.chatbotEnabled ? '30%' : '36%'
-        spanDivWidth = props.chatbotEnabled ? '42%' : '46%'
+        selectDivWidth = props.chatbotEnabled ? '26%' : '36%'
+        spanDivWidth = '46%'
         leftSpaceDivWidth = props.chatbotEnabled ? '18%' : '8%'
 
       }
@@ -2481,7 +2481,7 @@ const OppTable = (props) => {
         <div className='opp-filter-span' style={StyleoppFilterSpan}>
           {(rdd.isMobile && browserH > browserW) ? (
             // Mobile View: No Tippy
-            <span style={{ fontSize: globalTextSize, color: "white" }}>
+            <span style={{ fontSize: globalTextSize, color: "white", whiteSpace: 'nowrap' }}>
               {props.oppTableLength} opps&nbsp;
               <span style={{ color: "#ffffff" }}> {numLongs} </span> L &nbsp;
               <span style={{ color: "#ffffff" }}> {numShorts} </span> S

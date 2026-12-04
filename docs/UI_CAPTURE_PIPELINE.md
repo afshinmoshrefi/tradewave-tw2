@@ -500,6 +500,8 @@ simply now accepts one more optional field). `spec_version` stays `1`.
 | `priceChart` | no | object, all fields optional | Seeds price-chart localStorage options: `showProjection`, `showMaxProjection`, `projectionPeriod`, `showVolume`, `maConfig`, `bbConfig`, `timeframe`, `chartRange`, `showEarnings` (see the full table in Layer 3) |
 | `seasonal` | no | `{showMFE, showMAE}` (booleans, default both `true`) | Seeds the `MFE`/`MAE` cookies controlling seasonal-chart overlays |
 | `oppTable` | no | object, all fields optional | `columnVisibility`, `columnOrder` (localStorage), `yearsPerGroup`, `yearsPerGroupPE` (cookies, JSON-stringified), `cropRows` (integer, crop-sizing only - see section 6) |
+| `device` | no | Puppeteer `KnownDevices` name, e.g. `"iPhone 13"` | Emulates that phone/tablet (user agent, touch, viewport, pixel density). Needed for any phone layout: the app detects phones by user agent, so a narrow `viewport` alone still renders desktop. Overrides `viewport` and `scale` |
+| `tara` | no | `{open: true, ask?: "question", waitMs?: 60000}` | Phone portrait only (needs `device`): taps the Tara footer button, then optionally asks one question and waits for the answer before capturing |
 | `crops` | no (default `["full"]`) | array of `"full"` \| `"waveViewer"` \| `"viewerPlusDisplay"` \| `"appNoBanner"` \| `"display"` \| `"oppTable"` | Which screenshots to take (see section 6) |
 | `out` | no (default `"out/capture"`) | path prefix string | Output files are written as `<out>.<crop>.png` and `<out>.meta.json` |
 

@@ -667,6 +667,8 @@ async function main() {
   // ---- Step 2: build deep link + storage/cookie seeds ----
   const deepLink = buildDeepLink(spec);
   const lsSeed = buildLocalStorageSeed(uuid, spec);
+  // The Getting Started video auto-opens once per user and covers the app.
+  lsSeed.tw_getting_started_video_seen_v2 = true;
   const cookieSeed = buildCookieSeed(spec, deepLink);
 
   const overlayCookies = [
@@ -678,8 +680,19 @@ async function main() {
   const allCookies = [...cookieSeed, ...overlayCookies];
 
   // ---- Step 3: launch Chrome ----
-  const scale = spec.scale || 2;
-  const viewport = spec.viewport || { width: 1920, height: 1080 };
+  let scale = spec.scale || 2;
+  let viewport = spec.viewport || { width: 1920, height: 1080 };
+  // Optional phone/tablet emulation (spec.device = a Puppeteer KnownDevices name,
+  // e.g. "iPhone 13"). The app picks its phone layout from the browser's user
+  // agent (react-device-detect), so a narrow viewport alone still renders desktop.
+  // The device's own viewport and pixel density replace spec.viewport/spec.scale.
+  let emulatedDevice = null;
+  if (spec.device) {
+    emulatedDevice = puppeteer.KnownDevices[spec.device];
+    if (!emulatedDevice) fail(`unknown spec.device "${spec.device}" (use a Puppeteer KnownDevices name, e.g. "iPhone 13")`);
+    viewport = { width: emulatedDevice.viewport.width, height: emulatedDevice.viewport.height };
+    scale = emulatedDevice.viewport.deviceScaleFactor;
+  }
   log(`launching Chrome, viewport=${viewport.width}x${viewport.height} scale=${scale}`);
   const browser = await puppeteer.launch({
     args: ['--no-sandbox', '--disable-dev-shm-usage', '--force-color-profile=srgb'],
@@ -698,7 +711,8 @@ async function main() {
     });
     page.on('pageerror', (err) => consoleErrors.push('pageerror: ' + err.message));
 
-    await page.setViewport({ width: viewport.width, height: viewport.height, deviceScaleFactor: scale });
+    if (emulatedDevice) await page.emulate(emulatedDevice);
+    else await page.setViewport({ width: viewport.width, height: viewport.height, deviceScaleFactor: scale });
 
     // Seed localStorage before ANY page script runs. evaluateOnNewDocument
     // needs to run in the page's own origin context, which is why this can't
@@ -880,7 +894,8 @@ async function main() {
     // AI Scores is inserted only for eligible U.S. stock/ETF markets, so Price
     // Chart can be numeric index 2 or 3. Use the accessible semantic dot instead
     // of encoding either index in capture automation.
-    await selectBottomPanel(page, DISPLAY_BOTTOM_PANEL[spec.display].label, consoleErrors);
+    // Phones have no lower panel dots: the chart carousel starts on the bar chart.
+    if (!emulatedDevice) await selectBottomPanel(page, DISPLAY_BOTTOM_PANEL[spec.display].label, consoleErrors);
 
     // Wait for the target display's own ready signal (may already be true).
     // AI Scores is asynchronous but does not render a chart/captureReady marker;
@@ -1136,6 +1151,14 @@ async function main() {
         await page.waitForSelector('[role="dialog"][aria-labelledby="ai-scores-popup-title"]', { timeout: 30000 })
           .catch(() => fail(`AI Scores guide did not open. Console errors: ` + JSON.stringify(consoleErrors)));
       }
+    } else if (emulatedDevice) {
+      // Phone portrait: the readiness flags above belong to desktop panels.
+      // Wait for the phone chart carousel to paint its active slide instead.
+      log('waiting for the phone chart to paint...');
+      await page.waitForFunction(
+        () => Boolean(document.querySelector('.p-top-content .swiper-slide-active canvas')),
+        { timeout: 60000 }
+      ).catch(() => warnings.push('phone chart canvas did not appear within 60s; capturing anyway'));
     } else {
       log(`waiting for __twCapture.ready.${readyFlagName}...`);
       await page.waitForFunction(
@@ -1152,7 +1175,7 @@ async function main() {
     // chart has painted - on a cold/slow load this previously let a blank
     // trend-chart pane slip through as a "stable" capture. Wait on it too,
     // generous timeout since cold deep-window fetches are slow.
-    if (spec.display === 'seasonal') {
+    if (spec.display === 'seasonal' && !emulatedDevice) {
       log('waiting for __twCapture.ready.trendChart...');
       await page.waitForFunction(
         () => window.__twCapture && window.__twCapture.ready && window.__twCapture.ready.trendChart === true,
@@ -1190,6 +1213,31 @@ async function main() {
     const canvasPaint = await waitForCanvasesPainted(page);
     if (canvasPaint.stillBlank.length > 0) {
       warnings.push(`${canvasPaint.stillBlank.length} canvas(es) still blank after paint-gate retries (resize nudge did not help): ${canvasPaint.stillBlank.join(', ')} - crops covering this region may capture an empty chart`);
+    }
+
+    // ---- Step 7b (optional): open Tara on a phone and ask one question ----
+    // spec.tara = { open: true, ask?: "question", waitMs?: 60000 }. Phone portrait
+    // only: Tara opens from the opp-table footer button as a sheet over the table.
+    if (spec.tara && spec.tara.open) {
+      log('opening Tara (phone sheet)...');
+      const launcher = await page.waitForSelector('.tara-phone-launcher', { timeout: 30000 })
+        .catch(() => fail('spec.tara: no .tara-phone-launcher (Tara on phones needs spec.device and an enabled chatbot)'));
+      await launcher.click();
+      await page.waitForSelector('.tara-phone-sheet input', { visible: true, timeout: 30000 })
+        .catch(() => fail('spec.tara: the Tara sheet did not open'));
+      if (spec.tara.ask) {
+        await page.type('.tara-phone-sheet input', String(spec.tara.ask));
+        await page.keyboard.press('Enter');
+        // The input is disabled while Tara works: wait for that to start, then end.
+        await page.waitForFunction(
+          () => document.querySelector('.tara-phone-sheet input')?.disabled === true,
+          { timeout: 5000 }
+        ).catch(() => {});
+        await page.waitForFunction(
+          () => !document.querySelector('.tara-phone-sheet input') || !document.querySelector('.tara-phone-sheet input').disabled,
+          { timeout: spec.tara.waitMs || 60000 }
+        ).catch(() => warnings.push('spec.tara: Tara did not finish answering before waitMs'));
+      }
     }
 
     // ---- Step 8: stability gate ----
