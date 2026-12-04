@@ -1224,18 +1224,16 @@ def investor_guidance_response(intent):
         )
     if intent == "capabilities":
         return (
-            "Tell me the outcome you want, and I will guide the research one step at a time. "
-            "You can ask me to:<br>"
-            "<b>Find opportunities</b> - screen bullish or historically weak ETF or S&amp;P 500 "
-            "seasonal patterns for this time of year.<br>"
-            "<b>Research a ticker</b> - load its exact seasonal pattern, explain wins, losses, "
-            "worst years, Sharpe ratio, and reliability.<br>"
-            "<b>Study downside</b> - find a ticker's recurring weak window without turning it "
-            "into a sell or short recommendation.<br>"
-            "<b>Research long-term investing</b> - open and read Buy &amp; Hold, compare symbols "
-            "over the same history, then test a recurring weak date range.<br>"
-            "<b>Learn TradeWave</b> - explain a chart, metric, setting, or research workflow. "
-            "Choose one of the guided questions below, or describe what you want to accomplish."
+            "<b>Ask me about something you already believe.</b> I check it against "
+            "every past year and show the proof.<br>"
+            "Questions people ask:<br>"
+            "<b>Is this year normal?</b> - this year so far next to every earlier year.<br>"
+            "<b>Does Exxon follow oil?</b> - when crude fell in a month, what Exxon did next.<br>"
+            "<b>Is September really a bad month?</b> - the record, year by year.<br>"
+            "<b>As January goes, so goes the year?</b> - the old saying, tested.<br>"
+            "<b>How does SPX do in December?</b> - how often it rose, the average, the worst year.<br>"
+            "I can also find this season's strongest patterns and explain any chart or number. "
+            "I show history, not advice. Tap a card below, or ask in your own words."
         )
     if intent == "start":
         return (
@@ -1494,18 +1492,16 @@ def guided_next_questions(messages_or_text=None, reply="", actions=None,
                 "Show me the Buy & Hold workflow for %s" % symbol,
             ),
         ]
+    # Default cards are beliefs (Tara deep dive 2026-12-04); same set as the React starters.
     return [
+        _guided_question("Is this year normal?", "Is this year normal for the S&P 500?"),
         _guided_question(
-            "Find opportunities",
-            "Show me bullish S&P 500 stock patterns this time of year",
+            "Does Exxon follow oil?",
+            "When crude oil was down in November, what did XOM do in December?",
         ),
         _guided_question(
-            "Learn the method",
-            "How does TradeWave test a seasonal pattern?",
-        ),
-        _guided_question(
-            "Invest for years",
-            "Show me the Buy & Hold workflow for long-term investors",
+            "As January goes, so goes the year?",
+            "When SPY was up in January, what did SPY do from February 1 to December 31?",
         ),
     ]
 _NO_ACTION_EXPLANATION_RE = re.compile(
