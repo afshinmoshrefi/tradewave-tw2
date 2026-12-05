@@ -428,7 +428,14 @@ html.tw-phone-portrait .opp-filter-expand { width: 40px !important; height: 44px
 @media (max-height: 700px) {
   html.tw-phone-portrait .opp-table-box .table-striped > thead > tr > th,
   html.tw-phone-portrait .opp-table-box .table-striped > tbody > tr.stripes > td,
-  html.tw-phone-portrait .opp-table-box .table-striped > tbody > tr.selected > td { height: 32px !important; }
-  html.tw-phone-portrait .opp-table-controls { padding-top: 3px; padding-bottom: 3px; }
+  html.tw-phone-portrait .opp-table-box .table-striped > tbody > tr.selected > td { height: 28px !important; }
+  html.tw-phone-portrait .opp-table-box .opp-table-sort-button { min-height: 28px; }
+  html.tw-phone-portrait .opp-table-controls { padding-top: 2px; padding-bottom: 2px; }
+  /* Keep 16px text (no iOS focus zoom) but trim the boxes so more rows fit. */
+  html.tw-phone-portrait .opp-table-controls select,
+  html.tw-phone-portrait .opp-table-search select { min-height: 30px; height: 30px; }
+  html.tw-phone-portrait .opp-table-search > div:not(:first-child):not(.opp-table-controls-items),
+  html.tw-phone-portrait .opp-table-search .opp-filter-search-control input[type="text"] { height: 30px !important; }
+  html.tw-phone-portrait .opp-table-controls-items { min-height: 26px; }
 }
 

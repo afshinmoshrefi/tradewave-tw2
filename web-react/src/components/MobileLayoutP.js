@@ -224,7 +224,7 @@ const MobileLayoutP = (props) => {
                     slide={phoneHelpSlide}
                     theme={props.UITheme}
                     onClose={() => SetPhoneHelpSlide(null)}
-                    onOpenVideos={() => { SetPhoneHelpSlide(null); props.SetVideosBoxVisible(true) }}
+                    onOpenVideos={() => { SetPhoneHelpSlide(null); window.dispatchEvent(new Event('tw-getting-started-video-open')) }}
                 />
             )}
             {props.reportsDashVisible && <ReportsDashboard {...props} />}
