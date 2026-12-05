@@ -162,3 +162,16 @@ test('a tappable row does nothing while Tara is answering, and a non-text prompt
   expect(onAsk).not.toHaveBeenCalled();
   expect(validateTaraParts({ ...SCREEN, rows: [{ ...SCREEN.rows[0], prompt: { a: 1 } }] })).toBeNull();
 });
+
+test('Enter and Space on a tappable row ask for that pattern; other keys do not', () => {
+  const onAsk = jest.fn();
+  render(<TaraFormatA parts={SCREEN} theme="dark" onAsk={onAsk} />);
+  const row = screen.getByRole('button', { name: 'Load CIEN' });
+  expect(row).toHaveAttribute('tabindex', '0');
+  fireEvent.keyDown(row, { key: 'Tab' });
+  expect(onAsk).not.toHaveBeenCalled();
+  fireEvent.keyDown(row, { key: 'Enter' });
+  fireEvent.keyDown(row, { key: ' ' });
+  expect(onAsk).toHaveBeenCalledTimes(2);
+  expect(onAsk).toHaveBeenLastCalledWith('Analyze CIEN from Dec 6 to Jan 14 over the last 10 years');
+});

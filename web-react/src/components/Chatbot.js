@@ -21,6 +21,7 @@ import TaraFormatA, { validateTaraParts } from './TaraFormatA';
 import TaraLoadingSteps from './TaraLoadingSteps';
 import { MOBILE_SLIDES_WITH_AI } from './bottomSlides';
 import { taraRowFromElement } from './taraListRows';
+import { botHtmlToPlainText } from './taraPlainText';
 import './styles/Chatbot.css';
 import {
   buildChatbotScreenContext,
@@ -66,16 +67,6 @@ const CHATBOT_DERIVED_STAT_KEYS = [
 // The bot reply is server/model-generated HTML rendered via dangerouslySetInnerHTML.
 // sanitizeBotHtml (taraHtmlSanitizer.js) is the allowlist that makes that safe; it keeps the
 // formatting vocabulary, the tara-analysis div/class structure and Tara's answer tables.
-
-const botHtmlToPlainText = (html) => {
-  const safe = sanitizeBotHtml(html).replace(/<br\s*\/?>/gi, '\n');
-  if (typeof document !== 'undefined') {
-    const node = document.createElement('div');
-    node.innerHTML = safe;
-    return String(node.textContent || '').trim();
-  }
-  return safe.replace(/<[^>]*>/g, '').trim();
-};
 
 // A Tara view action that redraws the bar chart (the first phone page). A market, list,
 // tooltip or panel-only action does not, so it must not pull the phone carousel there.
@@ -799,7 +790,7 @@ function Chatbot(props) {
             ? withStudyCard(nextGuidedQuestions, currentPatternContext?.symbol)
             : []));
         // Keep history in plain text (strip HTML tags for history context)
-        const plainReply = reply.replace(/<[^>]*>/g, '');
+        const plainReply = botHtmlToPlainText(reply);
         setHistory([...updatedHistory, { role: 'assistant', content: plainReply }]);
         setIsLoading(false);
         finishRequest();
@@ -948,6 +939,17 @@ function Chatbot(props) {
     }
   };
 
+  // A list row is role="button" and focusable, so Enter and Space activate it like a tap.
+  const handleRowKeyDown = (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'Spacebar') return;
+    if (!event.target || typeof event.target.matches !== 'function'
+      || !event.target.matches('[data-tara-row]')) return;
+    const listRow = taraRowFromElement(event.target);
+    if (!listRow) return;
+    event.preventDefault();                 // Space must not scroll the chat
+    handleSend(listRow.prompt, { guided: true, rowLoad: listRow.row });
+  };
+
   //--------------------------------------------------------------------------------------------------------
   const userLabelColor  = props.UITheme === 'dark' ? '#6aadff' : '#1a6bb5';
   const botLabelColor   = props.UITheme === 'dark' ? '#6fcc8a' : '#2a7a3b';
@@ -981,6 +983,7 @@ function Chatbot(props) {
           colorScheme: props.UITheme === 'dark' ? 'dark' : 'light',
         }}
         onClick={handleRowClick}
+        onKeyDown={handleRowKeyDown}
       >
         {props.activeAnalysisReport && (
           <div

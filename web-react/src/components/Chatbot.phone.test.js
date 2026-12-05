@@ -370,3 +370,48 @@ test('a reply table renders as a table, and a row carrying chart data loads noth
   expect(chartTo).not.toHaveBeenCalled();
   Object.values(setters).forEach(setter => expect(setter).not.toHaveBeenCalled());
 });
+
+// ---- P2: history text, and keyboard activation of a list row ----
+
+test('the history sent with the next question keeps list rows apart', async () => {
+  serverReplies({ ...LIST_TURN, reply: LIST_REPLY
+    + '<div class="tara-row"><span class="tara-row-top"><b>2. FTS-PK</b> long · Dec 5 – Jan 23 (50 days)</span>'
+    + '<span class="tara-row-stats">10/10 yrs · avg +5.3% · Sharpe 4.20</span></div>' });
+  renderTara({ compact: true, chartTo: jest.fn() });
+  ask("what's best today?");
+  await screen.findByText('10/10 yrs · avg +7.0% · Sharpe 4.31');
+  ask('load the second one');
+  await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(2));
+  const previous = lastBody().history.find(turn => turn.role === 'assistant').content;
+  expect(previous).toContain('1. BRF-PA long · Dec 6 – Jan 18 (44 days) 10/10 yrs · avg +7.0% · Sharpe 4.31 Toronto Stocks');
+  expect(previous).toContain('\n2. FTS-PK long · Dec 5 – Jan 23 (50 days) 10/10 yrs · avg +5.3% · Sharpe 4.20');
+  expect(previous).not.toMatch(/4\.31\d|days\)\d/);
+  expect(previous).not.toMatch(/<[a-z]/i);
+});
+
+test.each([['Enter', 'Enter'], ['Space', ' ']])('phone: %s on a focused list row loads it like a tap', async (_name, key) => {
+  serverReplies(LIST_TURN);
+  renderTara({ compact: true, chartTo: jest.fn() });
+  ask("what's best today?");
+  await screen.findByText('10/10 yrs · avg +7.0% · Sharpe 4.31');
+  const row = document.querySelector('[data-tara-row="1"]');
+  expect(row).toHaveAttribute('role', 'button');
+  expect(row).toHaveAttribute('tabindex', '0');
+  fireEvent.keyDown(row, { key });
+  await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(2));
+  expect(lastBody().row_load).toEqual(ROW);
+  expect(lastBody().message).toBe(ROW_PROMPT);
+});
+
+test('other keys on a list row, and Enter elsewhere in the chat, do nothing', async () => {
+  serverReplies(LIST_TURN);
+  renderTara({ compact: true, chartTo: jest.fn() });
+  ask("what's best today?");
+  const stats = await screen.findByText('10/10 yrs · avg +7.0% · Sharpe 4.31');
+  const row = document.querySelector('[data-tara-row="1"]');
+  fireEvent.keyDown(row, { key: 'Tab' });
+  fireEvent.keyDown(row, { key: 'a' });
+  fireEvent.keyDown(screen.getByText('Tap a row to load it on the chart above.'), { key: 'Enter' });
+  expect(stats).toBeInTheDocument();
+  expect(global.fetch).toHaveBeenCalledTimes(1);
+});

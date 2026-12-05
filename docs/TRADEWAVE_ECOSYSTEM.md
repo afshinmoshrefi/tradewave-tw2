@@ -2144,6 +2144,15 @@ and answers are unchanged (desktop sends no `surface`, no phone fields).
   other tag is dropped and any stray `<` is escaped. A new tag or attribute the server
   wants to send (it sent `<table>` for month rankings and the client stripped it into one
   run-on string) must be added there, with a case in `taraHtmlSanitizer.test.js`.
+- *Date lock = the engine's rule (2026-12-05, `fix/tara-p2`).* Tara's
+  `tara_gateway._date_lock_rejects_view` calls `opportunity_table_target.locked_chart_start_date`,
+  the same function ChartData4 uses, so a date-locked (Explorer) plan may load every date
+  today's opportunity table shows (Sat/Sun/Mon on a weekend, the holiday window). It used to
+  compare with today only and told free users to upgrade for weekend rows. A phone list
+  row the plan cannot load (market or date lock) is shown but is not a button.
+  Chat history and the action audit use `taraPlainText.botHtmlToPlainText` (block ends
+  become line breaks, cell and row-part ends a space); stripping tags alone glued list
+  numbers together ("Sharpe 4.312. FTS-PK"). List rows answer Enter and Space.
 - *Carousel follows the chat.* After an accepted action the phone swipes to the bar chart
   only when the action redraws it (symbol, date, days, years, cycle, MFE/MAE;
   `taraActionsRedrawBarChart`), also after a cycle button. A market, list or tooltip

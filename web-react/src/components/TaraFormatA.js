@@ -122,6 +122,11 @@ const TaraFormatA = ({ parts, theme, isLoading, onAsk, onCycle, onStudy, onPopup
                     tabIndex={tap ? 0 : undefined}
                     aria-label={tap ? `Load ${r.symbol}` : undefined}
                     onClick={tap ? () => { if (!isLoading) onAsk(r.prompt); } : undefined}
+                    onKeyDown={tap ? (event) => {
+                      if (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'Spacebar') return;
+                      event.preventDefault();
+                      if (!isLoading) onAsk(r.prompt);
+                    } : undefined}
                   >
                     <b style={bold(c.factsBold)}>{r.symbol}</b>
                     {r.avg ? <> {withBoldPercents(r.avg, bold(c.factsBold))}</> : null}

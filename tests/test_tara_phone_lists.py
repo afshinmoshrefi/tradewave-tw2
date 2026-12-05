@@ -445,3 +445,100 @@ def test_a_format_a_row_may_carry_a_plain_text_load_prompt():
     assert clean["rows"][0]["prompt"].startswith("Analyze CIEN") and "prompt" not in clean["rows"][1]
     parts["rows"][0]["prompt"] = "<img src=x onerror=alert(1)>"
     assert normalize_reply_parts(parts) is None
+
+
+# ---------------------------------------------------------------------------
+# A date-locked plan may load every date today's opportunity table shows
+# ---------------------------------------------------------------------------
+
+SATURDAY = datetime.date(2026, 12, 5)
+WEDNESDAY = datetime.date(2026, 12, 9)
+
+
+def _locked_market(flask_app):
+    with flask_app.test_request_context("/"):
+        g.chatbot_jwt = {"user": "free-user", "user_level": "1"}
+        return sorted(tg._plan_scope()["date_locked"], key=int)[0]
+
+
+def _lock_verdict(flask_app, monkeypatch, today, entry, market, level="1"):
+    monkeypatch.setattr(tg, "_market_today", lambda: today)
+    with flask_app.test_request_context("/"):
+        g.chatbot_jwt = {"user": "free-user", "user_level": level}
+        return tg._date_lock_rejects_view(
+            {"symbol": "AAPL", "market": market, "entry_date": entry, "days_out": 30},
+            None, market, None)
+
+
+def test_weekend_rows_are_not_a_paywall_for_a_date_locked_plan(app, monkeypatch):
+    market = _locked_market(app)
+    # Saturday's table shows Sat, Sun and Mon; the engine loads all three for a free user.
+    for entry in ("2026-12-05", "2026-12-06", "2026-12-07"):
+        assert _lock_verdict(app, monkeypatch, SATURDAY, entry, market) is None, entry
+    for entry in ("2026-12-04", "2026-12-08", "2027-12-05"):
+        assert "locked to today" in _lock_verdict(app, monkeypatch, SATURDAY, entry, market)
+    # A weekday table shows only that day.
+    assert _lock_verdict(app, monkeypatch, WEDNESDAY, "2026-12-09", market) is None
+    assert _lock_verdict(app, monkeypatch, WEDNESDAY, "2026-12-10", market)
+    # A paid plan has no lock at all.
+    assert _lock_verdict(app, monkeypatch, WEDNESDAY, "2026-03-01", market, level="6") is None
+
+
+def test_the_chat_lock_and_the_engine_lock_are_the_same_rule(app, monkeypatch):
+    from opportunity_table_target import locked_chart_start_date, opportunity_window_dates
+
+    market = _locked_market(app)
+    for today in (SATURDAY, datetime.date(2026, 12, 6), datetime.date(2026, 12, 7), WEDNESDAY,
+                  datetime.date(2026, 12, 25), datetime.date(2027, 1, 1)):
+        for offset in range(-4, 6):
+            entry = (today + datetime.timedelta(days=offset)).isoformat()
+            engine_allows = locked_chart_start_date(entry, today) == entry
+            assert (_lock_verdict(app, monkeypatch, today, entry, market) is None) == engine_allows
+            assert engine_allows == (entry in opportunity_window_dates(today))
+
+
+def _locked_scan(monkeypatch, market, entries):
+    def model(*args, **kwargs):
+        rendered = []
+        tg._register_rendered_list({"lookback": {"years": 10}, "market": market, "cards": [
+            _card("AA%s" % chr(65 + index), market, "long", entry, 30)
+            for index, entry in enumerate(entries)]}, rendered)
+        return ("Top setups.<br><br>" + "<br>".join(rendered[0]), [])
+
+    monkeypatch.setattr(chatbot, "run_chat_with_tools", model)
+
+
+def test_a_free_user_can_tap_every_weekend_row_and_no_row_the_lock_would_refuse(app, monkeypatch):
+    market = _locked_market(app)
+    monkeypatch.setattr(tg, "_market_today", lambda: SATURDAY)
+    monkeypatch.setattr(chatbot, "_market_today", lambda: SATURDAY)
+    _locked_scan(monkeypatch, market, ["2026-12-08", "2026-12-05", "2026-12-06", "2026-12-07"])
+    body = _post(app, "what's best today?", level="1")
+    reply = body["reply"]
+    assert reply.count('<div class="tara-row') == 4 + 1                 # four rows and the hint
+    tappable = re.findall(r'data-tara-row="\d+" data-symbol="(\w+)"[^>]*data-entry="([\d-]+)"', reply)
+    assert tappable == [("AAB", "2026-12-05"), ("AAC", "2026-12-06"), ("AAD", "2026-12-07")]
+    # The Tuesday row is still shown, as plain text.
+    assert "<b>1. AAA</b> long" in reply
+    # "Load #N" is the first row that can actually be loaded.
+    assert body["suggestions"][0]["label"] == "Load #2"
+    assert body["suggestions"][0]["row"]["entry_date"] == "2026-12-05"
+
+
+def test_a_free_user_row_load_follows_the_same_window(app, monkeypatch):
+    market = _locked_market(app)
+    monkeypatch.setattr(tg, "_market_today", lambda: SATURDAY)
+    monkeypatch.setattr(chatbot, "_market_today", lambda: SATURDAY)
+    monday = {"symbol": "AAPL", "market": market, "entry_date": "2026-12-07", "days_out": 30,
+              "years": 10, "pe_cycle": "cons"}
+    build, seen = _study({key: value for key, value in monday.items()})
+    monkeypatch.setattr(chatbot, "build_window_study_command", build)
+    body = _post(app, "Analyze AAPL from Dec 7 to Jan 5 over the last 10 years", level="1",
+                 row_load=dict(monday))
+    assert [action["spec"]["entry_date"] for action in body["actions"]] == ["2026-12-07"]
+    assert "locked to today" not in body["reply"] and len(seen) == 1
+    tuesday = dict(monday, entry_date="2026-12-08")
+    refused = _post(app, "Analyze AAPL from Dec 8 to Jan 6 over the last 10 years", level="1",
+                    row_load=tuesday)
+    assert refused["actions"] == [] and "locked to today" in refused["reply"]
+    assert len(seen) == 1                                               # the engine was not asked

@@ -1636,7 +1636,19 @@ def _finalize_chat_response(user_id, turn_id, question, reply, wave_viewer,
         setups = setups if isinstance(setups, dict) else {}
         today = _market_today()
 
+        scope = plan_scope(None)
+
         def prompt_for(row):
+            # A row the plan cannot load is shown, but it is not a button: tapping it
+            # would only return the plan boundary.
+            market = str(row.get("market") or "")
+            if scope.get("markets") is not None and market not in scope["markets"]:
+                return None
+            if date_lock_rejects_view(
+                    {"market": market, "entry_date": row.get("entry_date"),
+                     "symbol": row.get("symbol"), "days_out": row.get("days_out")},
+                    None, market, None):
+                return None
             return exact_setup_prompt(
                 row.get("symbol"), row.get("entry_date"), row.get("days_out"),
                 row.get("years"), today, pe_cycle=row.get("pe_cycle") or "cons")

@@ -31,6 +31,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 import config
+from opportunity_table_target import locked_chart_start_date
 
 from featured_patterns import (
     HUNDRED_YEAR_DISPLAY_DAYS,
@@ -4921,7 +4922,12 @@ def _date_lock_rejects_view(cleaned, current_view, table_market, user_token):
     )
     if _is_hundred_year_spec(cleaned):
         return None                 # the public 100-Year Pattern study loads on every plan
-    if market in scope["date_locked"] and str(entry) != _market_today().isoformat():
+    # The engine's own rule (appserver ChartData4 uses the same function): a locked plan
+    # may load every date today's opportunity table shows - Sat, Sun and Mon on a
+    # weekend, the holiday window - not only today. Comparing with today alone refused
+    # rows the table itself offers and told a free user to upgrade for them.
+    if market in scope["date_locked"] and locked_chart_start_date(
+            str(entry), _market_today()) != str(entry):
         return (
             "this plan's start date is locked to today; a different start date cannot be "
             "loaded. Say that custom start dates are part of the paid plans "
