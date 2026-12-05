@@ -24,3 +24,14 @@ test('no em-dash in the summary', () => {
   const s = patternSummary({ symbol: 'AAPL', startDate: '2026-12-08', daysOut: 30, stats });
   expect(s.text + s.spoken).not.toMatch(/—/);
 });
+
+test('shorter wordings keep every number, the direction and the word median', () => {
+  const s = patternSummary({ symbol: 'AAPL', startDate: '2026-12-08', daysOut: 30, stats });
+  expect(s.variants).toEqual([
+    'Dec 8–Jan 6 short: 13 of 20 yrs, median +2.46%',
+    'Dec 8–Jan 6 short: 13/20 yrs, median +2.46%',
+    'Dec 8–Jan 6 short 13/20, median +2.46%',
+  ]);
+  expect(s.variants[0]).toBe(s.text);
+  s.variants.forEach((v, i) => { if (i) expect(v.length).toBeLessThan(s.variants[i - 1].length); });
+});

@@ -45,6 +45,7 @@ import { resolveOpportunityRecurrence } from './opportunityRecurrence'
 import { isStartDateLocked, oppRowStartDate } from './oppRowStartDate'
 import { normalizeRealtimeQuote } from './realtimePrices'
 import {
+  AI_SCORES_RETRY_EVENT,
   advanceOpportunityAIPollBudget,
   isPhonePortrait,
   normalizeOpportunityAIScore,
@@ -158,6 +159,7 @@ const OppTable = (props) => {
   const mlFetchIdRef = useRef(0)                               // prevents stale ML fetches from writing state
   const [viewerMLState, SetViewerMLState] = useState(emptyViewerMLState)
   const [viewerMLRetryNonce, SetViewerMLRetryNonce] = useState(0)
+  const [mlTableRetryNonce, SetMLTableRetryNonce] = useState(0) // bumped only by an explicit "Try Again"
   const viewerMLFetchIdRef = useRef(0)                         // independent generation for one changed Wave Viewer identity
   const viewerMLRetryRef = useRef({ requestKey: '', attempt: 0 })
   const mlBaselineOppsRef = useRef({ contextKey: '', rows: [] })
@@ -1191,6 +1193,18 @@ const OppTable = (props) => {
     }
   }, [viewerAIRequestKey, viewerMLRetryNonce, mlEnabled, mlMarketEligible, mlEligibilityResolved, token])
 
+  // "Try Again" on the phone AI Scores page (AIScorePanel.js): ask the scorer again now,
+  // for the selected pattern and for the table rows, and restart the backoff schedule.
+  useEffect(() => {
+    const retryNow = () => {
+      viewerMLRetryRef.current.attempt = 0
+      SetViewerMLRetryNonce(value => value + 1)
+      SetMLTableRetryNonce(value => value + 1)
+    }
+    window.addEventListener(AI_SCORES_RETRY_EVENT, retryNow)
+    return () => window.removeEventListener(AI_SCORES_RETRY_EVENT, retryNow)
+  }, [])
+
   // A temporary scorer outage must not leave the selected pattern permanently
   // unavailable until the user happens to refresh. Retry the isolated selected-
   // pattern request with a capped backoff; a new pattern starts a fresh schedule.
@@ -1467,7 +1481,7 @@ const OppTable = (props) => {
       cancelled = true
       if (pollTimer) clearTimeout(pollTimer)
     }
-  }, [mlScoreSource, props.selectedSecurity, mlEnabled, props.oppTableMonth, props.dayOfTheMonth, props.oppTableYears, props.oppTablePartialYears, props.showPEOpps, props.showActiveOpps, dayRange, oppListExpanded])
+  }, [mlScoreSource, props.selectedSecurity, mlEnabled, props.oppTableMonth, props.dayOfTheMonth, props.oppTableYears, props.oppTablePartialYears, props.showPEOpps, props.showActiveOpps, dayRange, oppListExpanded, mlTableRetryNonce])
 
   //-------------------------------------------------------------------------------------------------------
   // Keyboard row selection is intentionally disabled. Keep the callback stable

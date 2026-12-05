@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useContext, useMemo } from "react"
+import React, { useState, useEffect, useContext, useMemo, useRef } from "react"
 import SeasonalBarChart from './SeasonalBarChart'
 import GenericLineChart from './GenericLineChart'
 import StockLineChart from './StockLineChart'
@@ -30,6 +30,7 @@ import { supportsAIScoreSlide, resolveMobileSlideIndex, getMobileSlides } from '
 import PhoneChartHelp from './PhoneChartHelp'
 import { FEATURES } from './featureFlags'
 import { patternSummary } from './patternSummary'
+import { useFitLevel } from './useFitLevel'
 import { useTaraPhonePanelRequest, taraPanelRequestIsPending } from './taraPhonePanel'
 import { liveSwiper } from './swiperInstance'
 import { BsXLg, BsChevronDoubleDown } from "react-icons/bs";
@@ -76,7 +77,7 @@ const MobileLayoutP = (props) => {
 
 
     // console.log(browserH,browserW,rdd.isTablet)
-    const { seasonalAppDivH2, debug, rdd, loggedinUser } = useContext(UserContext)
+    const { seasonalAppDivH2, debug, rdd, loggedinUser, browserW } = useContext(UserContext)
 
 
     const [tradeReportData, SetTradeReportData] = useState({ 'heading': 'heading value' })
@@ -177,6 +178,11 @@ const MobileLayoutP = (props) => {
     const summary = FEATURES.phonePatternSummary
         ? patternSummary({ symbol: props.symbol, startDate: props.startDate, daysOut: props.daysOut, stats: props.tradeDetailData })
         : null
+    // The summary must never lose its median to an ellipsis (320px phones). When the
+    // full line does not fit, step to the next shorter wording of the SAME numbers.
+    const summaryRef = useRef(null)
+    const summaryLevel = useFitLevel(summaryRef, summary ? `${summary.text}|${browserW}` : '', summary ? summary.variants.length - 1 : 0)
+    const summaryText = summary ? summary.variants[summaryLevel] : ''
 
     const carouselProps = {
         ...props,
@@ -269,14 +275,22 @@ const MobileLayoutP = (props) => {
 
             {props.showArticlePublish && <PublishArticle {...props} />}
 
-            <div className="p-title-content" style={{ backgroundColor: 'rgb(30, 27, 42)', color: 'cyan', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: FEATURES.phonePatternSummary ? '7%' : undefined }}>
-                <span style={{ display: 'flex', alignItems: 'center' }}>
-                    <span style={{ alignSelf: "center", fontSize: FITitleFont }}>{noPattern ? 'Choose a Pattern' : props.company}</span>
-                    {loggedinUser !== '0' &&
-                        <BsListUl size={14} style={{ fill: props.showWatchlistSettings ? 'cyan' : 'white', marginLeft: '8px', cursor: 'pointer' }} onClick={() => props.SetShowWatchlistSettings(true)} />
-                    }
-                </span>
-                {summary && <span className="p-pattern-summary" aria-label={summary.spoken}>{summary.text}</span>}
+            {/* Phones: the bar is a three-column grid. The name and the summary sit in the
+                middle column, centred while they fit; a long name gives up the left margin
+                first and then ends in an ellipsis. The right column is always kept for
+                the down triangle, so nothing runs under it. */}
+            <div className={"p-title-content" + (phoneControlsInTitle ? " p-title-content--phone" : "")} style={{ backgroundColor: 'rgb(30, 27, 42)', color: 'cyan', height: FEATURES.phonePatternSummary ? '7%' : undefined }}>
+                <div className="p-title-main">
+                    <span className="p-title-name-row">
+                        <span className="p-title-name" style={{ fontSize: FITitleFont }}>{noPattern ? 'Choose a Pattern' : props.company}</span>
+                        {loggedinUser !== '0' &&
+                            <button type="button" className="p-title-watchlist" aria-label="Watchlist settings" onClick={() => props.SetShowWatchlistSettings(true)}>
+                                <BsListUl size={14} aria-hidden="true" style={{ fill: props.showWatchlistSettings ? 'cyan' : 'white' }} />
+                            </button>
+                        }
+                    </span>
+                    {summary && <span ref={summaryRef} className="p-pattern-summary" aria-label={summary.spoken}>{summaryText}</span>}
+                </div>
                 {phoneControlsInTitle &&
                     <button
                         type="button"

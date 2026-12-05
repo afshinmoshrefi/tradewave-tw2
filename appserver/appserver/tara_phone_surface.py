@@ -31,6 +31,9 @@ from tara_reply_parts import normalize_reply_parts, parts_to_html, reply_with_pa
 PHONE = "phone"
 DESKTOP = "desktop"
 
+# Fallback only: a mention of the Analysis menu is normally named as the desktop app's
+# right where it stands (``_name_desktop_menu``), so the answer never tells a phone user
+# to open a menu and then, lines later, that the menu is not there.
 ANALYSIS_MENU_NOTE = "The Analysis menu is on the desktop app."
 
 
@@ -160,6 +163,19 @@ _LEFT_PANEL_RE = re.compile(r"\b(t)he left panel\b", re.I)
 _ANALYSIS_MENU_RE = re.compile(
     r"\bAnalysis\s*(?:&rarr;|\u2192|->|menu\b|,\s*then\b)", re.I)
 _DESKTOP_APP_RE = re.compile(r"\bdesktop app\b", re.I)
+# The first place an answer points at the Analysis menu ("open Analysis -> Buy & Hold",
+# "the Analysis menu, above the chart"). Same forms as _ANALYSIS_MENU_RE.
+_ANALYSIS_POINTER_RE = re.compile(
+    r"(?:\b(?P<the>[Tt]he)\s+)?Analysis(?=\s*(?:&rarr;|\u2192|->|menu\b|,\s*then\b))")
+# The comparison answer (tara_research) loads the stronger symbol and sends the user to
+# the Analysis menu for the full report. On a phone the chart is "above", and the report
+# is a desktop feature: say that, instead of an instruction nobody can follow there.
+_COMPARE_REPORT_RE = re.compile(
+    r"I am loading (?P<symbol>[^;<]{1,24}) in the Wave Viewer; open Analysis, then "
+    r"Compare Symbols, for the full report\.")
+_COMPARE_REPORT_PHONE = (
+    r"I am loading \g<symbol> on the chart above. The full Compare Symbols report is on "
+    r"the desktop app.")
 
 
 def _tap(match: "re.Match[str]") -> str:
@@ -168,22 +184,39 @@ def _tap(match: "re.Match[str]") -> str:
     return tapped.capitalize() if word[:1].isupper() else tapped
 
 
+def _name_desktop_menu(text: str) -> str:
+    """Name the first Analysis-menu pointer in ``text`` as the desktop app's."""
+
+    def named(match: "re.Match[str]") -> str:
+        return ("The" if match.group("the") == "The" else "the") + " desktop app's Analysis"
+
+    return _ANALYSIS_POINTER_RE.sub(named, text, count=1)
+
+
 def phone_words(text: str) -> str:
     """Swap desktop-only wording for phone wording in one run of plain text."""
 
     text = _CLICK_RE.sub(_tap, text)
+    text = _COMPARE_REPORT_RE.sub(_COMPARE_REPORT_PHONE, text)
     text = _LEFT_TABLE_RE.sub("Opportunity table", text)
     return _LEFT_PANEL_RE.sub(lambda m: m.group(1) + "he table below the chart", text)
 
 
 def _phone_html(reply: str) -> str:
     # Only text between tags is reworded: attributes such as data-action stay intact.
-    pieces = _TAG_SPLIT.split(reply)
-    out = "".join(
-        piece if index % 2 else phone_words(piece) for index, piece in enumerate(pieces)
-    )
-    # Said once: an answer that already sends the user to the desktop app needs no note.
+    pieces = [
+        piece if index % 2 else phone_words(piece)
+        for index, piece in enumerate(_TAG_SPLIT.split(reply))
+    ]
+    out = "".join(pieces)
+    # Said once, and where the menu is first named: an answer that already sends the user
+    # to the desktop app is left alone.
     if _ANALYSIS_MENU_RE.search(out) and not _DESKTOP_APP_RE.search(out):
+        for index in range(0, len(pieces), 2):          # text runs only, never a tag
+            named = _name_desktop_menu(pieces[index])
+            if named != pieces[index]:
+                pieces[index] = named
+                return "".join(pieces)
         out += "<br><br>" + ANALYSIS_MENU_NOTE
     return out
 
@@ -210,8 +243,13 @@ def _phone_parts(parts: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
         ]
     spoken = " ".join(str(out.get(key) or "") for key in ("lead", "facts", "how", "what_if"))
     if _ANALYSIS_MENU_RE.search(spoken) and not _DESKTOP_APP_RE.search(spoken):
-        target = "how" if out.get("how") else "facts"
-        out[target] = (str(out.get(target) or "") + " " + ANALYSIS_MENU_NOTE).strip()
+        for key in ("lead", "facts", "how", "what_if"):
+            if isinstance(out.get(key), str) and _ANALYSIS_POINTER_RE.search(out[key]):
+                out[key] = _name_desktop_menu(out[key])
+                break
+        else:
+            target = "how" if out.get("how") else "facts"
+            out[target] = (str(out.get(target) or "") + " " + ANALYSIS_MENU_NOTE).strip()
     return out if out != dict(parts) else None
 
 

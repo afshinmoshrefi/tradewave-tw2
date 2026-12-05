@@ -99,6 +99,8 @@ const PhoneStatsList = ({ sections, theme, lastPriceDate }) => {
                     </section>
                 ))}
             </div>
+            {/* Its own bar under the list, never on top of it: the old floating pill sat
+                over a row and hid its value on a 320px screen. */}
             {moreBelow && (
                 <button type="button" className="phone-stats-more" onClick={showMore} aria-label={moreBelow === 'More' ? 'Show more statistics' : `Show ${moreBelow}`}>
                     {moreBelow} <BsChevronDown size={11} aria-hidden="true" />

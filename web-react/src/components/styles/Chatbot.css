@@ -106,6 +106,21 @@
   line-height: 1.2;
 }
 
+/* The section label the engine writes ("Read", "Scope", "Record", the comparison title).
+   It had no rule at all, so it ran straight into the sentence after it ("Read Stronger
+   historical record..."). A label on its own line, like the bold lead-ins above. */
+.tara-analysis-heading {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--tara-analysis-accent);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.tara-analysis-scope .tara-analysis-heading {
+  color: var(--tara-analysis-muted);
+}
+
 .tara-analysis-lead {
   border-left-width: 4px;
 }
@@ -192,8 +207,12 @@
 .tara-phone-sheet .tara-fa-pill { padding: 6px 12px; }
 .tara-phone-sheet .tara-fa-rows { padding-left: 14px; }
 .tara-phone-sheet .tara-fa-rows li { margin-bottom: 4px; }
-.tara-inline-ideas-phone { scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-.tara-inline-ideas-phone::-webkit-scrollbar { display: none; }
+/* The cards wrap (Chatbot.js); on a 320px screen they are a little tighter so three
+   short cards still share one row. */
+@media (max-width: 345px) {
+  .tara-inline-ideas-phone { gap: 5px !important; }
+  .tara-inline-ideas-phone > button { padding: 6px 8px !important; }
+}
 
 /* Phone list rows (tara_phone_surface.phone_row_html): two short lines and a caption.
    A row with data-tara-row loads its exact pattern with one tap. Colors come from the

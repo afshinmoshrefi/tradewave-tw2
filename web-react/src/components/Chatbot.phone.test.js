@@ -1,7 +1,7 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
-import Chatbot, { taraActionConfirmation, taraActionsRedrawBarChart } from './Chatbot';
+import Chatbot, { taraActionConfirmation, taraActionsRedrawBarChart, taraAnswerScrollTop } from './Chatbot';
 import { UserContext } from './UserContext';
 
 jest.mock('./SeasonalPatternsPopup', () => () => null);
@@ -246,7 +246,7 @@ test('only chart-redrawing actions count as bar chart changes', () => {
   expect(taraActionsRedrawBarChart(undefined)).toBe(false);
 });
 
-test('phone: suggestion cards sit on one row that scrolls sideways', async () => {
+test('phone: suggestion cards wrap so none is cut off at the edge', async () => {
   serverReplies(actionTurn(null, { reply: 'ok', suggestions: [
     { label: 'Find seasonal ETFs', prompt: 'Show me bullish ETF patterns this time of year' },
     { label: 'Find seasonal stocks', prompt: 'Show me bullish S&P 500 stock patterns this time of year' },
@@ -254,9 +254,20 @@ test('phone: suggestion cards sit on one row that scrolls sideways', async () =>
   renderTara({ compact: true, chartTo: jest.fn() });
   ask('hello there');
   const cards = await screen.findByLabelText('Suggested questions for Tara');
-  expect(cards.style.flexWrap).toBe('nowrap');
-  expect(cards.style.overflowX).toBe('auto');
-  expect(screen.getByRole('button', { name: 'Find seasonal ETFs' }).style.whiteSpace).toBe('nowrap');
+  expect(cards.style.flexWrap).toBe('wrap');
+  expect(cards.style.overflowX).toBe('');
+  const card = screen.getByRole('button', { name: 'Find seasonal ETFs' });
+  expect(card.style.whiteSpace).toBe('nowrap');
+  expect(card.style.maxWidth).toBe('100%');
+});
+
+test('phone: a new answer is scrolled to its start, not past it', () => {
+  // The answer starts 300px below the top of a chat box that is scrolled 120px down.
+  expect(taraAnswerScrollTop(120, 500, 800)).toBe(414);
+  // Already above the fold: scroll back up to it.
+  expect(taraAnswerScrollTop(400, 500, 380)).toBe(274);
+  expect(taraAnswerScrollTop(0, 500, 500)).toBe(0);
+  expect(taraAnswerScrollTop(undefined, undefined, undefined)).toBe(0);
 });
 
 // ---- Phone lists: rows that load their exact pattern, and cards that fit the list ----

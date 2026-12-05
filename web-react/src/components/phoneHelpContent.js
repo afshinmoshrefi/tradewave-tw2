@@ -12,6 +12,8 @@ export const PHONE_HELP = Object.freeze({
       'Each bar is one past year. It shows how the price moved between your start date and your end date in that year.',
       'Green bars are years the price went up. Red bars are years it went down. A green year is a win for a long pattern. A red year is a win for a short pattern.',
       'With MFE and MAE on, the light cap above a bar is the best point reached inside the window. The pink part below zero is the worst drop along the way.',
+      'The line under the name sums the pattern up: its dates, its direction, how many past years it finished in that direction, and the median result.',
+      'Median is the middle year, not the average, so one huge year cannot distort it. The AvgP column in the table and Tara\'s "avg" are averages, so they can differ from it.',
     ],
     why: 'A pattern is not one number. Here you see at a glance if it held in most years or rests on one big year, and how deep the losing years went.',
     how: [
@@ -25,6 +27,12 @@ export const PHONE_HELP = Object.freeze({
     what: [
       'The line is the typical path of this symbol through the year, built from every year in the sample.',
       'The dashed window is your pattern. Its left edge is the start date and its right edge is the end date.',
+    ],
+    terms: [
+      ['SR', 'Sharpe Ratio: return compared with how bumpy the results were. With TradeWave Ratio turned on, it follows after a slash.'],
+      ['Avg Gain (Avg)', 'The average result of the winning years.'],
+      ['% Wins (Wins)', 'Winning years as a share of all years in the sample.'],
+      ['Cum Ret (Cum)', 'Cumulative return: the result of using only this window every year, compounded.'],
     ],
     why: 'It shows the path, not only the ending. You see where the move usually starts, where it pauses and where seasonal strength fades. That helps you judge timing and avoid being surprised by a normal pullback.',
     how: [
@@ -41,7 +49,7 @@ export const PHONE_HELP = Object.freeze({
       'The numbers behind the pattern for the years you chose, in two lists: Pattern Stats first, then Pattern Details. Scroll down to see the second list.',
     ],
     terms: [
-      ['Lookback', 'How many past years are in the sample. With an election cycle filter on, it counts only that kind of year.'],
+      ['Lookback', 'How many past years are in the sample. With an election cycle filter on, it counts only that kind of year. When this year\'s window has already finished it is counted too, so the sample can be one more than your years setting. The line under the name uses the same count.'],
       ['Num Winners and Num Losers', 'How many years the pattern finished in its direction, and how many did not.'],
       ['% Winners', 'Winning years as a share of all years in the sample.'],
       ['Avg Gain and Avg Loss', 'The average result of the winning years, and of the losing years.'],

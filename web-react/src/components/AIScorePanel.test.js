@@ -1,6 +1,7 @@
 import React from 'react'
 import { fireEvent, render, screen, within } from '@testing-library/react'
-import AIScorePanel from './AIScorePanel'
+import AIScorePanel, { aiOutageIsCalm } from './AIScorePanel'
+import { AI_SCORES_RETRY_EVENT } from './opportunityAIScores'
 import { UserContext } from './UserContext'
 import { resetAIScoreViewedForTests } from './aiScoreActivation'
 
@@ -537,4 +538,70 @@ test('keeps a usable checkpoint when the selected horizon is unavailable', () =>
   const unavailable = { ...longBundle.display, status: 'unavailable', reason: 'provider_unavailable', metrics: {} }
   renderPanel({ selected: { symbol: 'KLAC' }, bundle: { ...longBundle, display: unavailable, horizons: [longBundle.horizons[0], unavailable] } })
   expect(screen.getByRole('table', { name: '30-day AI scores' })).toHaveTextContent('52%')
+})
+
+// ---- Phone page during a scorer outage: one steady notice, never a flip-flop ----
+const outageBundle = {
+  ...longBundle,
+  display: {
+    calendarDays: 90, status: 'unavailable', reason: 'service_unavailable',
+    metrics: { ml_score: null, win_prob: null, pred_return: null, pred_mfe: null },
+  },
+  horizons: [{
+    calendarDays: 90, status: 'unavailable', reason: 'service_unavailable',
+    metrics: { ml_score: null, win_prob: null, pred_return: null, pred_mfe: null },
+  }],
+}
+const outageSelection = { symbol: 'MSFT', date: '2026-12-08', daysOut: 30, direction: 'Long', years: '20', cycle: 'cons' }
+const phonePanel = viewModel => (
+  <UserContext.Provider value={{ UITheme: 'dark' }}>
+    <AIScorePanel viewModel={viewModel} compact active />
+  </UserContext.Provider>
+)
+
+test('phone: a scorer outage holds one calm notice through every automatic re-check', () => {
+  const retried = jest.fn()
+  window.addEventListener(AI_SCORES_RETRY_EVENT, retried)
+  const view = render(phonePanel({ selected: outageSelection, bundle: outageBundle, unavailableReason: 'service_unavailable' }))
+  const notice = screen.getByRole('status')
+  expect(notice).toHaveTextContent('AI Scores Are Not Available Right Now')
+  expect(notice).toHaveTextContent(/historical results are not affected/i)
+  expect(notice).not.toHaveClass('ai-score-panel__state--service')
+  fireEvent.click(within(notice).getByRole('button', { name: 'Try Again' }))
+  expect(retried).toHaveBeenCalledTimes(1)
+
+  // The viewer asks the scorer again: the page must NOT flip back to "Loading...".
+  view.rerender(phonePanel({ selected: outageSelection, loading: true, bundle: null }))
+  expect(screen.getByRole('status')).toHaveTextContent('AI Scores Are Not Available Right Now')
+  expect(screen.queryByText(/Loading AI Scores/i)).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Checking...' })).toBeDisabled()
+
+  // It fails again: the same notice, the button is back.
+  view.rerender(phonePanel({ selected: outageSelection, bundle: outageBundle, unavailableReason: 'service_unavailable' }))
+  expect(screen.getByRole('button', { name: 'Try Again' })).toBeEnabled()
+
+  // A real reading is shown the moment it arrives.
+  view.rerender(phonePanel({ selected: outageSelection, bundle: longBundle }))
+  expect(screen.queryByText('AI Scores Are Not Available Right Now')).not.toBeInTheDocument()
+  expect(screen.getByRole('region', { name: 'AI Scores' })).toHaveTextContent(/Win73%/)
+  window.removeEventListener(AI_SCORES_RETRY_EVENT, retried)
+})
+
+test('phone: a newly loaded pattern still says it is loading, once', () => {
+  const view = render(phonePanel({ selected: outageSelection, bundle: outageBundle, unavailableReason: 'service_unavailable' }))
+  expect(screen.getByRole('status')).toHaveTextContent('AI Scores Are Not Available Right Now')
+  view.rerender(phonePanel({ selected: { ...outageSelection, symbol: 'AAPL' }, loading: true, bundle: null }))
+  expect(screen.getByRole('status')).toHaveTextContent(/Loading AI Scores for AAPL/)
+})
+
+test('the calm outage notice is a phone decision only; desktop keeps its own states', () => {
+  renderPanel({ selected: outageSelection, bundle: outageBundle, unavailableReason: 'service_unavailable' })
+  expect(screen.getByText('AI Scores are temporarily unavailable')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Try Again' })).not.toBeInTheDocument()
+  const base = { selectionKey: 'MSFT|k', outageKey: '', serviceDown: false, loading: false }
+  expect(aiOutageIsCalm({ ...base, compact: true, serviceDown: true })).toBe(true)
+  expect(aiOutageIsCalm({ ...base, compact: true, loading: true, outageKey: 'MSFT|k' })).toBe(true)
+  expect(aiOutageIsCalm({ ...base, compact: true, loading: true, outageKey: 'AAPL|k' })).toBe(false)
+  expect(aiOutageIsCalm({ ...base, compact: true })).toBe(false)
+  expect(aiOutageIsCalm({ ...base, compact: false, serviceDown: true })).toBe(false)
 })

@@ -95,6 +95,13 @@ export const taraActionConfirmation = (state, compact) => {
   return 'The chart above is updated.';
 };
 
+// Phone sheet: where to scroll the chat so a new answer starts at the top of the sheet
+// (a few pixels of the line above stay in view). The browser clamps the value, so a short
+// answer that already fits simply rests at the bottom.
+export const taraAnswerScrollTop = (scrollTop, boxTop, answerTop) => (
+  Math.max(0, Math.round((Number(scrollTop) || 0) + (Number(answerTop) || 0) - (Number(boxTop) || 0) - 6))
+);
+
 const taraFailureDetail = (reason, compact) => {
   if (reason === 'rate_limited') return 'the chart service is temporarily rate-limited';
   if (reason === 'not_enough_data') return 'there is not enough history for that setup';
@@ -285,12 +292,24 @@ function Chatbot(props) {
     }
   }, [props.chatbotPrefill, token]);  // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Auto-scroll chatbox to bottom when new messages arrive
+  // Auto-scroll when new messages arrive. Desktop: to the bottom, as always. Phone sheet:
+  // a new answer is brought to its START (taraAnswerScrollTop), because the sheet is
+  // short and jumping to the end skipped the first cards of a list.
   useEffect(() => {
-    if (chatboxRef.current) {
-      chatboxRef.current.scrollTop = chatboxRef.current.scrollHeight;
+    const box = chatboxRef.current;
+    if (!box) return;
+    const last = messages[messages.length - 1];
+    if (props.compact && !isLoading && last && last.role === 'bot') {
+      const answers = box.querySelectorAll('.tara-chat-message-bot');
+      const answer = answers[answers.length - 1];
+      if (answer) {
+        box.scrollTop = taraAnswerScrollTop(
+          box.scrollTop, box.getBoundingClientRect().top, answer.getBoundingClientRect().top);
+        return;
+      }
     }
-  }, [messages, isLoading]);
+    box.scrollTop = box.scrollHeight;
+  }, [messages, isLoading]);  // eslint-disable-line react-hooks/exhaustive-deps
 
   //--------------------------------------------------------------------------------------------------------
   const displayMessage = (role, text, parts, note, extra) => {
@@ -1136,8 +1155,10 @@ function Chatbot(props) {
             aria-label="Suggested questions for Tara"
             className={props.compact ? 'tara-inline-ideas tara-inline-ideas-phone' : 'tara-inline-ideas'}
             style={props.compact
-              // Phone: one row that scrolls sideways, so the cards never push the answer up.
-              ? { display: 'flex', flexWrap: 'nowrap', overflowX: 'auto', gap: '6px', margin: '2px 0 6px' }
+              // Phone: the cards wrap, so every card is whole on a 320px screen (one row
+              // that scrolled sideways cut the third card with no sign it could scroll).
+              // A new answer is scrolled to its start, so a second row cannot push it away.
+              ? { display: 'flex', flexWrap: 'wrap', gap: '6px', margin: '2px 0 6px' }
               : { display: 'flex', flexWrap: 'wrap', gap: '5px', margin: '2px 0 6px' }}
           >
             {guidedQuestions.map((question) => (
@@ -1152,7 +1173,7 @@ function Chatbot(props) {
                   cursor: 'pointer',
                   fontWeight: 600,
                   fontSize: props.compact ? '13px' : 'clamp(11px, 0.68vw, 13px)',
-                  ...(props.compact ? { padding: '6px 11px', borderRadius: '14px', flex: 'none', whiteSpace: 'nowrap' } : {}),
+                  ...(props.compact ? { padding: '6px 10px', borderRadius: '14px', flex: 'none', whiteSpace: 'nowrap', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis' } : {}),
                   color: botLabelColor,
                   backgroundColor: tc.statValueBg,
                   border: '1px solid ' + tc.inputBorder,

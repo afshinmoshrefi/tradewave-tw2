@@ -13,6 +13,35 @@ export const lookbackLabel = (seasonalYears, peSelected) => {
     return `${seasonalYears} ${ftext} Years`
 }
 
+// The years the statistics are built from, counted by the engine itself: Num Winners +
+// Num Losers (every COMPLETED year in the sample). null when the engine sent neither.
+export const sampleYears = (stats) => {
+    const winners = Number(stats && stats['Num Winners'])
+    const losers = Number(stats && stats['Num Losers'])
+    return Number.isInteger(winners) && Number.isInteger(losers) && winners + losers > 0 ? winners + losers : null
+}
+
+// Lookback that can never disagree with "N of M yrs" in the phone title summary: both
+// read the engine's sample. The years SETTING ("20 yrs") is not always the sample:
+//   - a window that has already finished this year is counted as one more completed
+//     year ("21 Years (incl. 2026)"; the year comes from the engine's own year rows);
+//   - a symbol with a shorter history has fewer ("9 Years (20 selected)").
+// When the sample equals the setting this is exactly lookbackLabel.
+export const lookbackSampleLabel = (stats, { seasonalYears, peSelected, yearRows }) => {
+    const plain = lookbackLabel(seasonalYears, peSelected)
+    const sample = sampleYears(stats)
+    const setting = parseInt(seasonalYears, 10)
+    if (sample === null || !Number.isFinite(setting) || sample === setting) return plain
+    const counted = lookbackLabel(sample, peSelected)
+    const completed = (Array.isArray(yearRows) ? yearRows : [])
+        .filter(row => row && row.completed !== false && Number.isInteger(Number(row.year)))
+        .map(row => Number(row.year))
+    const latest = completed.length === sample ? Math.max(...completed) : null
+    const consecutive = !peSelected || peSelected === 'cons'
+    if (consecutive && sample === setting + 1 && latest !== null) return `${counted} (incl. ${latest})`
+    return `${counted} (${setting} selected)`
+}
+
 export const seasonalBias = (direction) => (direction === 'short' ? 'Bearish' : 'Bullish')
 
 export const patternStatsRows = (stats, { seasonalYears, peSelected }) => ({

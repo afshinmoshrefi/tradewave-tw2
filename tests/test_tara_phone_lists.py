@@ -108,7 +108,10 @@ def test_a_table_scan_row_with_no_stated_lookback_uses_its_own_completed_years()
 def test_the_compare_report_pointer_is_marked_desktop_only_on_a_phone():
     reply = ("I am loading AAPL in the Wave Viewer; open Analysis, then Compare Symbols, "
              "for the full report.")
-    assert phone.phone_surface_reply(reply)[0] == reply + "<br><br>" + phone.ANALYSIS_MENU_NOTE
+    # Reworded in the sentence itself: no instruction to open a menu the phone does not have.
+    assert phone.phone_surface_reply(reply)[0] == (
+        "I am loading AAPL on the chart above. The full Compare Symbols report is on the "
+        "desktop app.")
 
 
 def test_nothing_is_recorded_outside_a_request():

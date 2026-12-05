@@ -421,6 +421,16 @@ html.tw-phone-portrait .opp-filter-select { width: auto !important; height: auto
 @media (max-width: 399px) {
   html.tw-phone-portrait .opp-footer-counts { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; }
 }
+/* 320px phones: the long/short percentage pill was cut by the filter select. The counts
+   keep their full width; the room comes from the gaps and margins around them. */
+@media (max-width: 345px) {
+  html.tw-phone-portrait .opp-filter { gap: 3px; padding-left: 3px; padding-right: 3px; }
+  html.tw-phone-portrait .opp-footer-back { min-width: 34px; }
+  html.tw-phone-portrait .tara-phone-launcher { margin-left: 4px; }
+  html.tw-phone-portrait .opp-filter-span { flex: 0 0 auto; overflow: visible; }
+  html.tw-phone-portrait .opp-footer-counts__pill { margin-left: 4px; padding: 0 4px; }
+  html.tw-phone-portrait .opp-filter-select { flex: 1 1 72px; min-width: 72px; }
+}
 html.tw-phone-portrait .opp-filter-select > .tw-phone-select { flex: 1 1 auto; min-width: 0; }
 html.tw-phone-portrait .opp-filter-expand { width: 40px !important; height: 44px; flex: 0 0 40px; padding-right: 0; cursor: pointer; }
 

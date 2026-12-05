@@ -1,13 +1,23 @@
 import React, { useEffect } from 'react';
 import ReactDOM from 'react-dom';
 import { MdOndemandVideo } from 'react-icons/md';
+import * as rdd from 'react-device-detect';
 import {
   GETTING_STARTED_VIDEO_EMBED_URL,
   GETTING_STARTED_VIDEO_URL,
 } from './gettingStartedVideo';
 import './styles/GettingStartedVideoModal.css';
 
+// How to open the guide again. Phones have no toolbar video icon: every chart page has a
+// "?" whose help sheet carries the Intro Video button (PhoneChartHelp.js).
+export const gettingStartedReopenHint = (isPhone) => (
+  isPhone
+    ? 'To watch this guide again, tap ? on any chart page, then Intro Video.'
+    : 'Use the video icon in the toolbar to watch this guide again.'
+);
+
 const GettingStartedVideoModal = ({ UITheme, onClose }) => {
+  const isPhone = !!(rdd.isMobile && !rdd.isTablet);
   useEffect(() => {
     const handleKeyDown = event => {
       if (event.key === 'Escape') onClose();
@@ -60,7 +70,7 @@ const GettingStartedVideoModal = ({ UITheme, onClose }) => {
         </div>
 
         <footer className="tw-getting-started-video-footer">
-          <p>Use the video icon in the toolbar to watch this guide again.</p>
+          <p>{gettingStartedReopenHint(isPhone)}</p>
           <div className="tw-getting-started-video-actions">
             <a href={GETTING_STARTED_VIDEO_URL} target="_blank" rel="noreferrer">
               Watch in a New Tab

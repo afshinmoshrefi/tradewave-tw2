@@ -5,6 +5,7 @@ import TradeDetailMobile, { PHONE_EMPTY_PROMPT } from './TradeDetailMobile'
 import { phonePatternSections, phoneDateRangeLabel, canShowTWR, cumulativeSeries } from './phonePatternStats'
 import { patternStatsRows, patternDetailRows } from './patternStatsRows'
 import { phoneStatText, phoneStatTone } from './PhoneStatsList'
+import { patternSummary } from './patternSummary'
 
 // A token shaped like the app's JWT: only the payload matters to jwt-decode.
 const b64 = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64').replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_')
@@ -37,6 +38,18 @@ describe('phone Pattern Stats rows', () => {
       ['Lookback', 'Num Winners', 'Num Losers', '% Winners', 'Avg Gain', 'Avg Loss', 'Median Gain', 'Std Dev'])
     expect(Object.keys(details.rows)).toEqual(
       ['Seasonal Bias', 'Date Range', 'Calendar Days Hold', 'Sharpe Ratio', 'TradeWave Ratio', 'Trend Alignment', 'Cumulative Return', 'S&P Buy & Hold'])
+  })
+
+  test('Lookback is the engine sample, the same count as the title summary', () => {
+    const stats21 = { ...STATS, 'Trade Dir': 'short', 'Num Winners': '14', 'Num Losers': '7', 'Median Profit': '0.79%' }
+    const yearRows = Array.from({ length: 21 }, (_, i) => ({ year: 2006 + i, pct: '1,2,-1', completed: true }))
+    const input = { ...INPUT, stats: stats21, seasonalYears: '20', startDate: '2027-06-24', daysOut: 4, yearRows }
+    const [stats] = phonePatternSections(input)
+    expect(stats.rows['Lookback']).toBe('21 Years (incl. 2026)')
+    const summary = patternSummary({ symbol: 'NVDA', startDate: input.startDate, daysOut: 4, stats: stats21 })
+    expect(summary.text).toBe('Jun 24–Jun 27 short: 14 of 21 yrs, median +0.79%')
+    // Both state 21: winners + losers, as the engine counted them.
+    expect(Number(stats.rows['Num Winners']) + Number(stats.rows['Num Losers'])).toBe(21)
   })
 
   test('no raw engine key and no TradeWave Ratio value without the entitlement', () => {

@@ -37,6 +37,8 @@ const TextBox = ({ tooltipContent, name, text, width, tbBlur, tbEnter, securityT
     // YYYY-MM-DD, which is exactly what the viewer expects.
     const isPhone = !!(rdd.isMobile && !rdd.isTablet)
     const phoneDate = isPhone && name === 'date'
+    // Phones and tablets (touch keyboards). Desktop keeps its click-to-place caret.
+    const selectOnFocus = !!rdd.isMobile && isSymbol
     const tbBlurRef = useRef(tbBlur)
     tbBlurRef.current = tbBlur
     const dateCommitTimer = useRef(null)
@@ -52,6 +54,20 @@ const TextBox = ({ tooltipContent, name, text, width, tbBlur, tbEnter, securityT
     const handleFocus = (event) => { // TradeInstrument.js credit + symbol first-visit pulse
         if (creditLock !== undefined){
             creditLock.current=true;
+        }
+        // Touch screens: a tap on the ticker selects the whole symbol, so typing replaces
+        // it (typing "msft" into "AAPL" used to give "AAMPLSFT" and Symbol not Found).
+        // The browser places its own caret after the tap, so select again right after.
+        // A second tap in the focused field still places the caret for a small edit.
+        // The phone start date is the native date picker and has no text to select.
+        if (selectOnFocus && event && event.target) {
+            const input = event.target
+            const selectAll = () => {
+                if (document.activeElement !== input) return
+                try { input.setSelectionRange(0, input.value.length) } catch (e) { /* not a text field */ }
+            }
+            selectAll()
+            setTimeout(selectAll, 0)
         }
         if (isSymbol && showPulse) {
             SetShowPulse(false)
@@ -110,6 +126,21 @@ const TextBox = ({ tooltipContent, name, text, width, tbBlur, tbEnter, securityT
         let tmp = event.target.value;
         if (name !== 'new_textbox') {
             tmp = tmp.toUpperCase()
+        }
+        // Upper-casing changes the value React writes back, and the browser then moves
+        // the caret to the end: a letter typed in the middle was followed by the rest of
+        // the typing at the end. Put the caret back where the user is typing.
+        if (isSymbol && tmp !== event.target.value) {
+            const input = event.target
+            const caret = input.selectionStart
+            if (typeof caret === 'number') {
+                const restore = () => {
+                    if (document.activeElement !== input || input.value !== tmp) return
+                    try { input.setSelectionRange(caret, caret) } catch (e) { /* not a text field */ }
+                }
+                if (typeof window.requestAnimationFrame === 'function') window.requestAnimationFrame(restore)
+                else setTimeout(restore, 0)
+            }
         }
         SetCurText(tmp)
     }

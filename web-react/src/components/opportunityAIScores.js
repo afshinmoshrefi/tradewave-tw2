@@ -668,6 +668,10 @@ export const advanceOpportunityAIPollBudget = ({
   }
 }
 
+// Fired on window by the phone AI Scores page's "Try Again" (AIScorePanel.js); OppTable
+// listens and asks the scorer again at once.
+export const AI_SCORES_RETRY_EVENT = 'tw-ai-scores-retry'
+
 export const opportunityAIRetryDelayMs = attempt => {
   const safeAttempt = Math.max(0, Math.min(Number.parseInt(attempt, 10) || 0, 5))
   return Math.min(15000 * (2 ** safeAttempt), 300000)

@@ -1,9 +1,10 @@
-import React, { useContext, useEffect } from 'react'
+import React, { useContext, useEffect, useState } from 'react'
 import Tippy from '@tippyjs/react'
 import { BsDownload, BsFillCircleFill, BsInfoCircle, BsPencilSquare } from 'react-icons/bs'
 import { UserContext } from './UserContext'
 import { themeColors } from './Common'
 import {
+  AI_SCORES_RETRY_EVENT,
   formatOpportunityAIMetric,
   hasAvailableOpportunityAIScores,
   opportunityAICompactStatus,
@@ -121,6 +122,16 @@ const StateMessage = ({ kind = 'neutral', title, children }) => (
     <strong>{title}</strong>
     <span>{children}</span>
   </div>
+)
+
+// Phone page, scorer outage. The viewer keeps asking the scorer again by itself (capped
+// backoff, OppTable.js), and every attempt passes through "loading". Shown raw, that is a
+// page flipping between "Loading..." and a red box for as long as the outage lasts.
+// aiOutageIsCalm says when to hold ONE steady notice instead: the scorer has failed for
+// this exact pattern, or it failed for it and a re-check is running. Real scores are
+// never held back: the moment a reading arrives neither condition is true.
+export const aiOutageIsCalm = ({ compact, selectionKey, outageKey, serviceDown, loading }) => Boolean(
+  compact && selectionKey && (serviceDown || (loading && outageKey === selectionKey))
 )
 
 const statusDetails = (display, fallbackReason) => {
@@ -412,6 +423,7 @@ const AIScorePanel = ({
   tooltipsEnabled = false,
   active = false,
   onNavigate,
+  onRetry,
   compact = false,
 }) => {
   const userContext = useContext(UserContext) || {}
@@ -480,6 +492,24 @@ const AIScorePanel = ({
     })
   }, [active, eligible, enabled, hasRealScoreData, loggedinUser, symbol, fullDays, displayDays])
 
+  // One calm notice on the phone while the scorer is out (see aiOutageIsCalm).
+  const selectionKey = hasSelection
+    ? [selectedSymbol, selectedRow.date, selectedRow.daysOut, selectedRow.direction, selectedRow.years, selectedRow.cycle].join('|')
+    : ''
+  const scoringAllowed = Boolean(hasSelection && eligible && enabled)
+  const loadingNow = Boolean(scoringAllowed && (displayIsLoading || !bundle))
+  const serviceDown = Boolean(
+    scoringAllowed && bundle && !displayIsLoading && !displayIsAvailable &&
+    statusDetails(display, unavailableReason).kind === 'service' &&
+    !availableViews(bundle, display).some(view => view.status === 'available' || view.status === 'loading')
+  )
+  const [outageKey, setOutageKey] = useState('')
+  useEffect(() => {
+    if (!compact) return
+    if (serviceDown) setOutageKey(selectionKey)
+    else if (!loadingNow) setOutageKey('') // a reading (or another answer) arrived
+  }, [compact, serviceDown, loadingNow, selectionKey])
+
   if (!hasSelection) {
     return (
       <section className="ai-score-panel ai-score-panel--empty" data-theme={UITheme === 'dark' ? 'dark' : 'light'} style={themeStyle} aria-label="AI Scores">
@@ -519,6 +549,36 @@ const AIScorePanel = ({
               ? 'Historical TradeWave results are still available. AI access may depend on the selected market and account level.'
               : 'AI Scores currently cover U.S. stocks and ETFs. Historical TradeWave results are still available for this market.'}
           </StateMessage>
+        </div>
+      </section>
+    )
+  }
+
+  if (aiOutageIsCalm({ compact, selectionKey, outageKey, serviceDown, loading: loadingNow })) {
+    const requestRetry = () => {
+      if (typeof onRetry === 'function') onRetry()
+      else if (typeof window !== 'undefined') window.dispatchEvent(new Event(AI_SCORES_RETRY_EVENT))
+    }
+    return (
+      <section className="ai-score-panel" data-theme={UITheme === 'dark' ? 'dark' : 'light'} style={themeStyle} aria-label="AI Scores">
+        <PanelToolbar
+          title={`AI Scores for ${symbol}`}
+          onOpenGuide={onOpenGuide}
+          onOpenPortfolio={onOpenPortfolio}
+          onExportSnapshot={onExportSnapshot}
+          showSnapshot
+          tooltipsEnabled={tooltipsEnabled}
+          infoTextSize={infoTextSize}
+          onNavigate={onNavigate}
+        />
+        <div className="ai-score-panel__simple-body">
+          <div className="ai-score-panel__state ai-score-panel__state--calm" role="status" data-ai-service-notice>
+            <strong>AI Scores Are Not Available Right Now</strong>
+            <span>TradeWave could not reach its AI scoring service. Your historical results are not affected. It checks again by itself.</span>
+            <button type="button" className="ai-score-panel__retry" disabled={loadingNow} onClick={requestRetry}>
+              {loadingNow ? 'Checking...' : 'Try Again'}
+            </button>
+          </div>
         </div>
       </section>
     )

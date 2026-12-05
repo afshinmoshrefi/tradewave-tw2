@@ -4,7 +4,7 @@
 
 import jwt_decode from 'jwt-decode'
 import { incrementDate, monthsOptionsListS, cumulativeReturn } from './Common'
-import { patternStatsRows, patternDetailRows } from './patternStatsRows'
+import { patternStatsRows, patternDetailRows, lookbackSampleLabel } from './patternStatsRows'
 
 // "Dec 5 - Jan 3": same wording as the desktop Pattern Details "Date Range" row.
 // The end date is the last day held (start + days - 1). '' when the inputs are not usable.
@@ -31,7 +31,7 @@ export const statsAreReady = (stats) => (
 )
 
 export const phonePatternSections = ({
-    stats, benchmarkStats, seasonalYears, peSelected, direction, startDate, daysOut, showTWR,
+    stats, benchmarkStats, seasonalYears, peSelected, direction, startDate, daysOut, showTWR, yearRows,
 }) => {
     if (!statsAreReady(stats)) return []
     const details = patternDetailRows(stats, {
@@ -41,8 +41,15 @@ export const phonePatternSections = ({
         showTWR: showTWR === true,
         benchmarkReturn: statsAreReady(benchmarkStats) ? benchmarkStats['Cumulative Return'] : undefined,
     })
+    // Lookback states the engine's sample, the same count as the title summary's
+    // "N of M yrs" (patternSummary.js). Equal to the desktop row whenever the sample
+    // is the years setting; see lookbackSampleLabel for the two cases where it is not.
+    const statRows = {
+        ...patternStatsRows(stats, { seasonalYears, peSelected }),
+        'Lookback': lookbackSampleLabel(stats, { seasonalYears, peSelected, yearRows }),
+    }
     return [
-        { title: 'Pattern Stats', rows: patternStatsRows(stats, { seasonalYears, peSelected }) },
+        { title: 'Pattern Stats', rows: statRows },
         { title: 'Pattern Details', rows: details.rows, trendIcon: details.trendIcon },
     ]
 }

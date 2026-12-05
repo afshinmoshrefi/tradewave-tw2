@@ -43,6 +43,7 @@ const TradeDetailMobile = (props) => {
             direction: props.barChartLongOrShort,
             startDate: props.startDate,
             daysOut: props.daysOut,
+            yearRows: props.seasonalBarChartData,
             showTWR: canShowTWR(token, props.showSR2),
         })
         : []

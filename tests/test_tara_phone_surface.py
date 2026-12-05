@@ -157,14 +157,41 @@ def test_engine_replies_are_reworded_between_tags_only():
 
 
 def test_the_analysis_menu_is_named_as_desktop_only_once():
-    reply = "Load a ticker, then open <b>Analysis &rarr; Buy &amp; Hold</b>."
+    reply = ("Load a ticker, then open <b>Analysis &rarr; Buy &amp; Hold</b>. To compare, "
+             "use <b>Analysis &rarr; Compare Symbols</b>.")
     reworded, _ = phone.phone_surface_reply(reply)
-    assert reworded == reply + "<br><br>" + phone.ANALYSIS_MENU_NOTE
+    # Named where the menu first appears, once; never as a note after the instruction.
+    assert reworded == (
+        "Load a ticker, then open <b>the desktop app's Analysis &rarr; Buy &amp; Hold</b>. "
+        "To compare, use <b>Analysis &rarr; Compare Symbols</b>.")
+    assert phone.ANALYSIS_MENU_NOTE not in reworded
     again, _ = phone.phone_surface_reply(reworded)
     assert again == reworded
+    menu = "<b>The Analysis menu has four actions.</b> Open it with a symbol loaded."
+    assert phone.phone_surface_reply(menu)[0] == (
+        "<b>The desktop app's Analysis menu has four actions.</b> Open it with a symbol loaded.")
+    where = '<a title="Analysis menu" href="#">Where:</a> the Analysis menu, above the chart.'
+    assert phone.phone_surface_reply(where)[0] == (
+        '<a title="Analysis menu" href="#">Where:</a> the desktop app\'s Analysis menu, '
+        'above the chart.')
     # A model answer that already says so is not told twice.
     said = "That is on the desktop app. Compare Symbols sits in the Analysis menu there."
     assert phone.phone_surface_reply(said)[0] == said
+
+
+def test_the_comparison_answer_never_sends_a_phone_user_to_the_analysis_menu():
+    # tara_research.compare: the Scope section of the comparison answer, as the engine writes it.
+    scope = ('<div class="tara-analysis-section tara-analysis-scope"><span class="tara-analysis-heading">'
+             "Scope</span> I am loading MSFT in the Wave Viewer; open Analysis, then Compare Symbols, "
+             "for the full report. Historical results are not a forecast.</div>")
+    reworded, _ = phone.phone_surface_reply(scope)
+    assert reworded == (
+        '<div class="tara-analysis-section tara-analysis-scope"><span class="tara-analysis-heading">'
+        "Scope</span> I am loading MSFT on the chart above. The full Compare Symbols report is on "
+        "the desktop app. Historical results are not a forecast.</div>")
+    assert "open Analysis" not in reworded and "Wave Viewer" not in reworded
+    assert phone.ANALYSIS_MENU_NOTE not in reworded                # said once, in the sentence
+    assert phone.phone_surface_reply(reworded)[0] == reworded     # and stable
 
 
 def test_a_reply_with_nothing_desktop_in_it_is_returned_untouched():
@@ -185,8 +212,8 @@ def test_format_a_parts_are_reworded_and_still_match_their_html():
         "disclaimer": "History only.",
     })
     reply, parts = phone.phone_surface_reply(built, built.reply_parts)
-    assert parts["how"] == ("Load a ticker, then open Analysis → Buy & Hold. Tap any year. "
-                            + phone.ANALYSIS_MENU_NOTE)
+    assert parts["how"] == ("Load a ticker, then open the desktop app's Analysis → Buy & Hold. "
+                            "Tap any year.")
     assert parts["buttons"][0] == {"kind": "ask", "label": "Tap to study AAPL", "prompt": "click AAPL"}
     assert parts["facts"] == built.reply_parts["facts"]          # numbers are never touched
     # The format-A contract: the HTML is exactly the rendering of the parts.
@@ -413,10 +440,13 @@ def test_long_term_guidance_tells_a_phone_user_the_analysis_menu_is_on_desktop(a
     desktop = _ask(app, message, wave_viewer={})
     on_phone = _ask(app, message, surface="phone", wave_viewer={})
     assert "Analysis &rarr; Buy &amp; Hold" in desktop["reply"]
-    assert phone.ANALYSIS_MENU_NOTE not in desktop["reply"]
-    assert phone.ANALYSIS_MENU_NOTE in on_phone["reply"]
-    # Same engine text otherwise: the phone adds a note, it does not rewrite the guidance.
-    assert on_phone["reply"].replace("<br><br>" + phone.ANALYSIS_MENU_NOTE, "") == desktop["reply"]
+    assert "desktop app" not in desktop["reply"]
+    # Named once, where the menu is first mentioned; never a contradicting note at the end.
+    assert on_phone["reply"].count("desktop app") == 1
+    assert "open <b>the desktop app's Analysis &rarr; Buy &amp; Hold</b>" in on_phone["reply"]
+    assert phone.ANALYSIS_MENU_NOTE not in on_phone["reply"]
+    # Same engine text otherwise: the phone names where the menu is, nothing else changes.
+    assert on_phone["reply"].replace("the desktop app's Analysis", "Analysis", 1) == desktop["reply"]
 
 
 def test_format_a_survives_the_phone_pass_with_matching_parts(app):
@@ -425,6 +455,7 @@ def test_format_a_survives_the_phone_pass_with_matching_parts(app):
     on_phone = _ask(app, message, surface="phone", wave_viewer={})
     assert desktop.get("reply_parts") and on_phone.get("reply_parts")
     assert on_phone["reply"] == parts_to_html(on_phone["reply_parts"])
-    assert on_phone["reply_parts"]["how"].endswith(phone.ANALYSIS_MENU_NOTE)
+    assert "open the desktop app's Analysis → Buy & Hold" in on_phone["reply_parts"]["how"]
+    assert phone.ANALYSIS_MENU_NOTE not in on_phone["reply"]
     assert desktop["reply_parts"]["how"].endswith("use Analysis → Compare Symbols.")
     assert on_phone["reply_parts"]["lead"] == desktop["reply_parts"]["lead"]

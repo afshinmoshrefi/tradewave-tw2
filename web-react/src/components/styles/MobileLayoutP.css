@@ -115,14 +115,50 @@
 .tara-phone-sheet-dot { width: 18px; height: 18px; border-radius: 50%; background: linear-gradient(135deg, #b48cff, #38bdf8); flex: none; }
 .tara-phone-sheet-title { font-weight: 700; font-size: 15px; }
 .tara-phone-sheet-hint { font-size: 11px; color: rgb(150, 148, 170); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A 44x44 tap target; the visible chip stays 36x32 (drawn by ::before) and the negative
+   margins keep the header the height it was. */
 .tara-phone-sheet-close {
-  width: 36px; height: 32px; display: inline-flex; align-items: center; justify-content: center;
-  border: 0; border-radius: 8px; background: rgba(255, 255, 255, 0.08); color: #fff; cursor: pointer; flex: none;
+  position: relative; width: 44px; height: 44px; margin: -6px -4px -6px 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 0; padding: 0; background: transparent; color: #fff; cursor: pointer; flex: none;
+  -webkit-tap-highlight-color: transparent;
 }
+.tara-phone-sheet-close::before {
+  content: ''; position: absolute; top: 6px; bottom: 6px; left: 4px; right: 4px;
+  border-radius: 8px; background: rgba(255, 255, 255, 0.08);
+}
+.tara-phone-sheet-close > svg { position: relative; }
 .tara-phone-sheet-body { flex: 1; min-height: 0; }
 
+/* Title bar: the name (with the watchlist button) over the one-line pattern summary. */
+.p-title-content { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.p-title-main { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; min-width: 0; }
+.p-title-name-row { display: flex; align-items: center; justify-content: center; max-width: 100%; min-width: 0; }
+.p-title-name { min-width: 0; }
+/* Watchlist: the icon stays 14px; the button around it is a 44x44 tap target. Negative
+   margins keep its footprint in the row small, so the name does not move. */
+.p-title-watchlist {
+  flex: none; box-sizing: border-box; width: 44px; height: 44px;
+  margin: -8px -8px -20px -7px; padding: 9px 0 0;
+  display: inline-flex; align-items: flex-start; justify-content: center;
+  border: 0; background: transparent; cursor: pointer;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+/* Phones: three columns. The middle one holds the name and the summary and is centred
+   while it fits. A long name takes the left margin first, then ends in an ellipsis on
+   ONE line. The right column always stays free for the down triangle (40px + its 6px
+   inset + the watchlist button's 8px overhang), so nothing runs under it. */
+.p-title-content--phone {
+  display: grid;
+  grid-template-columns: minmax(8px, 1fr) minmax(0, auto) minmax(54px, 1fr);
+  align-items: center;
+  justify-items: stretch;
+}
+.p-title-content--phone .p-title-main { grid-column: 2; width: auto; }
+.p-title-content--phone .p-title-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.p-title-content--phone .p-pattern-summary { max-width: 100%; }
+
 /* Down triangle in the title bar: on every phone page (owner 2026-12-05). */
-.p-title-content { position: relative; }
 .p-controls-toggle {
   position: absolute;
   right: 6px;
@@ -171,6 +207,8 @@
 /* ---- Page indicator under the phone chart carousel (PhonePageIndicator.js) ---- */
 .app-container-p { --phone-page-indicator-h: 24px; }
 .phone-page-indicator {
+  position: relative; /* the dots' tap area reaches 4px past the strip, above its neighbours */
+  z-index: 5;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -182,17 +220,19 @@
   border-top: 1px solid rgba(255, 255, 255, 0.08);
   color: #d7deea;
   text-transform: none;
-  overflow: hidden;
   -webkit-user-select: none;
   user-select: none;
 }
-.phone-page-dots { display: flex; align-items: center; height: 100%; }
+.phone-page-dots { display: flex; align-items: center; height: 100%; flex: none; }
+/* Each dot is a 32x32 tap target. The strip stays 24px: the button is taller than the
+   strip by 4px above and below, which only overlaps a chart edge and the table padding. */
 .phone-page-dot {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 100%;
+  flex: none;
+  width: 32px;
+  height: 32px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -213,15 +253,22 @@
   font-weight: 700;
   line-height: 1;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   text-align: left;
   font-variant-numeric: lining-nums tabular-nums;
+}
+/* 320px phones: six 32px dots and "6/6 Cumulative Return" need every pixel. */
+@media (max-width: 345px) {
+  .phone-page-indicator { gap: 4px; }
+  .phone-page-label { min-width: 122px; font-size: 11px; }
 }
 /* No pattern loaded: the strip keeps its height and colour, its contents are hidden. */
 .phone-page-indicator--hidden > * { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { .phone-page-dot > span { transition: none; } }
 @media (min-width: 600px) {
   .app-container-p { --phone-page-indicator-h: 32px; }
-  .phone-page-dot { width: 36px; }
+  .phone-page-dot { width: 36px; height: 100%; }
   .phone-page-dot > span { width: 10px; height: 10px; }
   .phone-page-dot.is-active > span { width: 24px; border-radius: 5px; }
   .phone-page-label { font-size: 15px; min-width: 170px; }
@@ -267,3 +314,22 @@
 }
 .app-container-p .swiper-slide[data-phone-slide="ai_scores"] .ai-score-panel__state > strong { font-size: 15px; }
 .app-container-p .swiper-slide[data-phone-slide="ai_scores"] .ai-score-panel__state > span { font-size: 14px; }
+/* Scorer outage: one steady notice with a retry (AIScorePanel.js aiOutageIsCalm), not a
+   red alarm. Amber says "not now", and the text stays the same while it checks again. */
+.app-container-p .swiper-slide[data-phone-slide="ai_scores"] .ai-score-panel__state--calm {
+  border-color: rgba(245, 158, 11, 0.55);
+  border-radius: 10px;
+  gap: 6px;
+  padding: 10px 14px;
+}
+/* The page's "?" sits in the top right corner: keep the title clear of it. */
+.app-container-p .swiper-slide[data-phone-slide="ai_scores"] .ai-score-panel__state--calm > strong { padding: 0 20px; }
+.app-container-p .swiper-slide[data-phone-slide="ai_scores"] .ai-score-panel__state--calm > span { font-size: 13px; line-height: 1.35; }
+.app-container-p .swiper-slide[data-phone-slide="ai_scores"] .ai-score-panel__retry {
+  min-width: 120px; min-height: 36px; margin-top: 2px; padding: 6px 16px;
+  border: 1px solid var(--ai-table-border); border-radius: 18px;
+  background: transparent; color: var(--ai-panel-text);
+  font-size: 14px; font-weight: 700; cursor: pointer;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.app-container-p .swiper-slide[data-phone-slide="ai_scores"] .ai-score-panel__retry:disabled { opacity: 0.6; cursor: default; }

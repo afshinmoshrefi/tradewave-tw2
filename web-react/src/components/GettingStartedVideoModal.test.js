@@ -1,6 +1,6 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
-import GettingStartedVideoModal from './GettingStartedVideoModal';
+import GettingStartedVideoModal, { gettingStartedReopenHint } from './GettingStartedVideoModal';
 
 describe('GettingStartedVideoModal', () => {
   test('renders the privacy-enhanced player without autoplay', () => {
@@ -17,5 +17,14 @@ describe('GettingStartedVideoModal', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Go to Wave Viewer' }));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  test('tells a phone user how to reopen the guide without a toolbar', () => {
+    render(<GettingStartedVideoModal UITheme="dark" onClose={() => {}} />);
+    // jsdom is a desktop browser: the desktop wording is on screen.
+    expect(screen.getByText('Use the video icon in the toolbar to watch this guide again.')).toBeInTheDocument();
+    expect(gettingStartedReopenHint(true)).toBe('To watch this guide again, tap ? on any chart page, then Intro Video.');
+    expect(gettingStartedReopenHint(true)).not.toMatch(/toolbar|icon/);
+    expect(gettingStartedReopenHint(false)).toMatch(/video icon in the toolbar/);
   });
 });
