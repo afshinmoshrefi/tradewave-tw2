@@ -40,7 +40,7 @@ esac
 # Hourly: warm the gateway's shared cross-market scan cache for Tara's "what's best
 # today?" (data_updater/warm_scan_cache.py). A warm key is a cheap cache HIT; a new
 # New York date or a new nightly data load makes new keys that this run builds.
-WARM_LINE="17 * * * * set -a; . /etc/tradewave/secrets.env; set +a; cd $RELEASE_ROOT/data_updater && flock -n /var/lib/tradewave/eod/scan_warm.lock /home/flask/venv/bin/python warm_scan_cache.py >> /var/log/tradewave/scan_warm.log 2>&1"
+WARM_LINE="*/10 * * * * set -a; . /etc/tradewave/secrets.env; set +a; cd $RELEASE_ROOT/data_updater && flock -n /var/lib/tradewave/eod/scan_warm.lock /home/flask/venv/bin/python warm_scan_cache.py >> /var/log/tradewave/scan_warm.log 2>&1"
 LINE="5 3-5 * * 2-6 set -a; . /etc/tradewave/secrets.env; set +a; cd $RELEASE_ROOT/data_updater && flock -n /var/lib/tradewave/eod/update.lock /home/flask/venv/bin/python update_client2.py >> /var/log/tradewave/update_client.log 2>&1"
 
 # Sanity: every piece the cron needs must exist on THIS box.
@@ -72,7 +72,7 @@ cleaned=$(printf '%s\n' "$cur" | grep -v -e 'update_client2.py' -e 'warm_scan_ca
 
 if sudo -u flask crontab -l | grep -qF "$LINE" && sudo -u flask crontab -l | grep -qF "$WARM_LINE"; then
   echo "OK: appserver EOD refresh cron installed (03:05-05:05 UTC Tue-Sat, marker-gated)."
-  echo "OK: hourly Tara scan-cache warm installed (:17 every hour)."
+  echo "OK: Tara scan-cache warm installed (every 10 minutes)."
   echo "flask crontab now:"
   sudo -u flask crontab -l | grep -vE '^#|^$' | sort
 else

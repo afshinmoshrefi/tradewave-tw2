@@ -2408,7 +2408,7 @@ the core `TW2_SCAN_CACHE_DATA_TTL_SECONDS` (default 93600 = 26 h, cap 36 h). Fai
 readable marker, or a marker younger than 180 s (the engine's own ~51 s caches may still hold
 old rows), keeps the short `TW2_SCAN_CACHE_TTL_SECONDS` (120). The gateway must run on the box
 that holds the marker (true today: appserver + gateway share one box); a split box just falls
-back to 120 s. `data_updater/warm_scan_cache.py` runs hourly at :17 (installed by
+back to 120 s. `data_updater/warm_scan_cache.py` runs every 10 minutes (installed by
 `ops/install_eod_cron.sh`, log `/var/log/tradewave/scan_warm.log`) and calls `/v1/scan` as the
 chatbot key for each multi-market plan list in `config.level_access_hierarchy` (Navigator 3,
 Analyst 6, Strategist 15 markets) x direction {any, long}, the exact keys Tara's

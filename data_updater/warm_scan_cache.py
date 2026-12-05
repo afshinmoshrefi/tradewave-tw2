@@ -10,7 +10,7 @@ one market list per plan (Tara narrows every scan to the user's plan markets wit
 config.level_access_hierarchy). Single-market plans are skipped because Tara answers them
 from the opportunity table, not from /v1/scan.
 
-Run hourly. A warm key returns at once (cache HIT), so a repeat run costs almost nothing;
+Run every 10 minutes. A warm key returns at once (cache HIT), so a repeat run costs almost nothing;
 a new day or a new nightly data load makes new keys, and the next run builds them.
 Prints only status codes, cache states and timings. Never prints the key.
 """
