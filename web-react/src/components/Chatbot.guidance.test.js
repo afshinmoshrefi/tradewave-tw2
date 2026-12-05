@@ -101,7 +101,7 @@ test('reveals server guidance under the answer only after the requested graph is
 
   expect(screen.queryByText('Judge reliability')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'What can I ask?' })).not.toBeInTheDocument();
-  expect(screen.getByText('Tara is thinking...')).toBeInTheDocument();
+  expect(screen.getByText('Reading your question...')).toBeInTheDocument();
 
   view.rerenderWithAction({
     action_ids: ['action-1'],

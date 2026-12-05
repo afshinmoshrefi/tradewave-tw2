@@ -18,6 +18,7 @@ import YearsRangePopup from './YearsRangePopup';
 import FilteringPopup from './FilteringPopup';
 import AIScoresPopup from './AIScoresPopup';
 import TaraFormatA, { validateTaraParts } from './TaraFormatA';
+import TaraLoadingSteps from './TaraLoadingSteps';
 import './styles/Chatbot.css';
 import {
   buildChatbotScreenContext,
@@ -1103,7 +1104,7 @@ function Chatbot(props) {
           </div>
         ))}
         {isLoading && (
-          <div style={{ color: mutedColor, fontStyle: 'italic' }}>Tara is thinking...</div>
+          <TaraLoadingSteps color={mutedColor} />
         )}
         {!isLoading && guidedQuestions.length > 0 && (
           <div

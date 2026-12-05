@@ -105,3 +105,27 @@
 .tara-fa-pill:disabled { opacity: 0.5; cursor: default; }
 .tara-fa-more { margin-top: 4px; }
 .tara-fa-foot { font-size: 0.82em; padding-left: 11px; }
+
+/* Tara loading: spinner + step line that moves on a timer (TaraLoadingSteps.js). */
+.tara-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-style: italic;
+}
+.tara-loading-spinner {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  opacity: 0.8;
+  animation: tara-loading-spin 0.8s linear infinite;
+}
+@keyframes tara-loading-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tara-loading-spinner { animation-duration: 2.4s; }
+}
