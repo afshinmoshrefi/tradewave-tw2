@@ -91,3 +91,8 @@
   pointer-events: none;
   z-index: 2;
 }
+.trend-drag-hint-anchor {
+  position: relative;
+  height: 0;
+  pointer-events: none;
+}

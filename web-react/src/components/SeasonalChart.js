@@ -1201,9 +1201,11 @@ const SeasonalChart = (props) => {
 
             {props.chartData.length > 0 ?
                 <div className="seasonal-scstats" style={{ height: scstatHeight, backgroundColor: 'purple' }}>
-                    <div className="seasonal-linechart" style={{ position: 'relative', height: chartHeight, backgroundColor: UIcolors(loggedinUser, props.UITheme)['background_seasonal_chart'], borderLeft: '1px solid ' + tc.border }}>
+                    <div className="seasonal-linechart" style={{ height: chartHeight, backgroundColor: UIcolors(loggedinUser, props.UITheme)['background_seasonal_chart'], borderLeft: '1px solid ' + tc.border }}>
+                        {/* Zero-height anchor: the linechart must stay unpositioned, or the canvas
+                            paints over the absolute .seasonal-opp drag overlay and eats its touches. */}
+                        {rdd.isMobile && <div className="trend-drag-hint-anchor"><div className="trend-drag-hint" aria-hidden="true">&#8596; Tap the dashed window, then drag its edges</div></div>}
                         <Line ref={chartRef} data={data} options={options} plugins={[watermarkPlugin]} />
-                        {rdd.isMobile && <div className="trend-drag-hint" aria-hidden="true">&#8596; Tap the dashed window, then drag its edges</div>}
                     </div>
                     <SeasonalChartStats height={statsHeight} width={statsWidth} {...props} />
                 </div>
