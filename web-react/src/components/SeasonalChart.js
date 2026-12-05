@@ -26,6 +26,9 @@ import { rightResizeDays } from './trendRightResize'
 
 // Outline + hint colour for the draggable trend window on phones.
 const TREND_DRAG_ACCENT = 'rgba(0, 220, 255, 0.9)';
+// How far each phone drag handle reaches outside the window edge (px), so a finger
+// that lands just outside a narrow window still grabs the edge.
+const PHONE_EDGE_REACH = 18;
 const SeasonalChart = (props) => {
 
     const currentYear = new Date().getFullYear().toString();
@@ -77,6 +80,50 @@ const SeasonalChart = (props) => {
 
     // Where the drawn highlight ends, for right-edge drags (see trendRightResize.js).
     const highlightSpanRef = useRef({ endPastChart: false, visibleDays: 0 });
+
+    // Phones: the drag window is always shown, placed from the chart's own geometry.
+    // Opening it used to need a tap, and the tap only worked when the browser also sent
+    // a compatibility mousemove (Chart.js maps touchstart to mousedown, which the
+    // annotation enter/leave logic ignores) - unreliable on real phones (owner 2026-12-05).
+    const overlayAlwaysOn = !!rdd.isMobile;
+    const draggingRef = useRef(false);
+    const oppDivRef = useRef([0, 0, 0, 0, 0]);
+    const boxIndexRef = useRef({ x0: 0, x1: 0 });
+    const placeOverlayFromChart = () => {
+        if (!overlayAlwaysOn || draggingRef.current) return;
+        const chart = chartRef.current;
+        const xs = chart?.scales?.x;
+        const area = chart?.chartArea;
+        const canvas = chart?.canvas;
+        const overlay = ref.current;
+        const parent = overlay?.offsetParent;
+        if (!xs || !area || !canvas || !parent) return;
+        const { x0: i0, x1: i1 } = boxIndexRef.current;
+        const left = xs.getPixelForValue(i0);
+        const right = xs.getPixelForValue(i1);
+        if (!Number.isFinite(left) || !Number.isFinite(right) || right <= left) return;
+        const pr = parent.getBoundingClientRect();
+        const cr = canvas.getBoundingClientRect();
+        const next = [cr.left - pr.left + left, cr.top - pr.top + area.top, right - left, area.bottom - area.top];
+        const cur = oppDivRef.current;
+        if (next.every((v, i) => Math.abs(v - (cur[i] || 0)) < 0.5)) return;
+        lastValidPosition.current = { x: next[0], y: next[1], width: next[2], height: next[3] };
+        SetOppDivLTWH(next);
+    };
+    oppDivRef.current = oppDivLTWH;
+    boxIndexRef.current = { x0, x1 };
+    // A reset to zero (new data, an iOS leave, a snap-back) or a moved window re-places it.
+    useEffect(() => {
+        if (!overlayAlwaysOn) return undefined;
+        const t = setTimeout(placeOverlayFromChart, 30);
+        return () => clearTimeout(t);
+    }, [oppDivLTWH[2], x0, x1]); // eslint-disable-line react-hooks/exhaustive-deps
+    const overlayPlacementPlugin = {
+        id: 'overlayPlacementPlugin',
+        afterRender: () => {
+            if (overlayAlwaysOn) setTimeout(placeOverlayFromChart, 0);
+        },
+    };
 
 
 
@@ -461,6 +508,7 @@ const SeasonalChart = (props) => {
         // Handle resizing properly
         onResize: function (chart, size) {
             needsRepositioning.current = true;
+            if (overlayAlwaysOn) return; // placeOverlayFromChart runs after the redraw
 
             // Schedule a redraw of the opportunity window
             setTimeout(() => {
@@ -617,6 +665,7 @@ const SeasonalChart = (props) => {
 
         const onMouseUpRightResize = (event) => {
             if (debug_events) console.log('event:onMouseUpRightResize:', event.type);
+            draggingRef.current = false;
             document.removeEventListener("mousemove", onMouseMoveRightResize);
             document.removeEventListener("mouseup", onMouseUpRightResize);
             document.removeEventListener("touchmove", onMouseMoveRightResize);
@@ -661,6 +710,7 @@ const SeasonalChart = (props) => {
 
             x = cx;
             resizeStartWidth = width;
+            draggingRef.current = true;
 
             activePPDRef.current = getExactPPDFromChart() ?? pixelsPerDayRef.current;
 
@@ -711,6 +761,7 @@ const SeasonalChart = (props) => {
 
         const onMouseUpLeftResize = (event) => {
             if (debug_events) console.log('event:onMouseUpLeftResize:', event.type);
+            draggingRef.current = false;
 
             document.removeEventListener("mousemove", onMouseMoveLeftResize);
             document.removeEventListener("mouseup", onMouseUpLeftResize);
@@ -890,6 +941,7 @@ const SeasonalChart = (props) => {
             else cx = event.clientX;
 
             x = cx;
+            draggingRef.current = true;
 
             activePPDRef.current = getExactPPDFromChart() ?? pixelsPerDayRef.current;
 
@@ -1050,9 +1102,9 @@ const SeasonalChart = (props) => {
                     <div
                         ref={refLeft}
                         className="seasonal-opp-left-resizer swiper-no-swiping"
-                        style={{ width: resizerWidth }}
+                        style={overlayAlwaysOn ? { width: `calc(50% + ${PHONE_EDGE_REACH}px)`, left: -PHONE_EDGE_REACH } : { width: resizerWidth }}
                         aria-label="Change the wave start date"
-                    />
+                    >{overlayAlwaysOn && <span className="trend-grip trend-grip--left" aria-hidden="true" />}</div>
                 </Tippy>
                 <Tippy disabled={!props.tooltipSW} placement="top-end" content={
                     <div theme="tw">{resizeTooltips.right}</div>
@@ -1060,9 +1112,9 @@ const SeasonalChart = (props) => {
                     <div
                         ref={refRight}
                         className="seasonal-opp-right-resizer swiper-no-swiping"
-                        style={{ width: resizerWidth }}
+                        style={overlayAlwaysOn ? { width: `calc(50% + ${PHONE_EDGE_REACH}px)`, right: -PHONE_EDGE_REACH } : { width: resizerWidth }}
                         aria-label="Change the wave length in days"
-                    />
+                    >{overlayAlwaysOn && <span className="trend-grip trend-grip--right" aria-hidden="true" />}</div>
                 </Tippy>
             </div>
 
@@ -1204,8 +1256,8 @@ const SeasonalChart = (props) => {
                     <div className="seasonal-linechart" style={{ height: chartHeight, backgroundColor: UIcolors(loggedinUser, props.UITheme)['background_seasonal_chart'], borderLeft: '1px solid ' + tc.border }}>
                         {/* Zero-height anchor: the linechart must stay unpositioned, or the canvas
                             paints over the absolute .seasonal-opp drag overlay and eats its touches. */}
-                        {rdd.isMobile && <div className="trend-drag-hint-anchor"><div className="trend-drag-hint" aria-hidden="true">&#8596; Tap the dashed window, then drag its edges</div></div>}
-                        <Line ref={chartRef} data={data} options={options} plugins={[watermarkPlugin]} />
+                        {rdd.isMobile && <div className="trend-drag-hint-anchor"><div className="trend-drag-hint" aria-hidden="true">&#8596; Drag the handles to change the dates</div></div>}
+                        <Line ref={chartRef} data={data} options={options} plugins={[watermarkPlugin, overlayPlacementPlugin]} />
                     </div>
                     <SeasonalChartStats height={statsHeight} width={statsWidth} {...props} />
                 </div>

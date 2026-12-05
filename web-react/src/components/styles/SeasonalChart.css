@@ -96,3 +96,18 @@
   height: 0;
   pointer-events: none;
 }
+/* Phone drag handles: a visible bar on each window edge. */
+.trend-grip {
+  position: absolute;
+  top: 50%;
+  width: 8px;
+  height: 40px;
+  margin-top: -20px;
+  border-radius: 4px;
+  background: rgb(0, 220, 255);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+/* The resizers reach 18px outside the window; put each bar on the real edge. */
+.trend-grip--left { left: 14px; }
+.trend-grip--right { right: 14px; }
