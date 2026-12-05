@@ -1009,6 +1009,13 @@ def _screen_parts(request, shown, screened, reached, label, today):
         if row_prompt:
             item["prompt"] = row_prompt
         rows.append(item)
+        # The row's exact setup, kept for this request so "add the second one" can name it
+        # (chatbot._listed_row_payloads). The key is never a reply line.
+        if request.get("market") is not None:
+            tg._remember_setup_rows("rows", "screen:%d" % len(rows), {
+                "symbol": row["symbol"], "market": str(request["market"]),
+                "entry_date": row["date"], "days_out": int(row["days_out"]),
+                "years": year1, "pe_cycle": "cons"})
 
     if all(row["wins"] >= reached and row["n"] == year1 for row in shown):
         how = "TradeWave kept patterns that %s in at least %d of the last %d years." % (

@@ -59,3 +59,4 @@ Features, documentation and other substantive work follow [Shared Work Managemen
 | [TW-TASK-0037](TW-TASK-0037.md) | Verified on dev | Explain missing AI scores in the Opportunity Table on dev |
 | [TW-TASK-0038](TW-TASK-0038.md) | verified on dev | Study (conditional seasonal question) Version 1.1: typed questions, two symbols, auto market |
 | [TW-TASK-0040](TW-TASK-0040.md) | verified on dev | Desktop Wave Stats redesign: Pattern Stats + Pattern Details grid tables beside the Cumulative Return chart |
+| [TW-TASK-0041](TW-TASK-0041.md) | fixed on branch, awaiting dev activation | Tara reads the user's portfolios and adds a pattern through a signed confirm card (option A: no delete, move, rename or create) |

@@ -22,6 +22,14 @@ import TaraLoadingSteps from './TaraLoadingSteps';
 import { MOBILE_SLIDES_WITH_AI } from './bottomSlides';
 import { registerTaraChatReader, consumeRestoredTaraChat } from './taraRotationHandoff';
 import { taraRowFromElement } from './taraListRows';
+import TaraPortfolioConfirm from './TaraPortfolioConfirm';
+import {
+  normalizeTaraListedRows,
+  normalizeTaraPortfolioConfirm,
+  taraPortfolioAddOutcome,
+  TARA_SAVE_CANCELLED,
+  TARA_SAVE_FAILED,
+} from './taraPortfolioConfirm';
 import { botHtmlToPlainText } from './taraPlainText';
 import './styles/Chatbot.css';
 import {
@@ -175,6 +183,10 @@ function Chatbot(props) {
   const lastPatternContextRef = useRef(null);
   const taraDrivenPatternKeyRef = useRef('');
   const lastReportExplainRequestRef = useRef('');
+  // The exact setups of the last list Tara showed (server field `listed_rows`). Sent back
+  // with the next message so "add the second one to my Swing list" names an exact
+  // pattern; the server validates them again and shows the pattern on the Add card.
+  const listedRowsRef = useRef([]);
   const activeReportIdRef = useRef('');
   const activeReportTitleRef = useRef('');
   const messagesRef = useRef(messages);
@@ -197,8 +209,11 @@ function Chatbot(props) {
     return registerTaraChatReader(() => {
       const shown = messagesRef.current || [];
       const last = shown[shown.length - 1];
+      // An Add card (its signed token) is never written to storage: the card is dropped.
+      const kept = (isLoadingRef.current && last && last.role === 'user' ? shown.slice(0, -1) : shown)
+        .map(({ confirm, ...message }) => message);
       return {
-        messages: isLoadingRef.current && last && last.role === 'user' ? shown.slice(0, -1) : shown,
+        messages: kept,
         history: historyRef.current || [],
         guided: isLoadingRef.current ? [] : (guidedQuestionsRef.current || []),
         patternKey: lastPatternKeyRef.current || '',
@@ -288,6 +303,7 @@ function Chatbot(props) {
       activeChatRequestRef.current = null;
     }
     conversationGenerationRef.current += 1;
+    listedRowsRef.current = [];
     setMessages([{ role: 'bot', text: taraPatternResetMessage(currentPatternContext) }]);
     setGuidedQuestions(taraIntroQuestions());
     setHistory([]);
@@ -368,7 +384,45 @@ function Chatbot(props) {
     const msg = { role, text };
     if (parts && validateTaraParts(parts)) { msg.parts = parts; if (note) msg.note = note; }
     if (extra && extra.showTableLink) msg.showTableLink = true;
+    if (extra && extra.confirm) msg.confirm = extra.confirm;
     setMessages((prev) => [...prev, msg]);
+  };
+
+  // Tara's "Add to <list>" card. The pattern is saved only here, by the user's own click
+  // on Add: the signed confirm goes to the server, which verifies it (this user, this
+  // exact pattern, this list, not expired) and saves through the app's own route.
+  const updatePortfolioConfirm = (confirmToken, change) => {
+    setMessages((prev) => prev.map((message) => (
+      message.confirm && message.confirm.token === confirmToken
+        ? { ...message, confirm: { ...message.confirm, ...change } }
+        : message)));
+  };
+  const handlePortfolioAdd = (confirmToken) => {
+    if (!confirmToken || !token) return;
+    updatePortfolioConfirm(confirmToken, { status: 'saving', result: '' });
+    fetch(`${asURL}/chatbot/portfolio_add`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token, confirm: confirmToken }),
+    })
+      .then((response) => response.json().catch(() => null))
+      .then((data) => {
+        const outcome = taraPortfolioAddOutcome(data);
+        updatePortfolioConfirm(confirmToken, { status: outcome.status, result: outcome.result });
+        if (outcome.saved) {
+          // Same follow-up as the + icon: the saved count moves (the Remind me pill and
+          // the limit check read it) and the Portfolio Manager reloads its list.
+          if (typeof props.SetNumReportsCreated === 'function' && Number.isInteger(props.numReportsCreated)
+              && props.numReportsCreated >= 0) {
+            props.SetNumReportsCreated(props.numReportsCreated + 1);
+          }
+          if (typeof props.SetReportsList === 'function') props.SetReportsList([]);
+        }
+      })
+      .catch(() => updatePortfolioConfirm(confirmToken, { status: 'ready', result: TARA_SAVE_FAILED }));
+  };
+  const handlePortfolioCancel = (confirmToken) => {
+    updatePortfolioConfirm(confirmToken, { status: 'cancelled', result: TARA_SAVE_CANCELLED });
   };
 
   const postActionResult = (pending, actionState, status, reason, displayedResponse) => {
@@ -616,6 +670,7 @@ function Chatbot(props) {
       if (activeChatRequestRef.current) activeChatRequestRef.current.abort();
       activeChatRequestRef.current = null;
       conversationGenerationRef.current += 1;
+      listedRowsRef.current = [];
       setMessages([{ role: 'bot', text: TARA_INTRO_MESSAGE }]);
       setGuidedQuestions(taraIntroQuestions());
       setHistory([]);
@@ -689,6 +744,12 @@ function Chatbot(props) {
       // A tapped list row or "Load #1" card: the exact setup goes back as data. The
       // server validates it and answers with the normal signed chart action.
       ...(opts.rowLoad ? { row_load: opts.rowLoad } : {}),
+      // Tara and the user's portfolios: the list the + icon would save to, and the rows
+      // of the last list Tara showed ("add the second one"). Both are only hints: the
+      // server reads the lists itself and saves nothing without a tap on its Add card.
+      ...(typeof props.selectedPortfolio === 'string' && props.selectedPortfolio
+        ? { current_portfolio: props.selectedPortfolio.slice(0, 120) } : {}),
+      ...(listedRowsRef.current.some(Boolean) ? { listed_rows: listedRowsRef.current } : {}),
     };
 
     setIsLoading(true);
@@ -707,6 +768,11 @@ function Chatbot(props) {
         if (requestGeneration !== conversationGenerationRef.current) return;
         const reply = data.reply || '';
         const nextGuidedQuestions = normalizeTaraGuidedQuestions(data.suggestions);
+        // A new list replaces the remembered one; an answer without a list keeps it.
+        const listedRows = normalizeTaraListedRows(data.listed_rows);
+        if (listedRows.some(Boolean)) listedRowsRef.current = listedRows;
+        // The Add card comes from this structured field only, never from reply markup.
+        const portfolioConfirm = normalizeTaraPortfolioConfirm(data.portfolio_confirm);
         if (containsInternalToolMarkup(reply)) {
           const safeReply = (
             "I couldn't produce a valid chart action, so I haven't changed the chart. "
@@ -798,7 +864,8 @@ function Chatbot(props) {
           return;
         }
 
-        displayMessage('bot', reply, data.reply_parts);
+        displayMessage('bot', reply, data.reply_parts, undefined,
+          portfolioConfirm ? { confirm: portfolioConfirm } : undefined);
         // A list or pick answer sends the complete set of cards for it (load the first
         // row, compare the top): the "Study <loaded symbol>" card would point at the
         // chart behind the answer, so it is not put in front of them.
@@ -848,6 +915,7 @@ function Chatbot(props) {
       activeChatRequestRef.current = null;
     }
     conversationGenerationRef.current += 1;
+    listedRowsRef.current = [];
     activeReportIdRef.current = request.snapshot.report_id;
     activeReportTitleRef.current = request.snapshot.title || 'TradeWave report';
     setShowPreviousChat(false);
@@ -879,6 +947,7 @@ function Chatbot(props) {
       activeChatRequestRef.current = null;
     }
     conversationGenerationRef.current += 1;
+    listedRowsRef.current = [];
     activeReportIdRef.current = '';
     activeReportTitleRef.current = '';
     if (props.SetActiveAnalysisReport) props.SetActiveAnalysisReport(null);
@@ -1133,6 +1202,14 @@ function Chatbot(props) {
               </div>
             ) : (
               <div className="tara-message-body" dangerouslySetInnerHTML={{ __html: sanitizeBotHtml(msg.text) }} />
+            )}
+            {msg.confirm && (
+              <TaraPortfolioConfirm
+                card={msg.confirm}
+                compact={!!props.compact}
+                onAdd={handlePortfolioAdd}
+                onCancel={handlePortfolioCancel}
+              />
             )}
             {msg.showTableLink && typeof props.SetTaraSheetOpen === 'function' && (
               <button

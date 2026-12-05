@@ -245,3 +245,27 @@
   cursor: pointer;
 }
 .tara-message-body a[data-action$="-popup"]:hover { color: #f0ad1f; }
+
+/* Tara's "Add to <list>" card (TaraPortfolioConfirm.js). The pattern is saved only by a
+   click on Add. Colors come from the --tara-analysis-* variables each message sets. */
+.tara-confirm {
+  display: flex; flex-direction: column; gap: 2px; margin: 6px 0 4px; padding: 8px 10px;
+  max-width: 460px; border: 1px solid var(--tara-analysis-border);
+  border-left: 3px solid var(--tara-analysis-accent); border-radius: 8px;
+  background: var(--tara-analysis-bg);
+}
+.tara-confirm-title { font-weight: 700; color: var(--tara-analysis-accent); overflow-wrap: anywhere; }
+.tara-confirm-line { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.tara-confirm-actions { display: flex; gap: 8px; margin-top: 6px; }
+.tara-confirm-actions > button {
+  padding: 4px 16px; border-radius: 6px; font: inherit; font-weight: 700; cursor: pointer;
+  border: 1px solid var(--tara-analysis-accent);
+}
+.tara-confirm-add { background: var(--tara-analysis-accent); color: var(--tara-analysis-bg); }
+.tara-confirm-cancel { background: transparent; color: inherit; border-color: var(--tara-analysis-border) !important; }
+.tara-confirm-actions > button:disabled { opacity: 0.6; cursor: default; }
+.tara-confirm-result { margin-top: 4px; font-size: 0.93em; }
+.tara-confirm-result-warn { color: var(--tara-analysis-muted); }
+/* Phone: thumb-sized buttons that share the row. */
+.tara-confirm-phone { max-width: none; }
+.tara-confirm-phone .tara-confirm-actions > button { flex: 1; min-height: 40px; font-size: 15px; }

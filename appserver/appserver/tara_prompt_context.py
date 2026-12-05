@@ -239,6 +239,9 @@ _TOPIC_ROUTES: Sequence[Tuple[re.Pattern[str], Tuple[str, ...]]] = (
     ),
     (re.compile(r"\bwatchlist\b", re.I), ("Watchlist",)),
     (re.compile(r"\bportfolio(?: manager)?\b|\breport(?:s|ing)?\b", re.I), ("Portfolio Manager (Popup Window)",)),
+    (re.compile(r"\bportfolios?\b|\bmy\s+(?:\w+\s+)?lists?\b|\bsaved\s+(?:patterns?|setups?|waves?)\b"
+                r"|\bsave\s+(?:this|it|that)\b", re.I),
+     ("Tara and the User's Saved Lists (Portfolios)",)),
     (re.compile(r"\bsettings?\b", re.I), ("Settings Window",)),
     (re.compile(r"\bbest waves?\b", re.I), ("Best Waves Selector (Desktop Only)",)),
     (re.compile(r"\bmonths?\b.*\bquarters?\b|\bmonths?\s*&\s*qtrs?\b|\bseason grouping\b", re.I), ("Months & Qtrs (Time Grouping)",)),

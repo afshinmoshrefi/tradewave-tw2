@@ -2117,6 +2117,82 @@ While the sheet is open, the LessonBox bulb, the Getting Started video button an
 trial days pill are hidden. The full KB platform-tagging audit
 (`docs/TARA_MOBILE_PLAN.md` step 4) is NOT done; the phone surface below is the guard.
 
+**Tara and the user's portfolios (2026-12-05, TW-TASK-0041, branch `feat/tara-portfolios`).**
+Owner-approved "option A": Tara READS the saved lists and offers an ADD card; she never
+deletes, moves, renames or creates. The model is not involved and never sees portfolio data.
+- *Where.* `appserver/appserver/portfolio_access.py` is the shared read layer (pure
+  functions over the app's existing redis db2 keys `user_portfolios_<userid>` and
+  `user_reports_<userid>`; identity = symbol + date + days_hold + the app's `years`
+  string, "10" or "pe2-10"; holdings records are skipped). It is written for reuse by the
+  MCP/API portfolio tools (MCP-01). `tara_portfolios.py` holds the Tara logic;
+  `chatbot.py` wires it (`_portfolio_turn`, route `POST /chatbot/portfolio_add`,
+  `_PORTFOLIO_REDIS` = localhost db2, the same store as `appserver.redis_client2`).
+  NO new storage key or record field: Tara only reads those two keys.
+- *Route.* In `chat()`, right after the `row_load` block and before any model call,
+  `tara_portfolios.classify` takes ONLY an explicit request: overview ("what lists do I
+  have?"), contents ("what's in my Swing list?"), when ("which of my saved patterns
+  start this week?", also today/tomorrow/next week/this month/next N days, ending, active),
+  contains ("is AAPL Dec 1 in any of my lists?", "is this saved?"), add ("save this",
+  "add this to my Swing list", "add the second one to Swing"), manage (delete/move/
+  rename/create -> a pointer to the Portfolio Manager, nothing changed). Precision over
+  recall: advice-shaped and how-to questions, watchlists/holdings/notes/reminders, a
+  message that merely mentions a portfolio, and read questions over 14 words return None
+  and go to the normal chat path. A list name counts only when it is one of the user's
+  own; an unknown name ("my Momentum list") is answered with the real names. The KB
+  section "Tara and the User's Saved Lists (Portfolios)" tells the model path what to say
+  (never state list contents, never say something was saved).
+- *Reads.* Rendered in code from the stored records, sorted open/upcoming first; 10 rows
+  on desktop, 5 on a phone. "Starts this week" matches the SAVED start date (a saved
+  pattern is a dated window, like the Portfolio Manager shows it), Monday to Sunday of
+  the New York date. Each rendered line is registered with
+  `tara_gateway._remember_setup_rows`, so the phone lays it out as a tappable row and a
+  tap loads it through the existing `row_load` path.
+- *"This" and "the second one".* "This/it" = the pattern on the chart (the cleaned
+  `wave_viewer`: market, symbol, start date, days, years, cycle; all required). "The
+  second one / #2 / the last one / SYMBOL" = a row of the last list Tara showed: every
+  answer that shows engine rows now returns `listed_rows` (exact setups in display order,
+  from the registered lines or, for a format-A screen, the `screen:N` setups
+  `tara_research._screen_parts` registers); `Chatbot.js` keeps the latest and sends it
+  back as `listed_rows` with `current_portfolio` (the list the + icon would use).
+  Both are hints from the browser: each row is re-validated (`_clean_row_load`) and the
+  pattern is verified by the engine and shown on the card before anything can be saved.
+  A symbol that is neither loaded nor listed gets "load it first", never a guess.
+- *Which list.* Named list -> that list. None named -> the CURRENT list, like the + icon
+  and the Remind me bell; an `&` auto-trading or unknown current list falls back to id 0
+  ("main"). Tara does not add to `&` lists.
+- *Before a card is made* (`tara_portfolios.gate` + `engine_values`): plan market
+  (`_plan_scope`), date lock (`_date_lock_rejects_view`), duplicate (in the target list;
+  or in ANY list when none was named, the bell's rule; a named second list gets a card
+  with "Also saved in X."), the plan's saved-pattern cap
+  (`config.num_opp_reports_allowed_by_level`, counted like `get_num_reports`), then a
+  loopback `ChartData4` as the signed-in user. The engine's `request` echo must equal the
+  asked pattern (a plan clamp of date or lookback means no card), and the record's
+  `direction` and `sharpe_ratio` are the engine's `Trade Dir` / `Sharpe Ratio`, never the
+  browser's or the model's.
+- *The card.* The chat answer carries `portfolio_confirm` = `{token, title, lines,
+  expires_at}`. `token` is an HS256 JWT under a purpose-derived key
+  (HMAC-SHA256(SECRET_KEY, "tara-portfolio-add:v1")), audience `tara-portfolio-add`,
+  issuer `tw2-tara`, 15 minutes, with `sub` (user), `turn`, `jti`, the exact `spec`,
+  `pid` (list id), `dir`, `sr`. `TaraPortfolioConfirm.js` draws the card from that field
+  only, as text; a suggestion-free answer sits under it.
+- *The tap.* Add posts `{token: <session>, confirm}` to `/chatbot/portfolio_add`
+  (`check_for_token`, the blueprint's 30/minute limit). The body carries no pattern
+  fields. The server verifies the confirm (signature, audience, expiry, `sub` == the
+  verified session user), re-reads the lists (the list id must still exist; its CURRENT
+  name is used), runs the same gate again, claims the `jti` once
+  (`_claim_action_result`, the existing `tara:action-result:*` keys; released on a failed
+  save), and saves with a loopback `POST /dr_report_publish/...` as that user: the same
+  request the + icon sends, so the record, slug, report render, quotas and activity log
+  are the app's own. It then reads the record back before it says "Added". The answer is
+  plain text; `saved:true` only for a new record. Each tap writes one
+  `tara_portfolio_add` line to the action audit log (no token).
+- *Not done / limits.* No delete, move, rename, create. A list whose name contains `/`
+  cannot be saved to from chat (the publish route takes the name as a path segment).
+  With a trim year (`cut_off_year`) on the chart the saved Sharpe is the engine's value
+  for the untrimmed pattern. Compare/pick answers that register no rows have no "second
+  one". Tests: `tests/test_tara_portfolios.py`, `taraPortfolioConfirm.test.js`,
+  `Chatbot.portfolio.test.js`.
+
 **Tara phone surface (2026-12-05, branch `feat/tara-phone`).** Owner rule: the phone answer
 is phone specific and Tara controls the Wave Viewer there as on desktop. Desktop requests
 and answers are unchanged (desktop sends no `surface`, no phone fields).
@@ -4262,6 +4338,19 @@ roadmap memories.)
     instead - that refetches (and blanks) after every Tara action. Diagnose a blank chart from
     `/var/log/nginx/tradewave.access.log`: a ChartData4 `499` (client cancelled) with no
     follow-up request for the new view is this failure class.
+23. **Tara never saves by herself, and a portfolio save is always the app's own route**
+    (2026-12-05, TW-TASK-0041). (a) The only writer of a saved pattern for Tara is
+    `POST /chatbot/portfolio_add`, reached only by the user's click on the Add button of a
+    card built from the structured `portfolio_confirm` field. Never add a path that saves
+    from a chat turn, from a model tool call, or from reply markup, and never render an
+    Add card from reply HTML (`taraHtmlSanitizer.js` drops buttons; keep it that way).
+    (b) The user id for portfolio reads and saves is the verified token's `user` claim,
+    never a body field or anything the model wrote. (c) The confirm token must keep its
+    own key and audience; do not sign it with the bare session secret or accept a session
+    token as a confirm. (d) The save stays a loopback `/dr_report_publish` call as the
+    user: do not write `user_reports_*` from Tara code, or the record, quotas and report
+    render drift from the + icon. (e) Tara does not delete, move, rename or create lists
+    until the owner approves it.
 
 ---
 

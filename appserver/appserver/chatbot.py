@@ -75,6 +75,8 @@ from tara_gateway import (
 )
 from tara_security_lists import build_security_list_command
 from tara_gateway import _loopback_json, _market_today
+from tara_gateway import _remember_setup_rows as remember_setup_rows
+import tara_portfolios
 from tara_research import (
     build_research_command, build_window_study_command, exact_setup_prompt,
     screen_load_prompt,
@@ -93,6 +95,7 @@ from tara_phone_surface import (
     phone_rules,
     phone_surface_reply,
     phone_tooltip_reply,
+    row_load_payload,
     surface_of,
 )
 from tara_answer_planner import DISCLAIMER_TEXT as REQUIRED_DISCLAIMER_TEXT
@@ -966,6 +969,141 @@ def chatbot_access():
     allowed = True
     return jsonify({"allowed": allowed, "user_id": user_id})
 
+# The saved-pattern library (Portfolio Manager). Same store as appserver.py's
+# redis_client2 (localhost db 2). Tara only READS it (tara_portfolios / portfolio_access);
+# a save goes through the app's own /dr_report_publish route.
+_PORTFOLIO_REDIS = redis.Redis(
+    host='localhost', port=6379, db=2, socket_connect_timeout=1, socket_timeout=2)
+
+
+def _clean_listed_rows(raw):
+    """The rows of the last list Tara showed, as the browser sends them back.
+
+    Used only to resolve "add the second one": positions are kept (an unusable row
+    stays as None), every row is checked like a tapped row, and the pattern is then
+    verified by the engine and shown on the confirm card before anything is saved.
+    """
+
+    if not isinstance(raw, list):
+        return []
+    return [_clean_row_load(item) for item in raw[:tara_portfolios.MAX_LISTED_ROWS]]
+
+
+def _listed_row_payloads(reply, reply_parts, setups):
+    """The exact setups of the list rows this answer shows, in the order shown.
+
+    Sent with the answer; the app sends them back with the next message so "add the
+    second one" names an exact pattern. Rows come from the engine-rendered lines of the
+    reply, or from the format-A screen rows (registered as "screen:N").
+    """
+
+    rows = setups.get("rows") if isinstance(setups, dict) else None
+    if not isinstance(rows, dict) or not rows:
+        return []
+    found = []
+    if isinstance(reply, str) and not reply_parts:
+        for piece in re.split(r"<br\s*/?>", reply, flags=re.I):
+            row = rows.get(piece.strip())
+            if isinstance(row, dict):
+                found.append(row)
+    elif isinstance(reply_parts, dict) and reply_parts.get("format") == "A":
+        # Only when the answer's own rows ARE that screen, symbol for symbol: a screen
+        # that was built and then not sent must not lend its rows to another answer.
+        shown = reply_parts.get("rows") if isinstance(reply_parts.get("rows"), list) else []
+        for index, item in enumerate(shown, 1):
+            row = rows.get("screen:%d" % index)
+            if (not isinstance(row, dict) or not isinstance(item, dict)
+                    or item.get("symbol") != row.get("symbol")):
+                return []
+            found.append(row)
+    return [row_load_payload(row) for row in found[:tara_portfolios.MAX_LISTED_ROWS]]
+
+
+def _portfolio_date_locked(spec):
+    return bool(date_lock_rejects_view(
+        {"market": spec["market"], "entry_date": spec["entry_date"],
+         "symbol": spec["symbol"], "days_out": spec["days_out"]},
+        None, spec["market"], None))
+
+
+def _portfolio_turn(incoming_data, user_message, wave_viewer, user_token, turn_id):
+    """A portfolio read or an Add card for this message, or None (not a portfolio request).
+
+    The user id is the verified token's, never the body's. A storage or engine failure
+    leaves the message to the normal chat path instead of failing the turn.
+    """
+
+    try:
+        claims = getattr(g, 'chatbot_jwt', None) or {}
+        current = incoming_data.get("current_portfolio")
+        result = tara_portfolios.portfolio_turn(
+            user_message, userid=claims.get('user'), claims=claims, token=user_token,
+            secret=current_app.config['SECRET_KEY'], turn_id=turn_id,
+            redis_db=_PORTFOLIO_REDIS, wave_viewer=wave_viewer,
+            listed_rows=_clean_listed_rows(incoming_data.get("listed_rows")),
+            current_portfolio=current[:120] if isinstance(current, str) else "",
+            today=_market_today(), phone=_request_surface() == PHONE_SURFACE,
+            plan_markets=plan_scope(None).get("markets"),
+            date_locked=_portfolio_date_locked, market_label=market_label)
+    except Exception:
+        logging.exception("Tara portfolio turn failed; answering the message as typed text")
+        return None
+    if result:
+        for line, row in (result.get("rows") or {}).items():
+            remember_setup_rows("rows", line, row)
+    return result
+
+
+def _claim_once(event_key, expires_at):
+    claimed, backend = _claim_action_result(event_key, expires_at)
+    return claimed, (lambda: _release_action_result(event_key, backend))
+
+
+@chatbot_bp.route("/portfolio_add", methods=["POST"])
+@check_for_token
+def chatbot_portfolio_add():
+    """The tap on Add: verify the signed confirm and save through the app's own route.
+
+    Nothing in a chat reply can reach this by itself: it needs the user's session token
+    AND a confirm token this server minted for that same user, for one exact pattern and
+    one list, at most 15 minutes ago. The body carries no pattern fields at all.
+    """
+    data = request.get_json(silent=True)
+    claims = getattr(g, 'chatbot_jwt', None) or {}
+    user_id = claims.get('user')
+    if not isinstance(data, dict):
+        return jsonify({'ok': False, 'status': 'invalid',
+                        'message': 'That request could not be verified. Nothing was saved.'}), 400
+    try:
+        status, body = tara_portfolios.confirm_add(
+            data.get('confirm'), userid=user_id, claims=claims,
+            token=getattr(g, 'chatbot_token', None),
+            secret=current_app.config['SECRET_KEY'], redis_db=_PORTFOLIO_REDIS,
+            today=_market_today(), plan_markets=plan_scope(None).get("markets"),
+            date_locked=_portfolio_date_locked, market_label=market_label,
+            claim_once=_claim_once)
+    except Exception:
+        logging.exception("Tara portfolio add failed")
+        status, body = 503, {
+            'ok': False, 'status': 'failed',
+            'message': 'The save did not go through, so nothing was saved. Try again, '
+                       'or use the + icon above the chart.'}
+    try:
+        parent = os.path.dirname(ACTION_AUDIT_LOG)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        with open(ACTION_AUDIT_LOG, 'a', encoding='utf-8') as f:
+            f.write(json.dumps({
+                'schema_version': 2, 'event': 'tara_portfolio_add',
+                'ts': datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+                'user_id': str(user_id or 'unknown'), 'status': body.get('status'),
+                'saved': bool(body.get('saved')), 'http_status': status,
+            }) + '\n')
+    except Exception:
+        logging.exception("tara portfolio add audit write failed")
+    return jsonify(body), status
+
+
 def _canonical_action_spec(spec):
     return json.dumps(spec, sort_keys=True, separators=(',', ':'), ensure_ascii=True)
 
@@ -1658,7 +1796,8 @@ def _finalize_chat_response(user_id, turn_id, question, reply, wave_viewer,
                             actions=None, messages_or_text=None,
                             protocol_trace=None, provider='unknown',
                             analysis_report=None, open_study=None,
-                            reply_parts=None, phone_page=None):
+                            reply_parts=None, phone_page=None, portfolio_confirm=None,
+                            own_suggestions=None):
     """Audit and return one consistent Tara response envelope."""
     # Format A: a builder's plain-text parts ride along with the HTML reply they render.
     if reply_parts is None:
@@ -1707,6 +1846,13 @@ def _finalize_chat_response(user_id, turn_id, question, reply, wave_viewer,
     reply_parts = parts_matching_reply(reply_parts, reply) if reply_parts else None
     if isinstance(reply, str):
         reply = str(reply)
+    # The exact setups of the list this answer shows (read before the phone re-lays the
+    # rows): the app sends them back so "add the second one" names an exact pattern.
+    try:
+        listed_rows = _listed_row_payloads(reply, reply_parts, getattr(g, 'tara_setup_rows', None))
+    except Exception:
+        logging.exception("Tara listed rows unavailable")
+        listed_rows = []
     phone_chips = []
     if _request_surface() == PHONE_SURFACE and not reply_parts and isinstance(reply, str):
         # Phone lists: each engine row becomes a short row that loads its exact pattern
@@ -1776,13 +1922,19 @@ def _finalize_chat_response(user_id, turn_id, question, reply, wave_viewer,
         rest = [item for item in suggestions or []
                 if isinstance(item, dict) and str(item.get("prompt", "")).lower() not in taken]
         suggestions = (phone_chips + rest)[:3]
+    if own_suggestions is not None:
+        # A portfolio answer brings its own complete set of cards (none under an Add
+        # card); a phone list keeps its "Load #1" in front.
+        suggestions = ([chip for chip in phone_chips if chip.get("row")][:1]
+                       + list(own_suggestions))[:3]
     return jsonify({
         'reply': reply,
         'actions': prepared_actions,
         'suggestions': suggestions,
         # Phone list/pick answers: these cards are the complete set, so the app does not
         # put its "Study <loaded symbol>" card in front of them.
-        **({'suggestions_exact': True} if phone_chips else {}),
+        **({'suggestions_exact': True}
+           if phone_chips or own_suggestions is not None else {}),
         'turn_id': turn_id,
         # Tara -> Ask a Question: the app opens the Study screen with this text.
         **({'open_study': open_study} if open_study else {}),
@@ -1790,6 +1942,10 @@ def _finalize_chat_response(user_id, turn_id, question, reply, wave_viewer,
         # Phone only: the chart page to bring into view (not a signed view action,
         # because it changes no analysis input).
         **({'phone_page': phone_page} if phone_page else {}),
+        # The Add card of a portfolio request (tara_portfolios). The app draws it from
+        # this field only, never from reply markup, and saves only on a tap on Add.
+        **({'portfolio_confirm': portfolio_confirm} if portfolio_confirm else {}),
+        **({'listed_rows': listed_rows} if any(listed_rows) else {}),
     })
 
 def _request_surface():
@@ -3244,6 +3400,19 @@ def chat():
                 }],
                 provider='deterministic', reply_parts=row_study.get("reply_parts"),
             )
+
+    # The user's own portfolios: an exact read of the saved lists, or an Add card that
+    # saves only when the user taps Add. Answered in code; the model never sees the lists.
+    portfolio = (_portfolio_turn(incoming_data, user_message, wave_viewer, user_token, turn_id)
+                 if analysis_report is None else None)
+    if portfolio:
+        return _finalize_chat_response(
+            user_id, turn_id, user_message, portfolio["reply"], wave_viewer,
+            actions=[], messages_or_text=user_message,
+            protocol_trace=[portfolio["event"]], provider='deterministic',
+            portfolio_confirm=portfolio.get("confirm"),
+            own_suggestions=portfolio.get("suggestions") or [],
+        )
 
     capability_reply = research_capability_reply(user_message)
     if capability_reply and (analysis_report is not None or not TARA_TOOLS_ENABLED):
