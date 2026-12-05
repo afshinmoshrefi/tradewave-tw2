@@ -2318,7 +2318,7 @@ const OppTable = (props) => {
             onBlur={handleFilterBlur}
             onKeyDown={handleFilterKeyDown}
             onClear={handleClearFilter}
-            placeholder='e.g. 10-90; PREDR>3'
+            placeholder={phonePortrait ? 'Filter' : 'e.g. 10-90; PREDR>3'}
             title='Filter by ticker or combine conditions with semicolons: 10-90, SR>2, AVGP>10, WIN>70, PREDR>3, ML>70, PMFE>8. AI filters use the displayed 10-day minimum, full-window, or 90-day checkpoint value.'
             ariaLabel='Filter opportunities'
             ariaDescribedBy='opportunity-filter-help'

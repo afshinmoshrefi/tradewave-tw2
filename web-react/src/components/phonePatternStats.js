@@ -5,8 +5,10 @@
 import jwt_decode from 'jwt-decode'
 import { incrementDate, monthsOptionsListS, cumulativeReturn } from './Common'
 import { patternStatsRows, patternDetailRows, lookbackSampleLabel } from './patternStatsRows'
+import { phoneDateRange } from './patternSummary'
 
-// "Dec 5 - Jan 3": same wording as the desktop Pattern Details "Date Range" row.
+// "Dec 5 – Jan 3" (spaced en-dash): the phone's one date-range format, shared with the
+// title summary (patternSummary.phoneDateRange). The desktop row keeps its own wording.
 // The end date is the last day held (start + days - 1). '' when the inputs are not usable.
 export const phoneDateRangeLabel = (startDate, daysOut) => {
     const days = parseInt(daysOut, 10)
@@ -15,7 +17,9 @@ export const phoneDateRangeLabel = (startDate, daysOut) => {
     const startMonth = monthsOptionsListS[parseInt(startDate.substring(5, 7), 10) - 1]
     const endMonth = monthsOptionsListS[parseInt(end.substring(5, 7), 10) - 1]
     if (!startMonth || !endMonth) return ''
-    return `${startMonth.label} ${parseInt(startDate.substring(8, 10), 10)} - ${endMonth.label} ${parseInt(end.substring(8, 10), 10)}`
+    return phoneDateRange(
+        `${startMonth.label} ${parseInt(startDate.substring(8, 10), 10)}`,
+        `${endMonth.label} ${parseInt(end.substring(8, 10), 10)}`)
 }
 
 // TradeWave Ratio is shown only to a user whose token carries the entitlement AND who

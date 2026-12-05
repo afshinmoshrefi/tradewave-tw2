@@ -36,6 +36,7 @@ import {
   taraTrendResponseMatches,
   taraViewKey,
 } from './taraActionContract'
+import { phoneControlsShouldClose } from './phoneControls'
 import { resolveTrendChartDateRequest } from './trendChartRequestState'
 import { resolveStartDateNudge } from './startDateNudge'
 import {
@@ -576,6 +577,17 @@ const SeasonalBarChart = (props) => {
   // Phone portrait: MobileLayoutP owns the open state and draws the triangle in its
   // title bar (so it is on every phone page); these controls render into its host.
   const phoneControlsInHost = typeof props.SetPhoneControlsOpen === 'function'
+  // The panel covers the chart, so it closes by itself once a change made in it has
+  // loaded (ticker, date, days, years, cycle). The view key seen when it opened tells a
+  // real change from a reload of the same view; a rejected entry (symbol not found, a
+  // load that fails) never reaches the success path, so the panel stays open to fix it.
+  const phoneControlsOpenRef = useRef(false)
+  const phoneControlsKeyAtOpenRef = useRef('')
+  useEffect(() => {
+    const open = !!(phoneControlsInHost && props.phoneControlsOpen)
+    if (open && !phoneControlsOpenRef.current) phoneControlsKeyAtOpenRef.current = currentViewKey
+    phoneControlsOpenRef.current = open
+  }, [phoneControlsInHost, props.phoneControlsOpen]) // eslint-disable-line react-hooks/exhaustive-deps
   const [secondLayerDisplay, SetSecondLayerDisplay] = useState('none')
 
 
@@ -952,6 +964,11 @@ const SeasonalBarChart = (props) => {
         ReactDOM.unstable_batchedUpdates(() => {
           resolveMissRef.current = ''   // clean load - clear the data-miss cross-market guard
           primaryReadyKeyRef.current = requestKey
+          if (phoneControlsShouldClose({
+            open: phoneControlsOpenRef.current,
+            keyAtOpen: phoneControlsKeyAtOpenRef.current,
+            loadedKey: requestKey,
+          }) && typeof props.SetPhoneControlsOpen === 'function') props.SetPhoneControlsOpen(false)
           setPrimaryChartLoading(false)
           props.SetSeasonalBarChartData(cd)
           props.SetTradeDetailData(t["stats"])

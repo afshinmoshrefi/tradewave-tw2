@@ -48,3 +48,39 @@
     display:flex;
     justify-content: flex-end;
 }
+
+/* ---- Phones: Price Chart header (StockLineChart.js) ----
+   The year on screen, and a "Current" button back to today's chart while a past year is
+   shown. The page's "?" sits over the right 44px of the bar, so the header keeps clear. */
+.linechart-desc--phone {
+    overflow: visible;
+    gap: 8px;
+    padding-right: 44px;
+    box-sizing: border-box;
+    line-height: 1.3;
+}
+.phone-price-year { white-space: nowrap; }
+.phone-price-year > strong { font-weight: 700; color: rgb(0, 220, 255); }
+/* The pill is 24px tall to fit the bar. ::after is the tap target: the page clips it at
+   its top edge just above the bar, so it reaches down instead (44px or more in all). */
+.phone-price-current {
+    position: relative;
+    z-index: 6;
+    flex: none;
+    min-width: 44px;
+    height: 24px;
+    padding: 0 12px;
+    border: 1px solid rgb(0, 220, 255);
+    border-radius: 12px;
+    background: rgba(0, 220, 255, 0.16);
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+.phone-price-current::after { content: ''; position: absolute; left: -4px; right: -4px; top: -10px; bottom: -22px; }

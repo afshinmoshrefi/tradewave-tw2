@@ -26,6 +26,7 @@ import {
 } from './projectionLabels'
 import { isNonCurrentPECycle } from './viewerCycleState'
 import { appendRealtimePriceBar, findRealtimeQuoteForSymbol } from './realtimePriceBar'
+import { phonePriceChartPastYear } from './phoneControls'
 
 
 const StockLineChart = (props) => {
@@ -463,8 +464,9 @@ const StockLineChart = (props) => {
     var linechartDescFontSize = '0.85vw';
 
 
-    if (rdd.isMobile && !rdd.isTablet && browserH > browserW) { linechartDescFontSize = '2.9vw'; }
-    else if (rdd.isMobile && !rdd.isTablet && browserH < browserW) { linechartDescFontSize = '1.7vw'; }
+    // Phones: never below 12px (2.9vw is 9.3px on a 320px screen).
+    if (rdd.isMobile && !rdd.isTablet && browserH > browserW) { linechartDescFontSize = 'max(12px, 2.9vw)'; }
+    else if (rdd.isMobile && !rdd.isTablet && browserH < browserW) { linechartDescFontSize = 'max(12px, 1.7vw)'; }
     else if (rdd.isMobile && rdd.isTablet && browserH > browserW) { linechartDescFontSize = '1.9vw'; }
     else if (rdd.isMobile && rdd.isTablet && browserH < browserW) { linechartDescFontSize = '1.9vw'; }
 
@@ -607,6 +609,15 @@ const StockLineChart = (props) => {
             props.SetLineChartYear(lastBar['year']);
         }
     }
+
+    // Phones (upright and sideways). A tap on a bar and "Price Chart" opens that past
+    // year here, and the page kept showing it with no way back: the "Current" control was
+    // desktop only. The phone header names the year on screen and carries a "Current"
+    // button whenever a year other than the latest one is displayed.
+    const isPhone = !!(rdd.isMobile && !rdd.isTablet)
+    const phonePastYear = phonePriceChartPastYear({
+        isPhone, showCurrent: showCurrentLineChart, lineChartYear: props.lineChartYear, yearRows: props.seasonalBarChartData,
+    })
 
     // Projection eligibility: the current price chart, OR the current-year TRADE view while
     // the trade is still ACTIVE. An active trade's chart ends at the latest close, so a
@@ -834,7 +845,7 @@ const StockLineChart = (props) => {
 
                     {/* description on the top control bar */}
                     {props.symbol !== ' ' ?
-                        <div className='linechart-desc' style={linechartDescStyle} >
+                        <div className={'linechart-desc' + (isPhone ? ' linechart-desc--phone' : '')} style={linechartDescStyle} >
 
                             <Tippy disabled = {!props.tooltipSW} placement={'bottom'} content={
                                 <div theme="tw" >
@@ -858,6 +869,10 @@ const StockLineChart = (props) => {
                             }>
                                 {showCurrentLineChart
                                     ? <span style={{ whiteSpace: 'nowrap' }}>Current Price Chart</span>
+                                    : isPhone
+                                    ? <span className="phone-price-year" data-phone-price-year={props.tradeDate0.substring(0, 4)}>
+                                        Price Chart <strong>{props.tradeDate0.substring(0, 4)}</strong>
+                                    </span>
                                     : <span style={{ whiteSpace: 'nowrap' }}>
                                         <span style={boldYear} >Price Chart {props.tradeDate0.substring(0, 4)}</span>
                                         <span>{props.tradeDate0.substring(4)}  </span>
@@ -1003,6 +1018,17 @@ const StockLineChart = (props) => {
                                         Proj {props.maxAvailableYears}-Y
                                     </span>
                                 </Tippy>
+                            }
+
+                            {phonePastYear !== null &&
+                                <button
+                                    type="button"
+                                    className="phone-price-current swiper-no-swiping"
+                                    aria-label={`Showing ${phonePastYear}. Back to the current price chart`}
+                                    onClick={handleSwitchToCurrentChart}
+                                >
+                                    Current
+                                </button>
                             }
 
                             {!showCurrentLineChart && !rdd.isMobile &&

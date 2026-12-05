@@ -32,7 +32,7 @@ describe('phone Pattern Stats rows', () => {
     expect(details.title).toBe('Pattern Details')
     expect(stats.rows).toEqual(patternStatsRows(STATS, { seasonalYears: '15', peSelected: 'cons' }))
     expect(details.rows).toEqual(patternDetailRows(STATS, {
-      direction: 'long', dateRange: 'Dec 5 - Jan 3', daysHold: 30, showTWR: true, benchmarkReturn: '439.26%',
+      direction: 'long', dateRange: 'Dec 5 – Jan 3', daysHold: 30, showTWR: true, benchmarkReturn: '439.26%',
     }).rows)
     expect(Object.keys(stats.rows)).toEqual(
       ['Lookback', 'Num Winners', 'Num Losers', '% Winners', 'Avg Gain', 'Avg Loss', 'Median Gain', 'Std Dev'])
@@ -47,7 +47,7 @@ describe('phone Pattern Stats rows', () => {
     const [stats] = phonePatternSections(input)
     expect(stats.rows['Lookback']).toBe('21 Years (incl. 2026)')
     const summary = patternSummary({ symbol: 'NVDA', startDate: input.startDate, daysOut: 4, stats: stats21 })
-    expect(summary.text).toBe('Jun 24–Jun 27 short: 14 of 21 yrs, median +0.79%')
+    expect(summary.text).toBe('Jun 24 – Jun 27 short: 14 of 21 yrs, median +0.79%')
     // Both state 21: winners + losers, as the engine counted them.
     expect(Number(stats.rows['Num Winners']) + Number(stats.rows['Num Losers'])).toBe(21)
   })
@@ -72,8 +72,8 @@ describe('phone Pattern Stats rows', () => {
   })
 
   test('date range, short bias and a benchmark that has not arrived', () => {
-    expect(phoneDateRangeLabel('2026-12-05', 30)).toBe('Dec 5 - Jan 3')
-    expect(phoneDateRangeLabel('2026-03-01', 1)).toBe('Mar 1 - Mar 1')
+    expect(phoneDateRangeLabel('2026-12-05', 30)).toBe('Dec 5 – Jan 3')
+    expect(phoneDateRangeLabel('2026-03-01', 1)).toBe('Mar 1 – Mar 1')
     expect(phoneDateRangeLabel('', 30)).toBe('')
     expect(phoneDateRangeLabel('2026-12-05', undefined)).toBe('')
     const [, details] = phonePatternSections({ ...INPUT, direction: 'short', benchmarkStats: [], showTWR: false })
@@ -134,7 +134,7 @@ describe('TradeDetailMobile (phone Pattern Stats page)', () => {
     expect(within(details).getByText('0.97')).toBeInTheDocument()
     expect(within(details).getByText('S&P Buy & Hold')).toBeInTheDocument()
     expect(within(details).getByText('439.26%')).toBeInTheDocument()
-    expect(within(details).getByText('Dec 5 - Jan 3')).toBeInTheDocument()
+    expect(within(details).getByText('Dec 5 – Jan 3')).toBeInTheDocument()
     const text = container.textContent
     for (const gone of ['Sharpe Ratio2', 'Wave Detail', 'Wave Profit Loss', 'Wave Info', 'strategy', 'Avg Profit', 'MED Profit']) {
       expect(text).not.toContain(gone)

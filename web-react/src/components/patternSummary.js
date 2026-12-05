@@ -15,6 +15,12 @@ const parseDate = (iso) => {
 
 const label = (d) => `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
 
+// ONE way to write a date range on the phone: "Dec 8 – Jan 6", a spaced en-dash. It is
+// the house format (tw_dateformat.format_date_range: spaced because "Dec 8" itself has
+// a space), which is also what Tara's list rows show. The title summary, the Pattern
+// Details "Date Range" row and Tara now read the same.
+export const phoneDateRange = (startLabel, endLabel) => `${startLabel} \u2013 ${endLabel}`;
+
 const pct = (value) => {
   const n = parseFloat(String(value ?? '').replace('%', ''));
   return Number.isFinite(n) ? n : null;
@@ -30,7 +36,7 @@ export const patternSummary = ({ symbol, startDate, daysOut, stats }) => {
   if (!start || !Number.isInteger(days) || days < 1) return null;
   if (!Number.isInteger(winners) || !Number.isInteger(losers) || winners + losers < 1 || median === null) return null;
   const end = new Date(start.getTime() + (days - 1) * 86400000);
-  const range = `${label(start)}–${label(end)}`; // date ranges use the en-dash
+  const range = phoneDateRange(label(start), label(end));
   const direction = stats['Trade Dir'] === 'short' ? 'short' : 'long';
   const years = winners + losers;
   const medianText = `${median > 0 ? '+' : ''}${median.toFixed(2)}%`;
