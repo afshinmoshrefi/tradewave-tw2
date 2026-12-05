@@ -2406,10 +2406,20 @@ const OppTable = (props) => {
           />
         }
 
-        <div className='opp-filter-left-space' style={StyleoppFilterLeftSpace} onClick={handleBackClick}  >
+        {/* The back handler lives on the arrow only. It used to be on this whole
+            slot, so a tap a few pixels beside the Tara button (or anywhere in the
+            empty slot on a landscape phone or a tablet) left the app for "/". */}
+        <div className='opp-filter-left-space' style={StyleoppFilterLeftSpace}>
           {
             (rdd.isMobile && browserH > browserW) &&
-            <FaAngleLeft size={(rdd.isTablet ? 40 : 30)} style={{ fill: "white" }} onClick={handleBackClick} />
+            <button
+              type="button"
+              className="opp-footer-back"
+              aria-label="Leave the Wave Viewer and go to the TradeWave home page"
+              onClick={(event) => { event.stopPropagation(); handleBackClick(); }}
+            >
+              <FaAngleLeft aria-hidden="true" size={(rdd.isTablet ? 40 : 28)} style={{ fill: "white" }} />
+            </button>
           }
           {
             // Phone portrait: Tara opens as a sheet over this table (MobileLayoutP).
@@ -2480,28 +2490,28 @@ const OppTable = (props) => {
 
         <div className='opp-filter-span' style={StyleoppFilterSpan}>
           {(rdd.isMobile && browserH > browserW) ? (
-            // Mobile View: No Tippy
-            <span style={{ fontSize: globalTextSize, color: "white", whiteSpace: 'nowrap' }}>
-              {props.oppTableLength} opps&nbsp;
-              <span style={{ color: "#ffffff" }}> {numLongs} </span> L &nbsp;
-              <span style={{ color: "#ffffff" }}> {numShorts} </span> S
-              <span>&nbsp;</span>
-              <span
-                style={{
-                  backgroundColor: numShorts > numLongs ? "red" : "green",
-                  color: "white",
-                  padding: "0 5px", // Optional for better spacing
-                  borderRadius: "4px", // Optional for rounded corners
-                }}
-              >
-                {parseInt(
-                  100 *
-                  (numShorts > numLongs
-                    ? numShorts / (numShorts + numLongs)
-                    : numLongs / (numShorts + numLongs)
-                  )
-                )}
-                %
+            // Mobile View: No Tippy. Two short groups that sit on one line when there
+            // is room and stack when there is not, so the count, the long/short split
+            // and the percentage pill are never pushed under the filter select.
+            <span className="opp-footer-counts" style={{ fontSize: globalTextSize, color: "white" }}>
+              <span className="opp-footer-counts__group">{props.oppTableLength} opps</span>
+              <span className="opp-footer-counts__group">
+                {numLongs} L&nbsp;&nbsp;{numShorts} S
+                {(numShorts + numLongs) > 0 &&
+                  <span
+                    className="opp-footer-counts__pill"
+                    style={{ backgroundColor: numShorts > numLongs ? "red" : "green" }}
+                  >
+                    {parseInt(
+                      100 *
+                      (numShorts > numLongs
+                        ? numShorts / (numShorts + numLongs)
+                        : numLongs / (numShorts + numLongs)
+                      )
+                    )}
+                    %
+                  </span>
+                }
               </span>
             </span>
           ) : (

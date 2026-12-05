@@ -26,6 +26,8 @@ import MobileLayoutL from './MobileLayoutL'
 import { BrowserView, MobileView } from 'react-device-detect';
 import { UserContext } from './UserContext'
 import 'tippy.js/dist/tippy.css';
+import tippy from 'tippy.js';
+import './styles/PhoneTouch.css';
 import { MdOndemandVideo } from 'react-icons/md';
 
 // import { flaskServerIP } from './Common'   // for login
@@ -78,6 +80,15 @@ import SwiperCore, { Pagination, Navigation, Virtual } from 'swiper/core';
 // install Swiper modules
 SwiperCore.use([Pagination, Navigation, Virtual]);
 //-------------------- swiper -----------------------------
+
+// Phones: a tap must do what the control does, not also pop its desktop hover tooltip
+// (it opened on tap and sat over the chart). Tooltips now need a deliberate press and
+// hold, and close when the finger lifts; every phone page has its own "?" help.
+// No Tippy in the app is click-triggered or controlled, so this only affects hover help.
+// Desktop and tablets keep the Tippy default.
+if (rdd.isMobile && !rdd.isTablet) {
+  tippy.setDefaultProps({ touch: ['hold', 500] });
+}
 
 const App = () => {
 
@@ -2259,10 +2270,12 @@ const App = () => {
 
 
     if (rdd.isMobile && !rdd.isTablet && window.innerHeight > window.innerWidth) { // smartphone portrait
-      textsize = '3.3vw'; zoom = '1'; table_text_size = '3.0vw'; table_title_text_size = '3.0vw'; info_text_size = '3.5vw';
+      // Floors and caps (not bare vw): at 320px wide 3.3vw is 10.5px, too small to read
+      // and one cause of the cut-off rows. min(max()) is clamp() with wider Safari support.
+      textsize = 'min(max(12px, 3.3vw), 15px)'; zoom = '1'; table_text_size = 'min(max(12px, 3.0vw), 14px)'; table_title_text_size = 'min(max(12px, 3.0vw), 14px)'; info_text_size = 'min(max(12px, 3.5vw), 16px)';
     }
     else if (rdd.isMobile && !rdd.isTablet && window.innerHeight < window.innerWidth) { //smartphone landscape
-      textsize = '2.0vw'; zoom = '1'; table_text_size = '2.0vw'; table_title_text_size = '2.0vw'; info_text_size = '2.2vw';
+      textsize = 'min(max(12px, 2.0vw), 16px)'; zoom = '1'; table_text_size = 'min(max(12px, 2.0vw), 16px)'; table_title_text_size = 'min(max(12px, 2.0vw), 16px)'; info_text_size = 'min(max(12px, 2.2vw), 17px)';
     }
     else if (rdd.isMobile && rdd.isTablet && window.innerHeight > window.innerWidth) { // tablet portrait
       if (window.innerWidth < 1024) {
@@ -2310,6 +2323,19 @@ const App = () => {
     window.addEventListener("resize", resizeWindow);
     return () => window.removeEventListener("resize", resizeWindow);
   }, [])
+
+  // Phone-only CSS hangs off these classes on <html>. They follow the same device
+  // detection and the same browserH/browserW the layouts use, so the stylesheet can
+  // never disagree with the layout React picked (a CSS orientation query can, e.g.
+  // while the on-screen keyboard is open). Never set on desktop or tablets.
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const phone = !!(rdd.isMobile && !rdd.isTablet);
+    root.classList.toggle('tw-phone', phone);
+    root.classList.toggle('tw-phone-portrait', phone && browserH > browserW);
+    root.classList.toggle('tw-phone-landscape', phone && browserH < browserW);
+    return () => root.classList.remove('tw-phone', 'tw-phone-portrait', 'tw-phone-landscape');
+  }, [browserH, browserW])
 
   //-------------------------------------------------------------------------------
   // login handshake helpers - used by the login useEffect below AND by the
@@ -3584,7 +3610,11 @@ const App = () => {
             {showGettingStartedVideo && !subWelcome && !infoBoxVisible && !convCard && (
               <GettingStartedVideoModal UITheme={UITheme} onClose={closeGettingStartedVideo} />
             )}
-            {rdd.isMobile && !(rdd.isTablet && browserH < browserW) && !showGettingStartedVideo && !taraSheetOpen && (
+            {/* Phones: no floating button. It sat over the table footer (expand control,
+                filter arrow, last Price, the long/short pill) on every phone. The video
+                still opens by itself on first sign-in, and every phone page has "?" help
+                with Video Guides. Portrait tablets keep the button. */}
+            {rdd.isMobile && rdd.isTablet && !(browserH < browserW) && !showGettingStartedVideo && !taraSheetOpen && (
               <button
                 type="button"
                 className="tw-getting-started-video-mobile-button"

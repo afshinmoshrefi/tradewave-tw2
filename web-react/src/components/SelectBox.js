@@ -321,6 +321,37 @@ const SelectBox = ({ optionList, value, name, suffix, sbChanged, tooltipContent,
 
 
 
+    // Phones (not tablets): 16px text, because iOS Safari zooms the whole page when a
+    // field under 16px takes focus, and a tap-sized box for the controls on the main
+    // screen. Their old vw widths were tuned for ~12px text and no longer fit a label,
+    // so they size to their content (or fill their cell); styles/PhoneTouch.css draws
+    // the compact arrow. Dialog selects keep the box they had and only gain the text
+    // size; the few sized in em are pinned to the same width they had at the old size.
+    const isPhone = !!(rdd.isMobile && !rdd.isTablet)
+    const phonePortrait = isPhone && window.innerHeight > window.innerWidth
+    let phoneMainControl = false
+    if (isPhone) {
+        selectFontSize = '16px'
+        const mainScreenWidth = {
+            months: 'auto', day: 'auto', years: 'auto', partialYears: 'auto',
+            daysout: 'auto', PEselection: 'auto',
+            analysisActions: '6.4em', monthsAndQtrs: '8.6em',
+            ...(phonePortrait ? { securityTypeList: '100%', filter: '100%' } : {}),
+        }[name]
+        if (mainScreenWidth) {
+            phoneMainControl = true
+            selectWidth = mainScreenWidth
+            selectHeight = '36px'
+        } else if (phonePortrait) {
+            const pinned = {
+                securityTypeListP: '42.9vw', longOrShort: '33vw',
+                monthsP: '29.7vw', dayP: '29.7vw', yearsP: '29.7vw', partialYearsP: '29.7vw',
+                minMFEfilters: 'max(11.6vw, 52px)', minMFEpct: 'max(11.6vw, 52px)',
+            }[name]
+            if (pinned) selectWidth = pinned
+        }
+    }
+
     // Caller-supplied width wins over the per-name sizing above (e.g. the Best Waves
     // select widens to fit its "-- Best Waves --" placeholder only when the panel is wide).
     if (widthOverride) selectWidth = widthOverride;
@@ -348,7 +379,7 @@ const SelectBox = ({ optionList, value, name, suffix, sbChanged, tooltipContent,
     const compact = compactLabel !== undefined
 
     return (
-        <div className={compact ? 'tw-select-compact' : undefined} style={fitContainer ? { width: '100%', minWidth: 0, display: 'flex', justifyContent: 'center' } : undefined}>
+        <div className={[compact ? 'tw-select-compact' : '', phoneMainControl ? 'tw-phone-select' : ''].filter(Boolean).join(' ') || undefined} style={fitContainer ? { width: '100%', minWidth: 0, display: 'flex', justifyContent: 'center' } : undefined}>
 
             <Tippy placement={ttp} disabled={!ttc} content={
                 <div theme="tw" >

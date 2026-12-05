@@ -228,11 +228,207 @@
     }
 }
 
-/* Phone portrait Tara launcher: sits beside the back arrow in the footer. */
+/* Phone portrait Tara launcher: sits beside the back arrow in the footer.
+   Both are real buttons with their own 44px tap area and clear air between them;
+   the back arrow alone leaves the app (it used to be the whole slot, so a tap 3px
+   beside this button exited to "/"). These two classes only exist in the phone and
+   portrait-tablet footer. */
 .opp-filter-left-space { gap: 4px; }
+.opp-footer-back {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 36px; height: 44px; padding: 0; margin: 0; flex: none;
+  border: 0; background: transparent; cursor: pointer;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
 .tara-phone-launcher {
   display: inline-flex; align-items: center; justify-content: center;
-  width: 30px; height: 26px; padding: 0; margin: 0; flex: none;
-  border: 1px solid #f5c842; border-radius: 13px;
+  width: 44px; height: 44px; padding: 0; margin: 0 0 0 8px; flex: none;
+  border: 1px solid #f5c842; border-radius: 22px;
   background: rgba(245, 200, 66, 0.12); color: #f5c842; cursor: pointer;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
 }
+/* Footer counts (phone and portrait-tablet footer only): two short groups that share
+   a line when there is room and stack when there is not. */
+.opp-footer-counts {
+  display: flex; flex-wrap: wrap; align-items: center; align-content: center;
+  column-gap: 8px; row-gap: 1px; min-width: 0;
+  line-height: 1.25; white-space: nowrap;
+}
+.opp-footer-counts__group { display: inline-flex; align-items: center; white-space: nowrap; }
+.opp-footer-counts__pill { color: white; padding: 0 5px; border-radius: 4px; margin-left: 6px; }
+
+/* ======================================================================
+   PHONES ONLY (html.tw-phone* is set by App.js, never on desktop/tablets)
+   ====================================================================== */
+
+/* The four strips used fixed shares of the height (9% / 9% / 73% / 9%). On a short
+   phone that made 20-28px rows. The strips now take the height their controls need
+   and the table takes exactly what is left. */
+html.tw-phone .opp-container { display: flex; flex-direction: column; }
+html.tw-phone .opp-table-controls,
+html.tw-phone .opp-table-search,
+html.tw-phone .opp-filter { height: auto !important; flex: 0 0 auto; }
+html.tw-phone .opp-table { height: auto !important; flex: 1 1 0; min-height: 0; }
+
+/* Rows were right-anchored and could not wrap, so whatever did not fit fell off the
+   LEFT edge (the Portfolio Manager pencil on every phone, "PE+2" on a 320px one).
+   Left-anchored and allowed to wrap: nothing can leave the screen. */
+html.tw-phone .opp-table-controls {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  align-content: center;
+  gap: 4px 6px;
+  padding: 4px 6px;
+  box-sizing: border-box;
+  min-height: 44px;
+}
+html.tw-phone .opp-table-controls-items { margin: 0; display: flex; align-items: center; min-height: 32px; }
+
+/* --- Portrait: line 1 = the four date/history selects sharing the full width,
+       line 2 = Portfolio Manager, election-cycle box, year. --- */
+/* The first slot only holds controls for landscape/tablet; in portrait it is empty. */
+html.tw-phone-portrait .opp-table-controls > div:first-child { display: none !important; }
+html.tw-phone-portrait .opp-table-controls > * { order: 3; }
+/* The question slot is always the last child, so the four selects are the four
+   items before it (month, day, years, probability years). */
+html.tw-phone-portrait .opp-table-controls > .opp-table-controls-items:nth-last-child(-n+5) {
+  order: 1;
+  flex: 1 1 0%;
+  min-width: 0;
+  margin: 0 !important;
+}
+/* Shares of the row in proportion to what each one shows ("Dec", "31", "10 yrs",
+   "9 of 10 yrs"). A zero basis keeps all four on one line at any phone width. */
+html.tw-phone-portrait .opp-table-controls > .opp-table-controls-items:nth-last-child(5) { flex-grow: 1; }
+html.tw-phone-portrait .opp-table-controls > .opp-table-controls-items:nth-last-child(4) { flex-grow: 0.8; }
+html.tw-phone-portrait .opp-table-controls > .opp-table-controls-items:nth-last-child(3) { flex-grow: 1.25; }
+html.tw-phone-portrait .opp-table-controls > .opp-table-controls-items:nth-last-child(2) { flex-grow: 2.07; }
+@media (max-width: 345px) {
+  html.tw-phone-portrait .opp-table-controls .tw-phone-select select,
+  html.tw-phone-portrait .opp-table-search .tw-phone-select select { padding: 0 16px 0 5px; background-position: right 4px center; }
+}
+html.tw-phone-portrait .opp-table-controls > .opp-table-controls-items:nth-last-child(-n+5) > .tw-phone-select { flex: 1 1 auto; min-width: 0; }
+html.tw-phone-portrait .opp-table-controls > .opp-table-controls-items:nth-last-child(-n+5) select { width: 100% !important; }
+html.tw-phone-portrait .opp-table-controls { row-gap: 0; }
+html.tw-phone-portrait .opp-table-controls::after { content: ''; order: 2; flex: 0 0 100%; height: 4px; }
+/* Portfolio Manager pencil: the icon is the click target, so the icon carries the padding. */
+html.tw-phone .opp-table-controls > div:nth-child(2) { margin: 0 !important; }
+html.tw-phone .opp-table-controls > div:nth-child(2) > svg {
+  box-sizing: content-box;
+  padding: 6px 10px 6px 4px;
+  cursor: pointer;
+}
+
+/* --- Landscape: same left anchor and wrap; the first slot keeps its back arrow and
+       market select but no longer claims the whole row. --- */
+html.tw-phone-landscape .opp-table-controls > div:first-child { width: auto !important; flex: 0 1 auto; min-width: 0; }
+html.tw-phone-landscape .opp-table-controls > div:first-child > div { width: auto !important; }
+html.tw-phone-landscape .opp-table-controls > div:first-child > div > div > div:last-child { width: auto !important; }
+html.tw-phone-landscape .opp-table-controls select { min-height: 36px; }
+/* The "?" slot was a fixed tenth of the row; sized to its icon it stays on the first line. */
+html.tw-phone-landscape .opp-table-controls > div:last-child { width: auto !important; margin-left: auto; padding: 0 10px; min-height: 36px; }
+html.tw-phone-landscape .opp-table-search { min-height: 44px; }
+html.tw-phone-landscape .opp-table-search input[type="text"] { height: 36px !important; box-sizing: border-box; }
+html.tw-phone-landscape .opp-sort-control { flex-basis: 290px; max-width: 290px; }
+html.tw-phone-landscape .opp-sort-control select { height: 36px; }
+html.tw-phone-landscape .opp-filter { min-height: 44px; }
+html.tw-phone-landscape .opp-filter select { min-height: 36px; }
+
+/* --- Portrait search strip: market select | Active | filter box. --- */
+html.tw-phone-portrait .opp-table-search {
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 2px 6px 4px;
+  box-sizing: border-box;
+  min-height: 42px;
+}
+html.tw-phone-portrait .opp-table-search > div:first-child {
+  margin-left: 0 !important;
+  width: auto !important;
+  height: auto !important;
+  flex: 1 1 164px;
+  min-width: 0;
+}
+html.tw-phone-portrait .opp-table-search > div:first-child > .tw-phone-select { flex: 1 1 auto; min-width: 0; }
+/* "Active" has no class of its own: it is the one child that is neither the market
+   slot nor a controls item. */
+html.tw-phone-portrait .opp-table-search > div:not(:first-child):not(.opp-table-controls-items) {
+  width: auto !important;
+  height: 36px !important;
+  flex: 0 0 auto;
+  margin: 0 !important;
+  padding: 0 4px 0 10px;
+  border-radius: 6px;
+  box-sizing: border-box;
+}
+/* The label is replaced by a funnel inside the box: same meaning, 40px less width. */
+html.tw-phone-portrait .opp-table-search .opp-filter-control__label { display: none; }
+html.tw-phone-portrait .opp-table-search .opp-filter-search-control {
+  flex: 1 1 96px;
+  max-width: none;
+  margin: 0 !important;
+}
+html.tw-phone-portrait .opp-table-search .opp-filter-search-control input[type="text"] {
+  height: 36px !important;
+  box-sizing: border-box;
+  border-radius: 6px;
+  padding-left: 26px;
+  padding-right: 22px !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 16 16'%3E%3Cpath d='M1.5 2h13l-5 6.2V13l-3 1.5V8.2z' fill='none' stroke='%238f98ad' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: 7px center;
+  background-size: 14px 14px;
+}
+
+@media (max-width: 345px) {
+  /* Market name first: the filter box gives up width before "S&P 500 STOCKS" is cut. */
+  html.tw-phone-portrait .opp-table-search > div:first-child { flex: 0 0 158px; }
+  html.tw-phone-portrait .opp-table-search .opp-filter-search-control { flex: 1 1 60px; }
+  html.tw-phone-portrait .opp-table-search > div:not(:first-child):not(.opp-table-controls-items) { padding: 0 0 0 6px; }
+  /* No funnel here: on a 320px screen its 18px is better spent on the typed filter. */
+  html.tw-phone-portrait .opp-table-search .opp-filter-search-control input[type="text"] { padding-left: 7px; background-image: none; }
+}
+
+/* --- Table: rows and sort headers tall enough to tap. The table is a plain
+       scrolling table (not virtualised), so its height does not depend on row size. --- */
+html.tw-phone .opp-table-box .table-striped > thead > tr > th,
+html.tw-phone .opp-table-box .table-striped > tbody > tr.stripes > td,
+html.tw-phone .opp-table-box .table-striped > tbody > tr.selected > td { height: 36px !important; }
+html.tw-phone .opp-table-box .opp-table-sort-button { min-height: 34px; touch-action: manipulation; }
+/* 320px-class phones: the seven standard columns need 336px at their usual minimums,
+   which cut the Price column. Let them size to their content (tighter header text) so
+   the standard table fits; with AI columns added it still scrolls sideways as designed. */
+@media (max-width: 345px) {
+  html.tw-phone-portrait .opp-table-box .table-striped { min-width: 0 !important; }
+  html.tw-phone-portrait .opp-table-box .table-striped > thead > tr { font-size: 11px !important; }
+  html.tw-phone-portrait .opp-table-box .opp-table-sort-button { padding: 3px 0; gap: 1px; }
+  html.tw-phone-portrait .opp-table-box .opp-table-header-actions { gap: 0; }
+}
+
+/* --- Portrait footer: back | Tara | counts | filter | expand, each with its own room. --- */
+html.tw-phone-portrait .opp-filter {
+  justify-content: flex-start;
+  gap: 5px;
+  padding: 3px 4px;
+  box-sizing: border-box;
+  min-height: 50px;
+}
+html.tw-phone-portrait .opp-filter-left-space { width: auto !important; height: auto; flex: 0 0 auto; padding-left: 0; gap: 0; }
+/* The counts keep their own width (stacked below 400px, where one line cannot fit);
+   the filter select takes whatever is left. */
+html.tw-phone-portrait .opp-filter-span { width: auto !important; height: auto; flex: 0 1 auto; min-width: 0; justify-content: flex-start; overflow: hidden; }
+html.tw-phone-portrait .opp-filter-select { width: auto !important; height: auto; flex: 1 1 84px; min-width: 84px; padding-right: 0; }
+@media (max-width: 399px) {
+  html.tw-phone-portrait .opp-footer-counts { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; }
+}
+html.tw-phone-portrait .opp-filter-select > .tw-phone-select { flex: 1 1 auto; min-width: 0; }
+html.tw-phone-portrait .opp-filter-expand { width: 40px !important; height: 44px; flex: 0 0 40px; padding-right: 0; cursor: pointer; }
+
+/* Short phones (iPhone SE class): a little less chrome, a little more table. */
+@media (max-height: 700px) {
+  html.tw-phone-portrait .opp-table-box .table-striped > thead > tr > th,
+  html.tw-phone-portrait .opp-table-box .table-striped > tbody > tr.stripes > td,
+  html.tw-phone-portrait .opp-table-box .table-striped > tbody > tr.selected > td { height: 32px !important; }
+  html.tw-phone-portrait .opp-table-controls { padding-top: 3px; padding-bottom: 3px; }
+}
+

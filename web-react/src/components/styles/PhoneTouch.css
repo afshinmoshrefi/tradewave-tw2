@@ -1,0 +1,98 @@
+/* Phone-only rules shared by the whole Wave Viewer.
+
+   Everything here hangs off html.tw-phone / html.tw-phone-portrait /
+   html.tw-phone-landscape. App.js sets those classes from the same device detection
+   and the same browserH/browserW the layouts use, and never on desktop or tablets,
+   so nothing in this file can change a desktop or tablet screen. */
+
+/* 1. iOS Safari zooms the whole page when a field under 16px takes focus, and the
+      page stays zoomed afterwards. Every typed field and select is 16px on phones.
+      Checkboxes, radios, sliders and buttons are not text fields and are left alone. */
+html.tw-phone select,
+html.tw-phone textarea,
+html.tw-phone input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="file"]):not([type="color"]):not([type="image"]):not([type="hidden"]) {
+  font-size: 16px !important;
+}
+
+/* 16px text needs a box tall enough to show it: several fields were sized in vh
+   (2-2.4vh is 11-14px on a short phone) and would cut the text in half. */
+html.tw-phone select,
+html.tw-phone input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="file"]):not([type="color"]):not([type="image"]):not([type="hidden"]) {
+  min-height: 28px;
+}
+
+/* 2. Main-screen selects (SelectBox marks them): one compact, theme-neutral arrow in
+      place of the platform one, so a 16px label fits in the room a phone has. */
+html.tw-phone .tw-phone-select select {
+  -webkit-appearance: none;
+  appearance: none;
+  box-sizing: border-box;
+  padding: 0 20px 0 7px;
+  border-radius: 6px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5' fill='none' stroke='%238f98ad' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 6px center;
+  background-size: 10px 7px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  line-height: 1.2;
+  touch-action: manipulation;
+}
+
+/* 3. The phone date picker (TextBox, start date). */
+html.tw-phone input.tw-date-input {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  border-radius: 6px;
+  text-align: center;
+  font-family: inherit;
+  font-weight: 600;
+  touch-action: manipulation;
+}
+html.tw-phone input.tw-date-input::-webkit-date-and-time-value {
+  text-align: center;
+  margin: 0;
+}
+
+/* 4. Checkboxes on the main screen: 13px boxes are too small to hit. */
+html.tw-phone .barchart-controls input[type="checkbox"],
+html.tw-phone .opp-table-controls input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  margin: 0 0 0 6px;
+  flex: none;
+}
+
+/* 5. Hover tooltips. App.js makes them press-and-hold on phones (a plain tap no
+      longer opens one); when one does show it must fit the screen. */
+html.tw-phone .tippy-box {
+  max-width: calc(100vw - 16px) !important;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+/* 6. No grey flash or double-tap zoom on the controls people tap most. */
+html.tw-phone button,
+html.tw-phone select,
+html.tw-phone [role="button"] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 7. Watchlist Settings on phones (WatchlistSettings.js marks these cells): fields fill
+      their half of the row instead of running past the dialog edge, and are tap sized. */
+html.tw-phone .tw-wl-field { min-width: 0; box-sizing: border-box; }
+html.tw-phone .tw-wl-field > div { flex: 1 1 auto; width: 100%; min-width: 0; }
+html.tw-phone .tw-wl-field input,
+html.tw-phone .tw-wl-field select {
+  display: block;
+  width: 100% !important;
+  height: 40px !important;
+  box-sizing: border-box;
+}
+html.tw-phone .tw-wl-check { min-height: 36px; }
+html.tw-phone .tw-wl-check input[type="checkbox"] { width: 22px; height: 22px; margin: 0; }
