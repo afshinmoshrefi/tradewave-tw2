@@ -1244,6 +1244,28 @@ async function main() {
         if (!opened) fail('spec.phoneControlsOpen: no visible [data-phone-controls-toggle] on this slide');
         await new Promise((r) => setTimeout(r, 800));
       }
+      // spec.phoneHelp = true taps the "?" of the page on screen (phone help sheet).
+      if (spec.phoneHelp) {
+        const tapped = await page.evaluate(() => {
+          const slide = document.querySelector('.p-top-content .swiper-slide-active');
+          if (!slide) return false;
+          let target = slide.querySelector('.phone-page-help');
+          if (!target) {
+            // react-icons BsQuestionCircle: match its outer-circle path.
+            target = Array.from(slide.querySelectorAll('svg')).find((svg) => {
+              const r = svg.getBoundingClientRect();
+              return r.width > 0 && svg.innerHTML.includes('M8 15A7 7 0 1 1 8 1');
+            });
+          }
+          if (!target) return false;
+          target.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+          return true;
+        });
+        if (!tapped) fail('spec.phoneHelp: no "?" found on this phone page');
+        await page.waitForSelector('.phone-help-sheet', { visible: true, timeout: 5000 })
+          .catch(() => fail('spec.phoneHelp: the phone help sheet did not open'));
+        await new Promise((r) => setTimeout(r, 500));
+      }
     }
 
     // ---- Step 7b (optional): open Tara on a phone and ask one question ----

@@ -28,7 +28,7 @@ import { rightResizeDays } from './trendRightResize'
 const TREND_DRAG_ACCENT = 'rgba(0, 220, 255, 0.9)';
 // How far each phone drag handle reaches outside the window edge (px), so a finger
 // that lands just outside a narrow window still grabs the edge.
-const PHONE_EDGE_REACH = 18;
+const PHONE_EDGE_REACH = 30;
 const SeasonalChart = (props) => {
 
     const currentYear = new Date().getFullYear().toString();
@@ -627,7 +627,7 @@ const SeasonalChart = (props) => {
             resizeableEle.style.width = `${width}px`;
         };
 
-        const onMouseUpRightResizeOperations = async (days) => {
+        const onMouseUpRightResizeOperations = (days) => {
             // Apply min/max constraints
             days = Math.max(minDaysOut, Math.min(maxDaysOut, days));
 
@@ -646,30 +646,51 @@ const SeasonalChart = (props) => {
                 // Set the width of the element - this is the visual representation
                 resizeableEle.style.width = `${exactWidth}px`;
 
-                // Update app state with the new daysOut
-                props.SetDaysOut(days);
-                props.SetRowIndexClicked(-1);
-                props.SetMonthsAndQtrs('Months & Qtrs');
+                // Update app state with the new daysOut (one render, like the left edge).
+                unstable_batchedUpdates(() => {
+                    props.SetDaysOut(days);
+                    props.SetRowIndexClicked(-1);
+                    props.SetMonthsAndQtrs('Months & Qtrs');
+                });
             }
             else if (rdd.isIOS) {
                 SetOppDivLTWH([0, 0, 0, 0, 0]);
             }
 
-            if (rdd.isMobile) {
-                props.swiper.enabled = true;
-                if (browserH > browserW && daysChanged) {
-                    props.chartTo(0);
-                }
-            }
+            // Phones stay on the trend chart after a drag (owner 2026-12-05): the stats
+            // under it update in place, and the next adjustment needs no swipe back.
+            if (rdd.isMobile) props.swiper.enabled = true;
         };
 
-        const onMouseUpRightResize = (event) => {
-            if (debug_events) console.log('event:onMouseUpRightResize:', event.type);
-            draggingRef.current = false;
+        // One gesture at a time: every start first drops whatever a previous gesture
+        // left attached (a cancelled touch never sends touchend), so a leaked move
+        // handler cannot steal the next drag's movement.
+        const detachGesture = () => {
             document.removeEventListener("mousemove", onMouseMoveRightResize);
             document.removeEventListener("mouseup", onMouseUpRightResize);
             document.removeEventListener("touchmove", onMouseMoveRightResize);
             document.removeEventListener("touchend", onMouseUpRightResize);
+            document.removeEventListener("mousemove", onMouseMoveLeftResize);
+            document.removeEventListener("mouseup", onMouseUpLeftResize);
+            document.removeEventListener("touchmove", onMouseMoveLeftResize);
+            document.removeEventListener("touchend", onMouseUpLeftResize);
+            document.removeEventListener("touchcancel", onTouchCancel);
+            draggingRef.current = false;
+        };
+
+        // The browser took the touch (scroll, system gesture): abandon the drag and put
+        // the window back where the data says it is.
+        const onTouchCancel = () => {
+            detachGesture();
+            width = resizeStartWidth;
+            resizeableEle.style.width = `${width}px`;
+            SetOppDivLTWH([0, 0, 0, 0, 0]);
+            if (rdd.isMobile && props.swiper) props.swiper.enabled = true;
+        };
+
+        const onMouseUpRightResize = (event) => {
+            if (debug_events) console.log('event:onMouseUpRightResize:', event.type);
+            detachGesture();
 
             // Get actual width without rounding
             const w = parseFloat(resizeableEle.style.width || width);
@@ -708,6 +729,7 @@ const SeasonalChart = (props) => {
             if (event.type === "touchstart" || event.type === "touchmove") cx = event.touches[0].clientX;
             else cx = event.clientX;
 
+            detachGesture();
             x = cx;
             resizeStartWidth = width;
             draggingRef.current = true;
@@ -720,6 +742,7 @@ const SeasonalChart = (props) => {
             document.addEventListener("mouseup", onMouseUpRightResize, { passive: true });
             document.addEventListener("touchmove", onMouseMoveRightResize, { passive: true });
             document.addEventListener("touchend", onMouseUpRightResize, { passive: true });
+            document.addEventListener("touchcancel", onTouchCancel, { passive: true });
         };
 
         const onMouseMoveLeftResize = (event) => {
@@ -761,12 +784,7 @@ const SeasonalChart = (props) => {
 
         const onMouseUpLeftResize = (event) => {
             if (debug_events) console.log('event:onMouseUpLeftResize:', event.type);
-            draggingRef.current = false;
-
-            document.removeEventListener("mousemove", onMouseMoveLeftResize);
-            document.removeEventListener("mouseup", onMouseUpLeftResize);
-            document.removeEventListener("touchmove", onMouseMoveLeftResize);
-            document.removeEventListener("touchend", onMouseUpLeftResize);
+            detachGesture();
 
             // Get exact values
             const w = parseFloat(resizeableEle.style.width || width);
@@ -925,12 +943,7 @@ const SeasonalChart = (props) => {
                     if (rdd.isIOS) SetOppDivLTWH([0, 0, 0, 0, 0]);
                 }
 
-                if (rdd.isMobile) {
-                    props.swiper.enabled = true;
-                    if (browserH > browserW && daysChanged) {
-                        props.chartTo(0);
-                    }
-                }
+                if (rdd.isMobile) props.swiper.enabled = true;
             }
         };
 
@@ -940,7 +953,9 @@ const SeasonalChart = (props) => {
             if (event.type === "touchstart" || event.type === "touchmove") cx = event.touches[0].clientX;
             else cx = event.clientX;
 
+            detachGesture();
             x = cx;
+            resizeStartWidth = width;
             draggingRef.current = true;
 
             activePPDRef.current = getExactPPDFromChart() ?? pixelsPerDayRef.current;
@@ -951,6 +966,7 @@ const SeasonalChart = (props) => {
             document.addEventListener("mouseup", onMouseUpLeftResize, { passive: true });
             document.addEventListener("touchmove", onMouseMoveLeftResize, { passive: true });
             document.addEventListener("touchend", onMouseUpLeftResize, { passive: true });
+            document.addEventListener("touchcancel", onTouchCancel, { passive: true });
         };
 
         if (resizeableEle) {
@@ -977,12 +993,12 @@ const SeasonalChart = (props) => {
             }
 
             if (resizerRight) {
-                if (!rdd.isAndroid) resizerRight.removeEventListener("mousedown", onMouseDownRightResize);
+                resizerRight.removeEventListener("mousedown", onMouseDownRightResize);
                 resizerRight.removeEventListener("touchstart", onMouseDownRightResize);
             }
 
             if (resizerLeft) {
-                if (!rdd.isAndroid) resizerLeft.removeEventListener("mousedown", onMouseDownLeftResize);
+                resizerLeft.removeEventListener("mousedown", onMouseDownLeftResize);
                 resizerLeft.removeEventListener("touchstart", onMouseDownLeftResize);
             }
         };

@@ -20,14 +20,15 @@ import WatchlistSettings from './WatchlistSettings'
 import OppNote from "./OppNote"
 import Settings from './Settings'
 import { SlSettings } from "react-icons/sl";
-import { BsListUl, BsFillCaretDownFill, BsFillCaretUpFill } from "react-icons/bs";
+import { BsListUl, BsFillCaretDownFill, BsFillCaretUpFill, BsQuestionCircle } from "react-icons/bs";
 import PopulatePortfolio from './PopulatePortfolio'
 import TradeInstrument from "./TradeInstrument"
 import PublishArticle from "./PublishArticle";
 import AutoTrade from "./AutoTrade"
 import TradeReport from "./PortfolioTradeReport"
 import AIScorePanel from './AIScorePanel'
-import { supportsAIScoreSlide, resolveMobileSlideIndex } from './bottomSlides'
+import { supportsAIScoreSlide, resolveMobileSlideIndex, getMobileSlides } from './bottomSlides'
+import PhoneChartHelp from './PhoneChartHelp'
 import { liveSwiper } from './swiperInstance'
 import { BsXLg } from "react-icons/bs";
 
@@ -136,6 +137,21 @@ const MobileLayoutP = (props) => {
     const [phoneControlsHost, SetPhoneControlsHost] = useState(null)
     const phoneControlsInTitle = rdd.isMobile && !rdd.isTablet
 
+    // Every "?" on a swipe page opens phone help for the page on screen (owner
+    // 2026-12-05), not the desktop help panel. The chart components still call
+    // SetVideosBoxVisible(true); the carousel gets a wrapper that reroutes it.
+    const [phoneHelpSlide, SetPhoneHelpSlide] = useState(null)
+    const activeSlideName = () => {
+        const swiper = liveSwiper(props.swiper)
+        const idx = swiper ? swiper.activeIndex : 0
+        return getMobileSlides({ hasAIScores })[idx] || 'bar_chart'
+    }
+    const openPhoneHelp = (slide) => SetPhoneHelpSlide(slide || activeSlideName())
+    const carouselProps = {
+        ...props,
+        SetVideosBoxVisible: (visible) => (visible ? openPhoneHelp() : props.SetVideosBoxVisible(visible)),
+    }
+
     const taraOpen = !!(props.chatbotEnabled && props.taraSheetOpen)
     // After the first open, keep Tara mounted while hidden so the chat history and
     // any chart change in progress survive closing the sheet (same as desktop).
@@ -201,6 +217,14 @@ const MobileLayoutP = (props) => {
             {props.infoBoxVisible && <InfoPopup {...props} />}
             {/* {props.helpBoxVisible && <InfoPopupHelp {...props} />} */}
             {props.videosBoxVisible && <HelpPanelPopup onClose={() => props.SetVideosBoxVisible(false)} />}
+            {phoneHelpSlide && (
+                <PhoneChartHelp
+                    slide={phoneHelpSlide}
+                    theme={props.UITheme}
+                    onClose={() => SetPhoneHelpSlide(null)}
+                    onOpenVideos={() => { SetPhoneHelpSlide(null); props.SetVideosBoxVisible(true) }}
+                />
+            )}
             {props.reportsDashVisible && <ReportsDashboard {...props} />}
 
 
@@ -250,16 +274,19 @@ const MobileLayoutP = (props) => {
 
                     {/* Order = bottomSlides.js MOBILE_SLIDES (owner 2026-12-05: match desktop). */}
                     <SwiperSlide data-phone-slide="bar_chart">
-                        <SeasonalBarChart {...props} chartTo={chartTo} phoneControlsOpen={phoneControlsOpen} SetPhoneControlsOpen={phoneControlsInTitle ? SetPhoneControlsOpen : undefined} phoneControlsHost={phoneControlsHost} />
+                        <SeasonalBarChart {...carouselProps} chartTo={chartTo} phoneControlsOpen={phoneControlsOpen} SetPhoneControlsOpen={phoneControlsInTitle ? SetPhoneControlsOpen : undefined} phoneControlsHost={phoneControlsHost} />
                     </SwiperSlide>
                     <SwiperSlide data-phone-slide="seasonal_chart">
-                        <SeasonalChart {...props} chartTitle="Seasonal Chart" chartData={props.consolidatedSeasonalData} chartTo={chartTo} />
+                        <SeasonalChart {...carouselProps} chartTitle="Seasonal Chart" chartData={props.consolidatedSeasonalData} chartTo={chartTo} />
                     </SwiperSlide>
                     <SwiperSlide data-phone-slide="trade_detail">
-                        <TradeDetailMobile {...props} chartTo={chartTo} />
+                        <TradeDetailMobile {...carouselProps} chartTo={chartTo} />
                     </SwiperSlide>
                     {hasAIScores && (
                         <SwiperSlide data-phone-slide="ai_scores">
+                            <button type="button" className="phone-page-help" aria-label="What is this page?" onClick={() => openPhoneHelp('ai_scores')}>
+                                <BsQuestionCircle size={18} aria-hidden="true" />
+                            </button>
                             <AIScorePanel
                                 patternRecord={loadedPatternRecord(props.tradeDetailData, props.daysOut, props.barChartLongOrShort)}
                                 compact
@@ -270,11 +297,14 @@ const MobileLayoutP = (props) => {
                         </SwiperSlide>
                     )}
                     <SwiperSlide data-phone-slide="price_chart">
-                        <StockLineChart {...props} chartTo={chartTo} />
+                        <button type="button" className="phone-page-help" aria-label="What is this page?" onClick={() => openPhoneHelp('price_chart')}>
+                            <BsQuestionCircle size={18} aria-hidden="true" />
+                        </button>
+                        <StockLineChart {...carouselProps} chartTo={chartTo} />
                     </SwiperSlide>
                     <SwiperSlide data-phone-slide="cumulative_return">
                         <div className="report-div-mp">
-                            <GenericLineChart {...props} chartTitle="Cumulative Return" chartData={cumulativeGrowth} chartLabels={cumulativeGrowthL} chartTo={chartTo} chartDataCompare={cumulativeGrowthCompare} />
+                            <GenericLineChart {...carouselProps} chartTitle="Cumulative Return" chartData={cumulativeGrowth} chartLabels={cumulativeGrowthL} chartTo={chartTo} chartDataCompare={cumulativeGrowthCompare} />
                         </div>
                     </SwiperSlide>
 

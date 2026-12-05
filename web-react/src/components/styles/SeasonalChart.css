@@ -108,6 +108,8 @@
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
   pointer-events: none;
 }
-/* The resizers reach 18px outside the window; put each bar on the real edge. */
-.trend-grip--left { left: 14px; }
-.trend-grip--right { right: 14px; }
+/* The resizers reach 30px outside the window; put each bar on the real edge. */
+.trend-grip--left { left: 26px; }
+.trend-grip--right { right: 26px; }
+/* The browser must not claim a handle drag as a scroll or zoom. */
+.seasonal-opp, .seasonal-opp-left-resizer, .seasonal-opp-right-resizer { touch-action: none; }

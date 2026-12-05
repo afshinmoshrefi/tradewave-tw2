@@ -1,0 +1,87 @@
+/* Phone help bottom sheet (PhoneChartHelp.js). */
+.phone-help-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.55);
+}
+.phone-help-sheet {
+  width: 100%;
+  max-width: 560px;
+  max-height: 82vh;
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px 16px 0 0;
+  background: #1b1f2e;
+  color: #e8ecf5;
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.45);
+  font-size: 15px;
+  line-height: 1.45;
+  text-align: left;
+  text-transform: none;
+}
+.phone-help-sheet--light { background: #ffffff; color: #1d2433; }
+.phone-help-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px 8px;
+  border-bottom: 1px solid rgba(127, 140, 170, 0.25);
+}
+.phone-help-title { margin: 0; font-size: 18px; font-weight: 700; color: rgb(0, 200, 235); }
+.phone-help-sheet--light .phone-help-title { color: #0b6e99; }
+.phone-help-close {
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 20px;
+  background: transparent;
+  color: inherit;
+}
+.phone-help-body { overflow-y: auto; padding: 4px 16px 8px; -webkit-overflow-scrolling: touch; }
+.phone-help-body p { margin: 6px 0; }
+.phone-help-body ul { margin: 6px 0; padding-left: 20px; }
+.phone-help-body li { margin: 4px 0; }
+.phone-help-h { margin: 14px 0 4px; font-size: 13px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; opacity: 0.75; }
+.phone-help-terms { margin: 8px 0; }
+.phone-help-term { padding: 6px 0; border-top: 1px solid rgba(127, 140, 170, 0.18); }
+.phone-help-term dt { font-weight: 700; }
+.phone-help-term dd { margin: 2px 0 0; }
+.phone-help-note { font-style: italic; opacity: 0.8; }
+.phone-help-foot {
+  display: flex;
+  gap: 10px;
+  padding: 10px 16px calc(12px + env(safe-area-inset-bottom));
+  border-top: 1px solid rgba(127, 140, 170, 0.25);
+}
+.phone-help-foot button {
+  flex: 1 1 0;
+  min-height: 44px;
+  border-radius: 10px;
+  font: inherit;
+  font-weight: 600;
+}
+.phone-help-videos { border: 1px solid rgba(127, 140, 170, 0.5); background: transparent; color: inherit; }
+.phone-help-done { border: 0; background: rgb(0, 170, 210); color: #ffffff; }
+
+/* "?" added to phone pages whose own header has none. */
+.phone-page-help {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 5;
+  width: 44px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: white;
+}
