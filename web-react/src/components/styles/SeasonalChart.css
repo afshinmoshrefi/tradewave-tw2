@@ -124,3 +124,17 @@
   font-weight: 700;
   cursor: pointer;
 }
+
+/* Desktop: date under the mouse inside the trend window (same look as the chart tooltip). */
+.trend-hover-date {
+    position: absolute;
+    transform: translateX(-50%);
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.8);
+    color: #fff;
+    font: 600 12px sans-serif;
+    white-space: nowrap;
+    pointer-events: none;
+    z-index: 5;
+}

@@ -32,6 +32,14 @@ const PHONE_EDGE_REACH = 22;
 // Phone drag zones are a band around the visible grip bar (40px), not the full chart
 // height, so a page swipe above or below the bar never grabs an edge.
 const PHONE_GRIP_BAND = 96;
+// "2026-12-08" -> "Dec 8". The trend chart is an average year, so no year is shown.
+const TREND_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export const trendHoverDate = (d) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || ''));
+    if (!m) return String(d || '');
+    return TREND_MONTHS[parseInt(m[2], 10) - 1] + ' ' + parseInt(m[3], 10);
+};
+
 const SeasonalChart = (props) => {
 
     const currentYear = new Date().getFullYear().toString();
@@ -76,6 +84,8 @@ const SeasonalChart = (props) => {
     const refLeft = useRef(null);
     const refRight = useRef(null);
     const chartRef = useRef(null);
+    // Desktop: the date under the mouse inside the window (the window covers the chart's own tooltip).
+    const [hoverTag, SetHoverTag] = useState(null);
 
     // Reference to the last valid window position
     const needsRepositioning = useRef(false);
@@ -531,6 +541,7 @@ const SeasonalChart = (props) => {
         animation: {
             duration: 0
         },
+
         maintainAspectRatio: false,
         responsive: true,
         scales: {
@@ -557,6 +568,13 @@ const SeasonalChart = (props) => {
         plugins: {
             legend: { display: false },
             title: { display: false, text: props.chartTitle },
+            tooltip: {
+                displayColors: false,
+                callbacks: {
+                    title: () => '',
+                    label: (ctx) => trendHoverDate(ctx.label),
+                },
+            },
             annotation: {
                 display: false,
                 annotations: {
@@ -641,6 +659,32 @@ const SeasonalChart = (props) => {
     // Short charts (iPhone SE) get a shorter band so a swipe above or below still pages.
     const phoneGripBand = Math.round(Math.max(40, Math.min(PHONE_GRIP_BAND, 0.35 * (oppDivLTWH[3] || 0))));
     const phoneGripWidth = PHONE_EDGE_REACH + Math.max(8, Math.min(PHONE_EDGE_REACH, (oppDivLTWH[2] || 0) / 2));
+
+    // Desktop hover inside the window: show the date under the mouse. On the left and
+    // right edges show the window's own start and end dates. Hidden while a drag is on.
+    const onOverlayHover = (event) => {
+        const chart = chartRef.current;
+        const box = ref.current;
+        if (overlayAlwaysOn || !chart || !box || !chart.scales || !chart.scales.x || event.buttons) {
+            if (hoverTag) SetHoverTag(null);
+            return;
+        }
+        const b = box.getBoundingClientRect();
+        let text;
+        if (event.target.closest && event.target.closest('.seasonal-opp-left-resizer')) {
+            text = 'Start ' + trendHoverDate(props.startDate);
+        } else if (event.target.closest && event.target.closest('.seasonal-opp-right-resizer')) {
+            text = 'End ' + trendHoverDate(incrementDate(props.startDate, props.daysOut - 1));
+        } else {
+            const xPix = event.clientX - chart.canvas.getBoundingClientRect().left;
+            const labels = chart.data.labels || [];
+            const i = Math.min(labels.length - 1, Math.max(0, Math.round(chart.scales.x.getValueForPixel(xPix))));
+            text = labels.length ? trendHoverDate(labels[i]) : '';
+        }
+        if (!text) { if (hoverTag) SetHoverTag(null); return; }
+        const y = event.clientY - b.top;
+        SetHoverTag({ text, x: event.clientX - b.left, y: y > 34 ? y - 30 : y + 18 });
+    };
 
     const handleExport = () => {
         props.SetShowWatermark(true);
@@ -1243,7 +1287,11 @@ const SeasonalChart = (props) => {
 
             {/* these divs are for interactive resizing of the opp windows */}
             {/* noselect: a drag that starts a text selection turns the next drag into a native drag-and-drop with no mouseup */}
-            <div ref={ref} className={overlayAlwaysOn ? "seasonal-opp seasonal-opp--phone noselect" : "seasonal-opp noselect swiper-no-swiping"} style={oppDivStyle} >
+            <div ref={ref} className={overlayAlwaysOn ? "seasonal-opp seasonal-opp--phone noselect" : "seasonal-opp noselect swiper-no-swiping"} style={oppDivStyle}
+                onMouseMove={overlayAlwaysOn ? undefined : onOverlayHover}
+                onMouseLeave={overlayAlwaysOn ? undefined : () => SetHoverTag(null)}
+                onMouseDown={overlayAlwaysOn ? undefined : () => SetHoverTag(null)} >
+                {hoverTag && !overlayAlwaysOn && <div className="trend-hover-date" style={{ left: hoverTag.x, top: hoverTag.y }} aria-hidden="true">{hoverTag.text}</div>}
                 <Tippy disabled={!props.tooltipSW} placement="top-start" content={
                     <div theme="tw">{resizeTooltips.left}</div>
                 }>
