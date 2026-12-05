@@ -2243,6 +2243,9 @@ def _index_cards(out, cards, card_list):
         if isinstance(c, dict) and c.get("symbol"):
             cards[str(c["symbol"]).upper()] = c
             card_list.append(c)
+            # The exact setup of each card read this turn (a pick, a compared symbol),
+            # so the phone can offer a one-tap load of it.
+            _remember_setup_rows("cards", str(c["symbol"]).upper(), setup_row_data(c))
     if out.get("symbol"):
         stash(out)
     if isinstance(out.get("card"), dict):
@@ -5852,6 +5855,100 @@ def _scan_row_line(index, card):
         "; ".join(pieces) if pieces else "historical candidate")
 
 
+def setup_row_data(card, rank=0, market_id=None, lookback_years=None):
+    """The exact setup behind one engine row or card, as plain fields.
+
+    Same sources as ``_scan_row_line`` (so the two can never disagree), kept as data so
+    a surface can lay the row out its own way and offer a one-tap load of exactly this
+    setup. Every number is the engine's. Returns None when the card names no exact
+    setup (symbol, market, entry date and days are all required for a load).
+    """
+
+    if not isinstance(card, dict):
+        return None
+    symbol = re.sub(r"[^A-Z0-9.\-=^]", "", str(card.get("symbol") or "").upper())[:15]
+    entry = _card_entry_date(card)
+    days = _card_days_out(card)
+    market = str(market_id or _card_market_id(card) or "")
+    if (not symbol or not _VS_SYMBOL_RE.fullmatch(symbol) or market not in _VS_MARKETS
+            or not isinstance(entry, str) or not _VS_DATE_RE.fullmatch(entry)
+            or not isinstance(days, int) or not 1 <= days <= 367):
+        return None
+    try:
+        start = datetime.datetime.strptime(entry, "%Y-%m-%d").date()
+    except ValueError:
+        return None
+    stats = card.get("stats") if isinstance(card.get("stats"), dict) else card
+    direction = str(card.get("direction") or "").strip().lower()
+    cycle = "cons"
+    for source in (card.get("setup"), stats, card):
+        if not isinstance(source, dict):
+            continue
+        for key in ("pe_cycle", "years"):
+            match = re.match(r"^(pe[0-3])\b", str(source.get(key) or "").strip().lower())
+            if match:
+                cycle = match.group(1)
+    years = None
+    for value in (lookback_years, stats.get("years") if isinstance(stats, dict) else None):
+        match = re.search(r"(\d{1,2})\s*$", str(value)) if value is not None else None
+        if match and 1 <= int(match.group(1)) <= 99:
+            years = int(match.group(1))
+            break
+    record = _card_headline_stats(card)
+    if years is None and cycle == "cons" and record and 1 <= int(record[1]) <= 99:
+        # A table-based scan names no lookback. The row's own completed-year count is
+        # the sample it shows ("12 of 12 years"), and the study reads back that same
+        # sample (it steps down one year when this year's window is already counted).
+        years = int(record[1])
+    avg = _numeric_stat(stats.get("avg_return_pct"), percent=True) if isinstance(stats, dict) else None
+    sharpe = _numeric_stat(stats.get("sharpe_ratio")) if isinstance(stats, dict) else None
+    if sharpe is not None:
+        sharpe_text = "%.2f" % sharpe
+    else:
+        headline_sharpe = _card_sharpe(card)
+        sharpe_text = (("%.2f" % headline_sharpe).rstrip("0").rstrip(".")
+                       if headline_sharpe is not None else "")
+    ai = card.get("ai") if isinstance(card.get("ai"), dict) else {}
+    extras = [label + " " + pattern % ai[key]
+              for key, label, pattern in (("ai_win_prob_pct", "AI Win%", "%s%%"),
+                                          ("ais", "AIS", "%s"),
+                                          ("pred_return_pct", "PredR", "%s%%"))
+              if ai.get(key) is not None]
+    return {
+        "rank": int(rank or 0), "symbol": symbol, "market": market,
+        "market_label": _market_label(market),
+        "direction": direction if direction in ("long", "short") else "",
+        "entry_date": entry, "days_out": days,
+        "end_date": (start + datetime.timedelta(days=days - 1)).isoformat(),
+        "wins": record[0] if record else None, "n": record[1] if record else None,
+        "avg": avg, "sharpe": sharpe_text, "years": years, "pe_cycle": cycle,
+        "extras": extras,
+    }
+
+
+def _remember_setup_rows(kind, key, data):
+    """Keep this request's exact setups where the chat route can read them.
+
+    ``rows`` maps an engine-rendered list line to its setup; ``cards`` maps a symbol a
+    read tool returned to its setup. Request-scoped (flask.g): nothing is shared between
+    users or turns, and outside a request it is a no-op.
+    """
+
+    if not data:
+        return
+    try:
+        from flask import g, has_request_context
+        if not has_request_context():
+            return
+        store = getattr(g, "tara_setup_rows", None)
+        if not isinstance(store, dict):
+            store = {"rows": {}, "cards": {}}
+            g.tara_setup_rows = store
+        store[kind][key] = data
+    except Exception:               # noqa: BLE001 - a convenience, never a reason to fail a turn
+        log.debug("tara setup rows not recorded", exc_info=True)
+
+
 def _register_rendered_list(out, rendered_lists):
     """Attach a rendered list and its token to a scan result (no-op without rows)."""
 
@@ -5865,6 +5962,7 @@ def _register_rendered_list(out, rendered_lists):
     market_ids = [_card_market_id(card) for card in rows[:_LIST_ROWS_KEPT]]
     single = str(out.get("market") or "") or (
         market_ids[0] if market_ids and len(set(market_ids)) == 1 else "")
+    lookback = out.get("lookback") if isinstance(out.get("lookback"), dict) else {}
     lines = []
     for card, market_id in zip(rows[:_LIST_ROWS_KEPT], market_ids):
         line = _scan_row_line(len(lines) + 1, card)
@@ -5872,6 +5970,8 @@ def _register_rendered_list(out, rendered_lists):
             if not single and market_id:        # a multi-market scan names each row's market
                 line += " [%s]" % _market_label(market_id)
             lines.append(line)
+            _remember_setup_rows("rows", line, setup_row_data(
+                card, len(lines), market_id or single, lookback.get("years")))
     if len(lines) < 2:
         return
     rendered_lists.append(lines)

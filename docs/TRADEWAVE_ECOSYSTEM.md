@@ -2113,6 +2113,30 @@ and answers are unchanged (desktop sends no `surface`, no phone fields).
   other `direction` or unknown field is refused by name instead of "ungrounded".
   `is_direction_flip_request` ignores a duration/lookback change with no direction word
   ("change it to 45 days" used to get the long-versus-short what-if).
+- *Phone lists: short rows, one tap to load, cards that fit (2026-12-05, `feat/tara-phone-polish`).*
+  `tara_gateway._register_rendered_list` keeps each engine row's exact setup for the
+  request (`flask.g.tara_setup_rows["rows"]`, keyed by the rendered line; read-tool cards
+  go to `["cards"]`; built by `setup_row_data` from the same card fields as
+  `_scan_row_line`). For a PHONE turn `_finalize_chat_response` calls
+  `tara_phone_surface.phone_list_reply`: a line that is EXACTLY an engine row becomes a
+  two-line `.tara-row` (symbol, direction, date range; record, average, Sharpe; market as
+  a caption) with the setup in `data-*` attributes and a `data-prompt`; the model's
+  "Want me to pull one up?" is replaced by "Tap a row to load it on the chart above.";
+  `phone_no_action_cleanup` removes "tap the chart / once it loads" in a turn with no
+  action. Desktop rows are unchanged. Suggestions become `Load #1` (carries `row`),
+  `Compare top N`, and the other side, with `suggestions_exact:true` so the app does not
+  put "Study <loaded symbol>" in front; a pick/compare answer gets `Load SYM` cards.
+  THE TAP IS NEVER A CLIENT-SIDE LOAD: `Chatbot.js` sends the row back as `row_load`
+  (validated shape in `taraListRows.js`) with the prompt as the message. `chat()`
+  validates it (`_clean_row_load`), checks plan market + date lock, and
+  `_exact_setup_study` runs `build_window_study_command` with the security PINNED
+  (symbol and market) and the prompt from `tara_research.exact_setup_prompt`; the load is
+  accepted only when the study's own spec is the tapped setup, then goes out as the
+  normal signed `set_view`. Works on desktop too (same route). A table-based scan names
+  no lookback, so the row's completed-year count is used. Format-A screen rows carry an
+  optional `prompt` (`screen_load_prompt`) and are tappable in `TaraFormatA.js` on both
+  surfaces. Not done: compare rows from the research route stay long text and get no
+  `Load SYM` card (that route registers no cards).
 - *Carousel follows the chat.* After an accepted action the phone swipes to the bar chart
   only when the action redraws it (symbol, date, days, years, cycle, MFE/MAE;
   `taraActionsRedrawBarChart`), also after a cycle button. A market, list or tooltip

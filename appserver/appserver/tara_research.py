@@ -922,6 +922,48 @@ def screen_load_prompt(row, year1, today):
     return None
 
 
+_CYCLE_PROMPT_WORDS = {"pe0": "election years", "pe1": "post-election years",
+                       "pe2": "midterm years", "pe3": "pre-election years"}
+
+
+def exact_setup_prompt(symbol, entry_date, days_out, years, today, pe_cycle="cons"):
+    """The chat prompt that reads back as exactly this window, lookback and cycle.
+
+    For a caller that already holds the exact security (symbol AND market) and passes it
+    to build_window_study_command as ``securities``: unlike screen_load_prompt, the
+    ticker does not have to be readable from the wording, so tickers such as BRF-PA or
+    one that is also a word still work. Returns None when the window, the lookback or
+    the cycle would not round-trip through the study path.
+    """
+
+    try:
+        start = datetime.date.fromisoformat(str(entry_date))
+        days_out = int(days_out)
+    except (TypeError, ValueError):
+        return None
+    end = start + datetime.timedelta(days=days_out - 1)
+    if (start.month, start.day) == (1, 1) or end <= start:
+        return None
+    if pe_cycle == "cons":
+        if not isinstance(years, int) or isinstance(years, bool) or not 1 <= years <= 99:
+            return None
+        prompt = "Analyze %s from %s to %s over the last %d years" % (
+            symbol, _day_label(start), _day_label(end), years)
+    elif pe_cycle in _CYCLE_PROMPT_WORDS:
+        prompt = "Analyze %s from %s to %s in %s" % (
+            symbol, _day_label(start), _day_label(end), _CYCLE_PROMPT_WORDS[pe_cycle])
+    else:
+        return None
+    period = _parse_period(prompt, today)
+    if (period is None or (period[0].month, period[0].day) != (start.month, start.day)
+            or (period[1] - period[0]).days + 1 != days_out
+            or not _STUDY_VERB_RE.search(prompt) or _pe_cycle(prompt) != pe_cycle):
+        return None
+    if pe_cycle == "cons" and _lookback_years(prompt) != years:
+        return None
+    return prompt
+
+
 def _screen_parts(request, shown, screened, reached, label, today):
     """Format-A parts for a plain Sharpe-ranked screen (owner-approved 2026-12-03).
 
@@ -961,7 +1003,12 @@ def _screen_parts(request, shown, screened, reached, label, today):
         detail = "%d-day window · %s in %d of %d years" % (row["days_out"], moved, row["wins"], row["n"])
         if multi_day:
             detail = "starts %s · %s" % (_day_label(row["entry"], weekday=True), detail)
-        rows.append({"symbol": row["symbol"], "avg": tg._fmt_pct(row["avg"]), "detail": detail})
+        item = {"symbol": row["symbol"], "avg": tg._fmt_pct(row["avg"]), "detail": detail}
+        # Each row loads its own exact window with one tap (same prompt as "Study <symbol>").
+        row_prompt = screen_load_prompt(row, year1, today)
+        if row_prompt:
+            item["prompt"] = row_prompt
+        rows.append(item)
 
     if all(row["wins"] >= reached and row["n"] == year1 for row in shown):
         how = "TradeWave kept patterns that %s in at least %d of the last %d years." % (

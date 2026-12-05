@@ -1,3 +1,5 @@
+import { normalizeTaraRow } from './taraListRows';
+
 const MAX_GUIDED_QUESTIONS = 3;
 
 const cleanSymbol = (value) => {
@@ -16,7 +18,9 @@ export const normalizeTaraGuidedQuestions = (value) => {
     const key = prompt.toLowerCase();
     if (!label || !prompt || seen.has(key)) continue;
     seen.add(key);
-    questions.push({ label, prompt });
+    // "Load #1": the exact setup of a listed row rides along and is sent back as data.
+    const row = item.row == null ? null : normalizeTaraRow(item.row);
+    questions.push(row ? { label, prompt, row } : { label, prompt });
     if (questions.length === MAX_GUIDED_QUESTIONS) break;
   }
   return questions;

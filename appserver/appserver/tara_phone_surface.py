@@ -18,8 +18,12 @@ the engine reply or the tool result it was built from.
 
 from __future__ import annotations
 
+import datetime
+import html
 import re
-from typing import Any, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
+
+from tw_dateformat import format_date_range
 
 from tara_answer_planner import PHONE_PAGE_LABELS, PHONE_PAGES, PHONE_TABLE_HINT
 from tara_reply_parts import normalize_reply_parts, parts_to_html, reply_with_parts
@@ -80,8 +84,11 @@ PHONE_RULES = (
     "of its own with one short lead line above it. Never write a table, columns, or your "
     "own line with more than 3 values. No long paragraphs. Every number comes from the "
     "tool result or the loaded pattern, never from memory. "
-    "When you change the chart, say in a few words what changed and that it shows on the "
-    "chart above, because the user may be looking at the chat."
+    "ONLY in a turn where you called update_view, say in a few words what changed and that "
+    "it shows on the chart above. In every other turn nothing is loading: never say "
+    "something is on the chart, never say 'once it loads', and never tell the user to tap, "
+    "check or wait for the chart. After a list, do not offer to pull one up: TradeWave "
+    "makes each row a button, so end with the list."
 )
 
 
@@ -94,7 +101,8 @@ PHONE_FINAL_CHECK = (
     "asked to load, show or change something. At most 3 short lines unless detail was asked "
     "for; no table; a list is at most 3 items ([[TW_LIST_1:3]]). Phone words only: 'the chart above', 'page', 'tap', 'the down triangle "
     "in the top bar', 'the table below the chart'. Never say toolbar, panel, slide, hover, "
-    "click, dropdown, or 'top right'. Never send show_tooltips. Never point to a desktop-only "
+    "click, dropdown, or 'top right'. Never say 'tap the chart' or 'once it loads' unless you "
+    "called update_view in this turn. Never send show_tooltips. Never point to a desktop-only "
     "control except to say once that it is on the desktop app."
 )
 
@@ -149,7 +157,8 @@ _CLICK_FORMS = {
 _CLICK_RE = re.compile(r"\b(click(?:s|ed|ing)?)\b", re.I)
 _LEFT_TABLE_RE = re.compile(r"\bLeft Opportunity Table\b")
 _LEFT_PANEL_RE = re.compile(r"\b(t)he left panel\b", re.I)
-_ANALYSIS_MENU_RE = re.compile(r"\bAnalysis\s*(?:&rarr;|→|->|menu\b)", re.I)
+_ANALYSIS_MENU_RE = re.compile(
+    r"\bAnalysis\s*(?:&rarr;|\u2192|->|menu\b|,\s*then\b)", re.I)
 _DESKTOP_APP_RE = re.compile(r"\bdesktop app\b", re.I)
 
 
@@ -231,8 +240,222 @@ def phone_surface_reply(reply: Any, reply_parts: Any = None) -> Tuple[Any, Any]:
     return reworded, reply_parts
 
 
+# ---------------------------------------------------------------------------
+# Lists on a phone: short rows that load their exact pattern with one tap
+# ---------------------------------------------------------------------------
+
+LIST_TAP_HINT = "Tap a row to load it on the chart above."
+ROW_FIELDS = ("symbol", "market", "entry_date", "days_out", "years", "pe_cycle")
+_BR_SPLIT = re.compile(r"(<br\s*/?>)", re.I)
+# The model's own closing offer after a list. On a phone every row is a button, so the
+# offer is replaced by the hint above (and "tap the chart once it loads" was never true).
+_LOAD_OFFER_RE = re.compile(
+    r"(?:Want me to|Would you like me to|Do you want me to|Should I|Shall I|Want to see)\s+"
+    r"(?:pull|load|put|open|show|bring|see)[^?<]{0,80}\?", re.I)
+# A sentence that sends the user to a chart that is not loading anything.
+_FALSE_CHART_RE = re.compile(
+    r"(?:(?<=[.?!>])|^)\s*[^.?!<]*\b(?:"
+    r"tap\s+(?:on\s+)?the\s+chart"
+    r"|once\s+it\s+(?:has\s+)?load(?:s|ed)"
+    r"|(?:when|after|as\s+soon\s+as)\s+(?:it|the\s+chart)\s+(?:has\s+)?load(?:s|ed)"
+    r")\b[^.?!<]*[.!]?", re.I)
+
+
+def row_load_payload(row: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    """The exact setup a tap sends back, or None when the row cannot name one."""
+
+    if not isinstance(row, Mapping):
+        return None
+    cycle = row.get("pe_cycle") or "cons"
+    if cycle == "cons" and not isinstance(row.get("years"), int):
+        return None
+    payload = {"symbol": row.get("symbol"), "market": row.get("market"),
+               "entry_date": row.get("entry_date"), "days_out": row.get("days_out"),
+               "pe_cycle": cycle}
+    if isinstance(row.get("years"), int):
+        payload["years"] = row["years"]
+    return payload if all(payload.get(key) for key in ROW_FIELDS[:4]) else None
+
+
+def _row_window(row: Mapping[str, Any]) -> str:
+    try:
+        start = datetime.date.fromisoformat(str(row["entry_date"]))
+        end = datetime.date.fromisoformat(str(row["end_date"]))
+    except (KeyError, ValueError):
+        return ""
+    return format_date_range(start, end)
+
+
+def phone_row_html(row: Mapping[str, Any], prompt: Optional[str]) -> str:
+    """One engine row laid out for a phone: two short lines, the market as a caption.
+
+    Same engine values as the desktop row (record, average, Sharpe, AI figures), only
+    arranged for a narrow sheet. With a prompt the row carries its exact setup as data
+    attributes; the chat sends them back and the server validates and loads it.
+    """
+
+    esc = lambda value: html.escape(str(value), quote=True)
+    direction = row.get("direction") or ""
+    short = direction == "short"
+    top = "<b>%s%s</b>%s" % (
+        ("%d. " % row["rank"]) if row.get("rank") else "", esc(row["symbol"]),
+        (" " + direction) if direction else "")
+    window = _row_window(row)
+    if window:
+        top += " · %s (%d days)" % (esc(window), int(row["days_out"]))
+    stats = []
+    if isinstance(row.get("wins"), int) and isinstance(row.get("n"), int):
+        stats.append(("fell %d/%d yrs" if short else "%d/%d yrs") % (row["wins"], row["n"]))
+    if row.get("avg") is not None:
+        stats.append(("short avg %+.1f%%" if short else "avg %+.1f%%") % row["avg"])
+    if row.get("sharpe"):
+        stats.append("Sharpe %s" % esc(row["sharpe"]))
+    stats.extend(esc(extra) for extra in row.get("extras") or [])
+    payload = row_load_payload(row) if prompt else None
+    attributes = ""
+    if payload:
+        attributes = (
+            ' data-tara-row="%d" data-symbol="%s" data-market="%s" data-entry="%s" '
+            'data-days="%d" data-pe="%s"%s data-prompt="%s" role="button" tabindex="0"' % (
+                int(row.get("rank") or 0), esc(payload["symbol"]), esc(payload["market"]),
+                esc(payload["entry_date"]), int(payload["days_out"]), esc(payload["pe_cycle"]),
+                (' data-years="%d"' % payload["years"]) if "years" in payload else "",
+                esc(prompt)))
+    return (
+        '<div class="tara-row%s"%s><span class="tara-row-top">%s</span>'
+        '<span class="tara-row-stats">%s</span>%s</div>' % (
+            " tara-row-tap" if payload else "", attributes, top,
+            " · ".join(stats) if stats else "historical candidate",
+            ('<span class="tara-row-market">%s</span>' % esc(row["market_label"]))
+            if row.get("show_market") and row.get("market_label") else ""))
+
+
+def phone_no_action_cleanup(reply: Any) -> Any:
+    """Remove a sentence that sends the user to a chart that is not loading anything."""
+
+    if not isinstance(reply, str) or not reply:
+        return reply
+    pieces = _TAG_SPLIT.split(reply)
+    cleaned = "".join(
+        piece if index % 2 else _FALSE_CHART_RE.sub("", piece)
+        for index, piece in enumerate(pieces))
+    if cleaned == reply:
+        return reply
+    cleaned = re.sub(r"(?:\s*<br\s*/?>\s*){3,}", "<br><br>", cleaned)
+    return re.sub(r"(?:\s*<br\s*/?>\s*)+$", "", cleaned.strip(), flags=re.I) or reply
+
+
+def phone_list_reply(
+    reply: Any, rows: Any, prompt_for: Callable[[Mapping[str, Any]], Optional[str]]
+) -> Tuple[Any, List[Dict[str, Any]]]:
+    """Re-lay the engine rows in a reply for a phone and make each one a one-tap load.
+
+    ``rows`` maps an engine-rendered row line to its exact setup (tara_gateway keeps it
+    for the request). Only a line that is EXACTLY an engine row is touched, so a row the
+    model typed or changed is left as it is. Returns ``(reply, rows used in order)``.
+    """
+
+    if not isinstance(reply, str) or not isinstance(rows, Mapping) or not rows:
+        return reply, []
+    pieces = _BR_SPLIT.split(reply)
+    used: List[Dict[str, Any]] = []
+    out: List[str] = []
+    skip_break = False
+    for index, piece in enumerate(pieces):
+        if index % 2:                                   # a <br>
+            if skip_break:
+                skip_break = False
+                continue
+            out.append(piece)
+            continue
+        row = rows.get(piece.strip())
+        if not isinstance(row, Mapping):
+            out.append(piece)
+            skip_break = False
+            continue
+        row = dict(row, show_market=piece.strip().endswith("]"))
+        prompt = prompt_for(row)
+        row["prompt"] = prompt if row_load_payload(row) else None
+        out.append(phone_row_html(row, row["prompt"]))
+        used.append(row)
+        skip_break = True                               # the row is a block: no <br> after it
+    if not used:
+        return reply, []
+    text = "".join(out)
+    if any(row.get("prompt") for row in used):
+        last = text.rfind("</div>") + len("</div>")
+        tail = _LOAD_OFFER_RE.sub("", text[last:])
+        tail = re.sub(r"^(?:\s*<br\s*/?>\s*)+|(?:\s*<br\s*/?>\s*)+$", "", tail.strip(), flags=re.I)
+        text = (text[:last] + '<div class="tara-row-hint">%s</div>' % LIST_TAP_HINT
+                + (tail if tail else ""))
+    text = re.sub(r"(?:\s*<br\s*/?>\s*)+(<div class=\"tara-row)", r"<br>\1", text, count=1)
+    return text, used
+
+
+def _chip(label: str, prompt: str, row: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+    chip: Dict[str, Any] = {"label": label[:60], "prompt": prompt[:240]}
+    payload = row_load_payload(row) if row else None
+    if payload:
+        chip["row"] = payload
+    return chip
+
+
+def phone_list_suggestions(used: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Cards that fit a list answer: load the first row, compare the top, the other side."""
+
+    chips: List[Dict[str, Any]] = []
+    first = next((row for row in used if row.get("prompt")), None)
+    if first:
+        chips.append(_chip("Load #%d" % (first.get("rank") or 1), first["prompt"], first))
+    symbols: List[str] = []
+    for row in used:
+        if row["symbol"] not in symbols:
+            symbols.append(row["symbol"])
+    top = symbols[:3]
+    if len(top) >= 2:
+        chips.append(_chip(
+            "Compare top %d" % len(top),
+            "Compare %s and %s" % (", ".join(top[:-1]), top[-1])))
+    sides = {row.get("direction") for row in used if row.get("direction")}
+    if sides == {"long"}:
+        chips.append(_chip("Short setups", "Show the best short setups entering now"))
+    elif sides == {"short"}:
+        chips.append(_chip("Long setups", "Show the best long setups entering now"))
+    elif sides:
+        chips.append(_chip("Only long setups", "Show only long setups entering now"))
+    return chips[:3]
+
+
+def phone_card_suggestions(
+    cards: Any, reply: Any, current_view: Any,
+    prompt_for: Callable[[Mapping[str, Any]], Optional[str]],
+) -> List[Dict[str, Any]]:
+    """"Load SYM" cards for the setups an answer talks about (a pick, compared symbols)."""
+
+    if not isinstance(cards, Mapping) or not isinstance(reply, str):
+        return []
+    plain = re.sub(r"<[^>]*>", " ", reply)
+    view = current_view if isinstance(current_view, Mapping) else {}
+    loaded = (str(view.get("symbol") or "").upper(),
+              str(view.get("entry_date") or view.get("start_date") or ""),
+              str(view.get("days_out") or ""))
+    chips: List[Dict[str, Any]] = []
+    for symbol, row in cards.items():
+        if not isinstance(row, Mapping) or not re.search(
+                r"(?<![A-Za-z0-9])%s(?![A-Za-z0-9])" % re.escape(str(symbol)), plain):
+            continue
+        if (row["symbol"], row["entry_date"], str(row["days_out"])) == loaded:
+            continue                                    # already on the chart
+        prompt = prompt_for(row)
+        if prompt and row_load_payload(row):
+            chips.append(_chip("Load %s" % row["symbol"], prompt, row))
+    return chips[:3]
+
+
 __all__: List[str] = [
     "ANALYSIS_MENU_NOTE", "DESKTOP", "PHONE", "PHONE_FINAL_CHECK", "PHONE_RULES",
-    "PHONE_TABLE_HINT", "phone_actions", "phone_rules", "phone_surface_reply",
-    "phone_tooltip_reply", "phone_words", "surface_of",
+    "LIST_TAP_HINT", "PHONE_TABLE_HINT", "phone_actions", "phone_card_suggestions",
+    "phone_list_reply", "phone_list_suggestions", "phone_no_action_cleanup",
+    "phone_row_html", "phone_rules", "phone_surface_reply", "phone_tooltip_reply",
+    "phone_words", "row_load_payload", "surface_of",
 ]

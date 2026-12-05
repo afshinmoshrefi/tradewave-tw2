@@ -258,3 +258,81 @@ test('phone: suggestion cards sit on one row that scrolls sideways', async () =>
   expect(cards.style.overflowX).toBe('auto');
   expect(screen.getByRole('button', { name: 'Find seasonal ETFs' }).style.whiteSpace).toBe('nowrap');
 });
+
+// ---- Phone lists: rows that load their exact pattern, and cards that fit the list ----
+
+const ROW = { symbol: 'BRF-PA', market: '13', entry_date: '2026-12-06', days_out: 44, years: 10, pe_cycle: 'cons' };
+const ROW_PROMPT = 'Analyze BRF-PA from Dec 6 to Jan 18 over the last 10 years';
+const LIST_REPLY = 'Top setups entering now.<br>'
+  + '<div class="tara-row tara-row-tap" data-tara-row="1" data-symbol="BRF-PA" data-market="13" '
+  + 'data-entry="2026-12-06" data-days="44" data-pe="cons" data-years="10" '
+  + `data-prompt="${ROW_PROMPT}" role="button" tabindex="0">`
+  + '<span class="tara-row-top"><b>1. BRF-PA</b> long · Dec 6 – Jan 18 (44 days)</span>'
+  + '<span class="tara-row-stats">10/10 yrs · avg +7.0% · Sharpe 4.31</span>'
+  + '<span class="tara-row-market">Toronto Stocks</span></div>'
+  + '<div class="tara-row-hint">Tap a row to load it on the chart above.</div>';
+const LIST_TURN = {
+  reply: LIST_REPLY, actions: [], turn_id: 'turn-1', suggestions_exact: true,
+  suggestions: [
+    { label: 'Load #1', prompt: ROW_PROMPT, row: ROW },
+    { label: 'Compare top 3', prompt: 'Compare BRF-PA, FTS-PK and RGLD' },
+    { label: 'Short setups', prompt: 'Show the best short setups entering now' },
+  ],
+};
+const lastBody = () => JSON.parse(global.fetch.mock.calls[global.fetch.mock.calls.length - 1][1].body);
+
+test('phone: tapping a list row sends its exact setup back to the server, not to the chart', async () => {
+  serverReplies(LIST_TURN);
+  const setters = { SetSymbol: jest.fn(), SetStartDate: jest.fn(), SetDaysOut: jest.fn(), SetSelectedSecurity: jest.fn() };
+  const begin = jest.fn();
+  renderTara({ compact: true, chartTo: jest.fn(), BeginTaraViewAction: begin, ...setters });
+  ask("what's best today?");
+  const stats = await screen.findByText('10/10 yrs · avg +7.0% · Sharpe 4.31');
+  expect(screen.getByText('Tap a row to load it on the chart above.')).toBeInTheDocument();
+  expect(lastBody()).not.toHaveProperty('row_load');
+  fireEvent.click(stats);                                   // anywhere inside the row
+  await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(2));
+  const body = lastBody();
+  expect(body.message).toBe(ROW_PROMPT);
+  expect(body.row_load).toEqual(ROW);
+  expect(body.surface).toBe('phone');
+  // The tap itself changes nothing: only the server's signed action may load the chart.
+  expect(begin).not.toHaveBeenCalled();
+  Object.values(setters).forEach(setter => expect(setter).not.toHaveBeenCalled());
+});
+
+test('phone: list cards replace the "Study <loaded symbol>" card and "Load #1" carries its row', async () => {
+  serverReplies(LIST_TURN);
+  renderTara({ compact: true, chartTo: jest.fn() });
+  ask("what's best today?");
+  const load = await screen.findByRole('button', { name: 'Load #1' });
+  expect(screen.getByRole('button', { name: 'Compare top 3' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Short setups' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Study AAPL' })).toBeNull();
+  fireEvent.click(load);
+  await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(2));
+  expect(lastBody().row_load).toEqual(ROW);
+  expect(lastBody().message).toBe(ROW_PROMPT);
+});
+
+test('a card without a row, and an ordinary answer, behave as before', async () => {
+  serverReplies({ ...LIST_TURN, suggestions_exact: undefined, reply: 'ok' });
+  renderTara({ compact: true, chartTo: jest.fn() });
+  ask('hello there');
+  // Without the exact flag the loaded symbol's Study card still comes first.
+  expect(await screen.findByRole('button', { name: 'Study AAPL' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Compare top 3' }));
+  await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(2));
+  expect(lastBody()).not.toHaveProperty('row_load');
+  expect(lastBody().message).toBe('Compare BRF-PA, FTS-PK and RGLD');
+});
+
+test('a malformed row on a card is dropped, the card still works as a plain question', async () => {
+  serverReplies({ ...LIST_TURN, suggestions: [{ label: 'Load #1', prompt: ROW_PROMPT, row: { ...ROW, market: '99' } }] });
+  renderTara({ compact: true, chartTo: jest.fn() });
+  ask("what's best today?");
+  fireEvent.click(await screen.findByRole('button', { name: 'Load #1' }));
+  await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(2));
+  expect(lastBody()).not.toHaveProperty('row_load');
+  expect(lastBody().message).toBe(ROW_PROMPT);
+});

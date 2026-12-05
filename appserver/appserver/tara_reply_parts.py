@@ -100,7 +100,15 @@ def _clean_row(raw: Any) -> Optional[Dict[str, str]]:
     detail = _clean_text(raw.get("detail"), limit=120)
     if not _SYMBOL_RE.match(symbol) or avg is None or detail is None:
         return None
-    return {"symbol": symbol, "avg": avg, "detail": detail}
+    row = {"symbol": symbol, "avg": avg, "detail": detail}
+    # Optional: the chat prompt that loads exactly this row (the client makes the row a
+    # button). It is sent as the user's own words, so it is validated like any message.
+    if raw.get("prompt") is not None:
+        prompt = _clean_text(raw.get("prompt"), limit=_MAX_PROMPT)
+        if prompt is None:
+            return None
+        row["prompt"] = prompt
+    return row
 
 
 def normalize_reply_parts(parts: Any) -> Optional[Dict[str, Any]]:
