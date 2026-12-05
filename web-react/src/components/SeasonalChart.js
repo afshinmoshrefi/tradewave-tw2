@@ -102,6 +102,19 @@ const SeasonalChart = (props) => {
         trendChartStartDate: props.trendChartStartDate,
         PEselected: props.PEselected,
     };
+    // Phones: after a drag that changes the dates, hold the trend chart for 0.5 s so the
+    // user sees the new window, then go to the bar chart (owner 2026-12-05). A new drag
+    // inside that 0.5 s cancels the jump.
+    const PHONE_JUMP_DELAY_MS = 500;
+    const jumpTimerRef = useRef(null);
+    const cancelPhoneJump = () => {
+        if (jumpTimerRef.current) { clearTimeout(jumpTimerRef.current); jumpTimerRef.current = null; }
+    };
+    const schedulePhoneJump = () => {
+        cancelPhoneJump();
+        jumpTimerRef.current = setTimeout(() => { jumpTimerRef.current = null; props.chartTo(0); }, PHONE_JUMP_DELAY_MS);
+    };
+    useEffect(() => cancelPhoneJump, []);
     const [undoSnap, SetUndoSnap] = useState(null);
     const rememberForUndo = () => {
         if (overlayAlwaysOn) SetUndoSnap({ ...latestViewRef.current, at: Date.now() });
@@ -670,6 +683,7 @@ const SeasonalChart = (props) => {
         };
         const abandonGesture = () => {
             detachGesture();
+            cancelPhoneJump();
             restoreWindow();
             if (rdd.isMobile && props.swiper) props.swiper.enabled = true;
         };
@@ -751,10 +765,9 @@ const SeasonalChart = (props) => {
                 SetOppDivLTWH([0, 0, 0, 0, 0]);
             }
 
-            // Phones stay on the trend chart after a drag (owner 2026-12-05): the stats
-            // under it update in place, and the next adjustment needs no swipe back.
             if (rdd.isMobile) props.swiper.enabled = true;
             if (rdd.isTablet && browserH > browserW && daysChanged) props.chartTo(0); // tablets: unchanged behavior
+            if (overlayAlwaysOn && daysChanged) schedulePhoneJump();
         };
 
         // One gesture at a time: every start first drops whatever a previous gesture
@@ -781,6 +794,7 @@ const SeasonalChart = (props) => {
             if (debug_events) console.log('event:onMouseUpRightResize:', event.type);
             if (!gesture.active) { abandonGesture(); return; }
             detachGesture();
+            cancelPhoneJump();
 
             // Get actual width without rounding
             const w = parseFloat(resizeableEle.style.width || width);
@@ -827,6 +841,7 @@ const SeasonalChart = (props) => {
             else cx = event.clientX;
 
             detachGesture();
+            cancelPhoneJump();
             x = cx;
             resizeStartWidth = width;
             draggingRef.current = true;
@@ -884,6 +899,7 @@ const SeasonalChart = (props) => {
             if (debug_events) console.log('event:onMouseUpLeftResize:', event.type);
             if (!gesture.active) { abandonGesture(); return; }
             detachGesture();
+            cancelPhoneJump();
 
             // Get exact values
             const w = parseFloat(resizeableEle.style.width || width);
@@ -1045,6 +1061,7 @@ const SeasonalChart = (props) => {
 
                 if (rdd.isMobile) props.swiper.enabled = true;
                 if (rdd.isTablet && browserH > browserW && daysChanged) props.chartTo(0); // tablets: unchanged behavior
+                if (overlayAlwaysOn && daysChanged) schedulePhoneJump();
             }
         };
 
@@ -1062,6 +1079,7 @@ const SeasonalChart = (props) => {
             else cx = event.clientX;
 
             detachGesture();
+            cancelPhoneJump();
             x = cx;
             resizeStartWidth = width;
             draggingRef.current = true;
@@ -1096,6 +1114,7 @@ const SeasonalChart = (props) => {
 
         return () => {
             detachGesture();
+            cancelPhoneJump();
             if (resizeableEle) {
                 resizeableEle.removeEventListener("mouseenter", onMouseEnter);
                 resizeableEle.removeEventListener("mouseleave", onMouseLeave);
