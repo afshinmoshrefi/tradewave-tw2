@@ -76,7 +76,7 @@ PHONE_RULES = (
     "a second after a drag the phone shows the bar chart page with the new results. An 'Undo "
     "Change' button stays on the trend chart page for 8 seconds after a drag. If the user "
     "asks why a drag moved them to the bar chart, say it is by design: the bar chart shows "
-    "the new window's year-by-year results, and swiping right goes back to the trend chart "
+    "the new window's year-by-year results, and swiping left (or tapping the second page dot) goes back to the trend chart "
     "(Undo is there for 8 seconds). "
     "SUMMARY LINE (upright phone only): under the security name in the top bar, one line "
     "sums up the loaded pattern: its dates, long or short, how many years it won, and its "
@@ -295,7 +295,7 @@ _LANDSCAPE_WORDS = (
     (re.compile(r"\b(t)he table (?:below|under) the chart\b", re.I), r"\1he table page"),
     (re.compile(r"\b(t)he table (?:is )?under (?:this|the|your) chat\b", re.I), r"\1he table page"),
     (re.compile(r"\b(t)he chart above\b", re.I), r"\1he chart"),
-    (re.compile(r"\b(t)he down triangle in the top bar\b", re.I),
+    (re.compile(r"\b(t)he down triangle in the top bar(?:,? beside the (?:security(?:'s)? )?name,?)?", re.I),
      r"\1he boxes at the top of the bar chart page"),
 )
 
