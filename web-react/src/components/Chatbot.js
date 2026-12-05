@@ -1341,7 +1341,7 @@ function Chatbot(props) {
             fontSize: '16px',
             fontWeight: 700,
             lineHeight: 1,
-            // Phones: a round button with a thick drawn arrow (the text arrow was too thin to read).
+            // Phones: a round button with a thick drawn arrow (a text arrow was too thin to read).
             ...(props.compact ? { minHeight: '40px', borderRadius: '20px', display: 'flex', alignItems: 'center', justifyContent: 'center' } : {}),
             backgroundColor: tc.closeBtnBg,
             color: tc.text,
@@ -1351,11 +1351,10 @@ function Chatbot(props) {
           onClick={handleSend}
           disabled={isLoading}
         >
-          {props.compact ? (
-            <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="M12 20V5M5 11.5L12 4.5l7 7" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          ) : '↑'}
+          {/* Return (Enter) arrow: Enter sends, so the button shows the Enter key. */}
+          <svg width={props.compact ? 22 : 16} height={props.compact ? 22 : 16} viewBox="0 0 24 24" aria-hidden="true" focusable="false" style={{ verticalAlign: 'middle' }}>
+            <path d="M19 5v7a3 3 0 0 1-3 3H5M10 10l-5 5 5 5" fill="none" stroke="currentColor" strokeWidth={props.compact ? 3 : 2.5} strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
         </button>
       </div>
 
