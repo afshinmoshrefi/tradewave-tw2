@@ -4,7 +4,11 @@ import {
   getBottomSlideIndex,
   getBottomSlideName,
   getBottomSlides,
+  getMobileSlideName,
   getMobileSlides,
+  MOBILE_SLIDE_TO_TARA_PANEL,
+  resolveTaraMobileSlideIndex,
+  TARA_PANEL_TO_MOBILE_SLIDE,
   resolveBottomSlidePresentation,
   resolveMobileSlideIndex,
   sanitizeBottomSlide,
@@ -129,4 +133,33 @@ test('phone AI eligibility uses the same market allowlist as the desktop carouse
                         'FOREX ALL', 'GOVERNMENT BONDS', 'LONDON EXCHANGE', 'TORONTO STOCKS']) {
     expect(supportsAIScoreSlide(market)).toBe(false)
   }
+})
+
+test("every Tara panel name has a phone page, and the phone-only pages have no panel name", () => {
+  const withAI = { hasAIScores: true }
+  expect(resolveTaraMobileSlideIndex('trend_chart', withAI)).toBe(1)   // trend chart page
+  expect(resolveTaraMobileSlideIndex('wave_stats', withAI)).toBe(2)    // Pattern Stats page
+  expect(resolveTaraMobileSlideIndex('ai_scores', withAI)).toBe(3)
+  expect(resolveTaraMobileSlideIndex('price_chart', withAI)).toBe(4)
+  expect(resolveTaraMobileSlideIndex('price_chart', { hasAIScores: false })).toBe(3)
+  // No AI Scores page off the scored markets: nothing to slide to.
+  expect(resolveTaraMobileSlideIndex('ai_scores', { hasAIScores: false })).toBe(-1)
+  // Phone page names and unknown values are not Tara panel names.
+  for (const value of ['bar_chart', 'seasonal_chart', 'toString', '', undefined]) {
+    expect(resolveTaraMobileSlideIndex(value, withAI)).toBe(-1)
+  }
+  // The two tables are exact inverses, so a page reported to Tara round-trips.
+  for (const [panel, page] of Object.entries(TARA_PANEL_TO_MOBILE_SLIDE)) {
+    expect(MOBILE_SLIDE_TO_TARA_PANEL[page]).toBe(panel)
+  }
+  expect(Object.keys(MOBILE_SLIDE_TO_TARA_PANEL)).toHaveLength(4)
+})
+
+test('names the phone page at a carousel index', () => {
+  expect(getMobileSlideName(0, { hasAIScores: true })).toBe('bar_chart')
+  expect(getMobileSlideName(3, { hasAIScores: true })).toBe('ai_scores')
+  expect(getMobileSlideName(3, { hasAIScores: false })).toBe('price_chart')
+  expect(getMobileSlideName(5, { hasAIScores: true })).toBe('cumulative_return')
+  expect(getMobileSlideName(5, { hasAIScores: false })).toBe('')
+  expect(getMobileSlideName(undefined)).toBe('')
 })

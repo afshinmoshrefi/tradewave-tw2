@@ -626,6 +626,49 @@ _BOTTOM_SLIDE_TARGETS = (
 )
 
 _BOTTOM_SLIDES = {"trend_chart", "wave_stats", "ai_scores", "price_chart"}
+# Phone portrait has one chart carousel ("pages"). Its names are the client contract in
+# web-react/src/components/bottomSlides.js MOBILE_SLIDES; the order below is the swipe order.
+PHONE_PAGES = (
+    "bar_chart", "seasonal_chart", "trade_detail", "ai_scores", "price_chart",
+    "cumulative_return",
+)
+PHONE_PAGE_LABELS = {
+    "bar_chart": "bar chart",
+    "seasonal_chart": "trend chart",
+    "trade_detail": "Pattern Stats",
+    "ai_scores": "AI Scores",
+    "price_chart": "price chart",
+    "cumulative_return": "Cumulative Return",
+}
+# The two phone pages with no desktop lower-panel name. The four shared panels keep
+# using the signed bottom_slide action, which the phone maps to its own pages.
+_PHONE_PAGE_COMMAND_PREFIX = re.compile(
+    r"^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?"
+    r"(?:show(?:\s+me)?|open|display|pull\s+up|bring\s+up|"
+    r"switch(?:\s+me)?(?:\s+over)?(?:\s+back)?(?:\s+to)?|(?:go\s+)?back\s+to|go\s+to|"
+    r"take\s+me(?:\s+back)?\s+to|flip(?:\s+back)?\s+to|swipe(?:\s+back)?\s+to)\b",
+    re.I,
+)
+_PHONE_PAGE_FILLER = re.compile(
+    r"\b(?:the|me|my|a|to|of|on|page|chart|view|again|now|please|thanks|thank\s+you)\b"
+    r"|[\s.,!?;:'\"-]+",
+    re.I,
+)
+_PHONE_PAGE_TARGETS = (
+    (
+        "bar_chart",
+        re.compile(
+            r"\b(?:gain[\s-]*loss|bar|year[\s-]*by[\s-]*year|yearly)\s+(?:bar\s+)?chart\b"
+            r"|\b(?:yearly|year[\s-]*by[\s-]*year|green\s+and\s+red)\s+bars\b"
+            r"|\bthe\s+bars\b",
+            re.I,
+        ),
+    ),
+    (
+        "cumulative_return",
+        re.compile(r"\bcumulative\s+(?:returns?|growth)(?:\s+(?:chart|page))?\b", re.I),
+    ),
+)
 _PRICE_CHART_MODES = {"current", "active_trade", "historical"}
 _WINDOW_PATH_STATES = {"supports", "against", "flat", "unknown"}
 
@@ -1425,6 +1468,37 @@ def build_bottom_slide_command(message: Any) -> Optional[Dict[str, Any]]:
     return None
 
 
+def build_phone_page_command(message: Any) -> Optional[Dict[str, Any]]:
+    """Return a phone-only chart-page move for a direct "show the bar chart" request.
+
+    Phone portrait shows one chart page at a time, so the bar chart and Cumulative Return
+    are destinations there. On desktop the bar chart is always visible and Cumulative
+    Return sits inside Pattern Stats, so the caller uses this for phone users only.
+    The result is a page name, not a signed view action: it changes no analysis input.
+    """
+
+    text = str(message or "").strip()
+    prefix = _PHONE_PAGE_COMMAND_PREFIX.search(text) if text else None
+    if prefix is None:
+        return None
+    if re.match(r"\s+(?:where|what|how|why|whether)\b", text[prefix.end():], re.I):
+        return None
+    rest = text[prefix.end():]
+    for page, target_pattern in _PHONE_PAGE_TARGETS:
+        target = target_pattern.search(rest)
+        if target is None:
+            continue
+        # Only a bare page request moves the page. "Show the bar chart for AAPL" asks
+        # for a pattern, so it goes through the normal load path instead.
+        extra = _PHONE_PAGE_FILLER.sub(" ", rest[:target.start()] + " " + rest[target.end():])
+        if extra.strip():
+            return None
+        label = PHONE_PAGE_LABELS[page]
+        shown = label if label[:1].isupper() else "the " + label
+        return {"reply": f"<b>Showing {shown}.</b>", "phone_page": page}
+    return None
+
+
 def requested_full_history_years(
     message: Any,
     wave_viewer: Any,
@@ -1581,6 +1655,11 @@ def normalize_screen_context(raw: Any) -> Dict[str, Any]:
         # Which screen the user is on. Only "phone" changes Tara's wording.
         "device": "phone" if src.get("device") == "phone" else "desktop",
     }
+
+    if out["device"] == "phone":
+        # The chart page the phone user is looking at (desktop snapshots never carry it).
+        page = src.get("phone_page")
+        out["phone_page"] = page if page in PHONE_PAGES else "unknown"
 
     for key in ("selected_window_path", "full_history_window_path"):
         value = str(src.get(key) or "unknown").strip().lower()
@@ -2903,6 +2982,61 @@ def _bottom_panel_line(screen: Mapping[str, Any], facts: Mapping[str, Any]) -> s
     )
 
 
+# Desktop panel labels and the name the same content has on a phone page.
+_PHONE_PANEL_LABELS = (
+    ("<b>Top Gain-Loss chart:</b>", "<b>Bar chart:</b>"),
+    ("<b>Bottom Price Chart:</b>", "<b>Price chart:</b>"),
+    ("<b>Bottom Pattern Stats:</b>", "<b>Pattern Stats:</b>"),
+    ("<b>Bottom Trend Chart:</b>", "<b>Trend chart:</b>"),
+    ("<b>Bottom AI Scores:</b>", "<b>AI Scores:</b>"),
+)
+_PHONE_PAGE_TO_PANEL = {
+    "seasonal_chart": "trend_chart",
+    "trade_detail": "wave_stats",
+    "ai_scores": "ai_scores",
+    "price_chart": "price_chart",
+}
+PHONE_TABLE_HINT = "The opportunity table is under this chat: tap the X to see it."
+
+
+def _phone_screen_overview(facts: Mapping[str, Any], screen: Mapping[str, Any]) -> str:
+    """Explain the ONE chart page a phone user sees, in phone words and three lines."""
+
+    if not facts.get("symbol"):
+        count = screen.get("opportunity_rows")
+        count_text = f" {count}" if isinstance(count, int) and count > 0 else ""
+        return (
+            f"<b>Opportunity table:</b> it lists{count_text} seasonal setups. "
+            "No pattern is loaded yet, so the chart above has nothing to explain.<br>"
+            + PHONE_TABLE_HINT
+        )
+
+    page = screen.get("phone_page")
+    if page == "bar_chart":
+        page_line = _bar_chart_line(facts)
+    elif page in _PHONE_PAGE_TO_PANEL:
+        page_line = _bottom_panel_line(
+            {**screen, "active_bottom_slide": _PHONE_PAGE_TO_PANEL[page]}, facts
+        )
+    elif page == "cumulative_return":
+        page_line = (
+            "<b>Cumulative Return:</b> it adds up this window's result year after year "
+            "across the loaded years."
+        )
+    else:
+        page_line = (
+            "<b>Chart pages:</b> bar chart, trend chart, Pattern Stats, price chart and "
+            "Cumulative Return, plus AI Scores on U.S. stocks and ETFs."
+        )
+    for desktop_label, phone_label in _PHONE_PANEL_LABELS:
+        page_line = page_line.replace(desktop_label, phone_label)
+    return "<br>".join([
+        _pattern_line(facts),
+        page_line,
+        "Swipe the chart for the other pages. " + PHONE_TABLE_HINT,
+    ])
+
+
 def build_screen_overview_reply(
     message: Any,
     wave_viewer: Any,
@@ -2918,6 +3052,9 @@ def build_screen_overview_reply(
 
     facts = canonical_pattern_facts(wave_viewer, current_year=current_year)
     screen = normalize_screen_context(screen_context)
+
+    if screen.get("device") == "phone":
+        return _phone_screen_overview(facts, screen)
 
     if not facts.get("symbol"):
         count = screen.get("opportunity_rows")

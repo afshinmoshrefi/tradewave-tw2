@@ -2027,15 +2027,57 @@ the chart carousel stays visible above it. OppTable stays mounted under the shee
 unmount would re-run its first-row auto-load and move the chart). Chatbot stays mounted
 after the first open (chat history survives closing). `Chatbot compact` = phone px fonts
 (input 16px: smaller makes iOS zoom), short placeholder, sends
-`screen_context.device='phone'` (allowlisted in `normalize_screen_context`). The server
-then adds `_PHONE_RULES` (chatbot.py) to the per-turn (uncached) part of the prompt: the
-phone layout, never point at toolbars/panels, desktop-only price-chart tools, at most
-3 short lines. After a pattern load the phone swipes to the bar chart; a Tara
-`bottom_slide` request is mapped to the phone slides in MobileLayoutP
-(trend_chart/price_chart -> price_chart, wave_stats -> trade_detail, ai_scores).
+`screen_context.device='phone'` (allowlisted in `normalize_screen_context`).
 While the sheet is open, the LessonBox bulb, the Getting Started video button and the
 trial days pill are hidden. The full KB platform-tagging audit
-(`docs/TARA_MOBILE_PLAN.md` step 4) is NOT done; `_PHONE_RULES` is the interim guard.
+(`docs/TARA_MOBILE_PLAN.md` step 4) is NOT done; the phone surface below is the guard.
+
+**Tara phone surface (2026-12-05, branch `feat/tara-phone`).** Owner rule: the phone answer
+is phone specific and Tara controls the Wave Viewer there as on desktop. Desktop requests
+and answers are unchanged (desktop sends no `surface`, no phone fields).
+- *Flag.* The phone sheet posts `surface:"phone"` plus `screen_context.device='phone'`;
+  `tara_phone_surface.surface_of` accepts either, `chat()` stores it on `g.tara_surface`.
+  Everything phone-specific on the server lives in `appserver/appserver/tara_phone_surface.py`.
+- *Screen snapshot.* On a phone `props.swiper` is the phone carousel, so
+  `chatbotScreenContext.js` sends `phone_page` (a `MOBILE_SLIDES` name; server allowlist
+  `tara_answer_planner.PHONE_PAGES`, a test pins the two lists equal), maps it to
+  `active_bottom_slide` where a desktop panel exists (else `unknown`), sends
+  `opportunity_table_visible:false` (the sheet covers the table) and
+  `ai_scores_available` from the layout's `hasAIScores`. Before this the phone index was
+  read as a desktop panel (Pattern Stats reported as the price chart).
+  GAP: desktop still never sends `ai_scores_available`, so a desktop "show AI Scores"
+  answers "not available in this view" (the server gate in chat() reads that flag).
+- *Prompt.* `PHONE_RULES` (per-turn, uncached; the cached prefix stays byte-identical) gives
+  the real layout: pages in swipe order, the down triangle in the top bar for
+  date/ticker/days/years/cycle/Ask a Question, the table under the sheet, phone words only,
+  what is desktop-only (Analysis menu, hover tooltips, range buttons, daily/weekly,
+  earnings markers, projection lines, draw level), at most 3 short lines, no tables, and
+  the page showing now. `PHONE_FINAL_CHECK` repeats the core as the LAST prompt line
+  (a live probe showed the model otherwise keeps the KB's desktop words).
+- *Engine replies.* `_finalize_chat_response` runs `phone_surface_reply` for phone turns:
+  click -> tap, left panel -> the table below the chart, and one "The Analysis menu is on
+  the desktop app." note. Format-A parts are reworded and RENDERED AGAIN so parts and HTML
+  still match (the format-A contract). It never touches a number. `show_tooltips` is
+  stripped from phone actions (hover does not exist); a tooltip-only turn gets
+  `phone_tooltip_reply`. "What am I looking at?" has a phone branch
+  (`_phone_screen_overview`): the one page on screen + swipe + table hint.
+- *Chart pages.* The four shared panels keep the signed `bottom_slide` action; the phone
+  maps them in `bottomSlides.js` `TARA_PANEL_TO_MOBILE_SLIDE` (trend_chart ->
+  seasonal_chart, wave_stats -> trade_detail, ai_scores, price_chart) through the hook
+  `taraPhonePanel.js`, which retries when the carousel or the AI page appears, moves once
+  per turn, and never replays a finished request. The two phone-only pages (bar chart,
+  Cumulative Return) have no panel name: a bare "show the bar chart" returns the unsigned
+  response key `phone_page` (like `open_study`; it changes no analysis input) and
+  `Chatbot.js` calls `chartTo(page)`. A page move never opens a help popup.
+- *Carousel follows the chat.* After an accepted action the phone swipes to the bar chart
+  only when the action redraws it (symbol, date, days, years, cycle, MFE/MAE;
+  `taraActionsRedrawBarChart`), also after a cycle button. A market, list or tooltip
+  action leaves the page alone; its confirmation says the table is under the chat and
+  carries a "Show the table" button that closes the sheet. Phone confirmations say "is on
+  the chart above" (`taraActionConfirmation`). Suggestion cards are one sideways-scrolling
+  row on the phone.
+- Tablet portrait also uses this layout and surface, but its down triangle is in the bar
+  chart bar, not the title bar.
 
 **Phone-portrait opportunity columns live in ONE place (2026-08-16):**
 `opportunityAIScores.js:MOBILE_OPPORTUNITY_COLUMNS` - `symbol, date, daysOut, lOrS,

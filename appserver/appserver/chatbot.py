@@ -75,10 +75,21 @@ from tara_security_lists import build_security_list_command
 from tara_gateway import _loopback_json, _market_today
 from tara_research import build_research_command, build_window_study_command, screen_load_prompt
 from tara_reply_parts import parts_matching_reply, reply_parts_of, reply_with_parts
+from tara_phone_surface import (
+    PHONE as PHONE_SURFACE,
+    PHONE_FINAL_CHECK,
+    PHONE_RULES as _PHONE_RULES,
+    phone_actions,
+    phone_rules,
+    phone_surface_reply,
+    phone_tooltip_reply,
+    surface_of,
+)
 from tara_answer_planner import DISCLAIMER_TEXT as REQUIRED_DISCLAIMER_TEXT
 from tara_answer_planner import (
     build_analysis_menu_reply,
     build_bottom_slide_command,
+    build_phone_page_command,
     build_excursion_overlay_command,
     build_deterministic_reply,
     ensure_required_disclaimer,
@@ -1563,7 +1574,7 @@ def _finalize_chat_response(user_id, turn_id, question, reply, wave_viewer,
                             actions=None, messages_or_text=None,
                             protocol_trace=None, provider='unknown',
                             analysis_report=None, open_study=None,
-                            reply_parts=None):
+                            reply_parts=None, phone_page=None):
     """Audit and return one consistent Tara response envelope."""
     # Format A: a builder's plain-text parts ride along with the HTML reply they render.
     if reply_parts is None:
@@ -1574,6 +1585,23 @@ def _finalize_chat_response(user_id, turn_id, question, reply, wave_viewer,
         advised = reply_with_parts({**reply_parts, 'disclaimer': REQUIRED_DISCLAIMER_TEXT})
         if advised is not None:
             reply, reply_parts = advised, reply_parts_of(advised)
+    if _request_surface() == PHONE_SURFACE:
+        # Hover tooltips do not exist on a phone: the switch is never sent there, and a
+        # turn that only flipped it says so instead of claiming a change nobody can see.
+        actions, tooltips_dropped = phone_actions(actions or [])
+        if tooltips_dropped and not actions:
+            # A turn that only flipped the switch is answered by the phone note. A longer
+            # answer (an analysis that also asked for tooltips) keeps its text and gains it.
+            plain_length = len(re.sub(r'<[^>]*>', '', str(reply or '')))
+            reply = (phone_tooltip_reply() if plain_length < 320
+                     else str(reply) + '<br><br>' + phone_tooltip_reply())
+            reply_parts = None
+            if isinstance(protocol_trace, list):
+                protocol_trace.append({'event': 'phone_tooltips_unavailable'})
+        # Every answer leaves through here, so engine replies written in desktop words
+        # (click, left panel, Analysis menu) are reworded for the phone in one place.
+        # Format-A parts are reworded and rendered again, so they still match the reply.
+        reply, reply_parts = phone_surface_reply(reply, reply_parts)
     # Every answer leaves through here, so this is where an advice-shaped question is
     # guaranteed its required disclaimer whichever path produced the reply.
     reply = normalize_reply_markup(reply)
@@ -1617,24 +1645,17 @@ def _finalize_chat_response(user_id, turn_id, question, reply, wave_viewer,
         # Tara -> Ask a Question: the app opens the Study screen with this text.
         **({'open_study': open_study} if open_study else {}),
         **({'reply_parts': reply_parts} if reply_parts else {}),
+        # Phone only: the chart page to bring into view (not a signed view action,
+        # because it changes no analysis input).
+        **({'phone_page': phone_page} if phone_page else {}),
     })
 
-# Phone portrait: Tara opens as a sheet over the opportunity table, and the chart
-# carousel stays visible above her. The knowledge base describes the desktop layout,
-# so these rules override its navigation directions for phone users.
-_PHONE_RULES = (
-    "PHONE USER: The user is on a phone held upright. The screen is small. "
-    "Layout: the chart is at the top. Swipe left or right on the chart to change it: "
-    "bar chart, AI Scores (U.S. stocks and ETFs only), price chart, Pattern Stats, "
-    "cumulative return, seasonal chart. The opportunity table is below the chart. "
-    "Tara opens over the table; the user taps the X in Tara's header to see the table again. "
-    "Never point to a toolbar, a left panel, a right panel, 'top right', or hover tooltips. "
-    "These price-chart tools are on the desktop app only: the 3M/6M/1Y range buttons, "
-    "daily/weekly bars, earnings markers, and the projection lines. If the user asks for one, "
-    "say it is on the desktop app. "
-    "Keep every answer short: at most 3 short lines unless the user asks for detail. "
-    "When you change the chart, say in a few words what changed, because the user may be looking at the chat."
-)
+def _request_surface():
+    """The surface chat() resolved for this request; desktop outside a chat request."""
+    try:
+        return getattr(g, 'tara_surface', 'desktop')
+    except RuntimeError:
+        return 'desktop'
 
 
 #-------------------------------------------------------------------------------------------------------------------
@@ -1733,8 +1754,11 @@ def build_system_prompt(wave_viewer, opportunities, opp_table_length=None,
     if _KNOWLEDGE:
         static_parts.append(_KNOWLEDGE_BLOCK)
     parts = []
-    if normalize_screen_context(screen_context).get("device") == "phone":
-        parts.append(_PHONE_RULES)
+    # Phone rules ride in the per-turn (uncached) part, so the cached prefix is the same
+    # for every surface. Wording and page order: tara_phone_surface.PHONE_RULES.
+    phone_screen = normalize_screen_context(screen_context)
+    if phone_screen.get("device") == "phone":
+        parts.append(phone_rules(phone_screen))
 
     # Detect if the loaded pattern is the named "100-Year Pattern"
     def is_100_year_pattern(wv):
@@ -2149,6 +2173,8 @@ def build_system_prompt(wave_viewer, opportunities, opp_table_length=None,
     if plan_lines:
         parts.append("\n" + "\n".join(plan_lines))
     parts.append(_FINAL_CHECKS)
+    if phone_screen.get("device") == "phone":
+        parts.append(PHONE_FINAL_CHECK)
 
     blocks = segmented_system_blocks(
         "\n".join(static_parts),
@@ -2891,6 +2917,12 @@ def chat():
     screen_context = incoming_data.get("screen_context", {})
     if not isinstance(screen_context, dict):
         screen_context = {}
+    # Which surface asked. "phone" = Tara's sheet on a phone held upright; it changes
+    # the wording and shape of the answer only, never a number or what an action does.
+    tara_surface = surface_of(incoming_data, screen_context)
+    if tara_surface == PHONE_SURFACE:
+        screen_context = {**screen_context, "device": PHONE_SURFACE}
+    g.tara_surface = tara_surface
     opp_table_length = incoming_data.get("opp_table_length")
     if not isinstance(opp_table_length, int) or isinstance(opp_table_length, bool):
         opp_table_length = None
@@ -3123,7 +3155,7 @@ def chat():
 
     try:
         def finish(reply, response_actions=None, provider='deterministic',
-                   messages_or_text=None, reply_parts=None):
+                   messages_or_text=None, reply_parts=None, phone_page=None):
             return _finalize_chat_response(
                 user_id,
                 turn_id,
@@ -3138,6 +3170,7 @@ def chat():
                 provider=provider,
                 analysis_report=analysis_report,
                 reply_parts=reply_parts if reply_parts is not None else reply_parts_of(reply),
+                phone_page=phone_page,
             )
 
         def finish_draft(reply, response_actions=None, messages_or_text=None,
@@ -3431,6 +3464,10 @@ def chat():
         # things; a one-action command would answer only its own half.
         multi_part = is_multi_part_request(user_message)
         tooltip_command = None if multi_part else build_tooltip_preference_command(user_message)
+        if tooltip_command is not None and tara_surface == PHONE_SURFACE:
+            # Tooltips show on mouse hover: a phone has no switch to flip and nothing to see.
+            protocol_trace.append({'event': 'phone_tooltips_unavailable'})
+            return finish(phone_tooltip_reply(), [])
         if tooltip_command is not None:
             cleaned = _validate_view_spec(tooltip_command.get("spec"))
             if cleaned:
@@ -3442,6 +3479,16 @@ def chat():
         # the desktop carousel immediately for direct commands such as "show me the stats"
         # instead of answering with a swipe instruction that leaves the screen unchanged.
         bottom_slide_command = None if multi_part else build_bottom_slide_command(user_message)
+        if (bottom_slide_command is None and not multi_part
+                and tara_surface == PHONE_SURFACE):
+            # Phone only: the bar chart and Cumulative Return are chart pages there, so
+            # "show the bar chart" swipes to that page. Desktop always shows the bar chart.
+            phone_page_command = build_phone_page_command(user_message)
+            if phone_page_command is not None:
+                protocol_trace.append({
+                    'event': 'phone_page', 'page': phone_page_command["phone_page"]})
+                return finish(phone_page_command["reply"], [],
+                              phone_page=phone_page_command["phone_page"])
         if bottom_slide_command is not None:
             cleaned = _validate_view_spec(bottom_slide_command.get("spec"))
             if cleaned:
@@ -3532,7 +3579,9 @@ def chat():
                 side_command = (
                     build_excursion_overlay_command(user_message, wave_viewer)
                     or build_bottom_slide_command(user_message)
-                    or build_tooltip_preference_command(user_message)
+                    # Hover tooltips do not exist on a phone, so there is nothing to add.
+                    or (None if tara_surface == PHONE_SURFACE
+                        else build_tooltip_preference_command(user_message))
                 )
                 side_spec = _validate_view_spec((side_command or {}).get("spec"))
                 if side_spec and not (

@@ -1,6 +1,8 @@
 // Build the allowlisted UI snapshot Tara needs to explain what the user can actually see.
 // This intentionally carries metadata and derived directional summaries only - never raw price series.
 
+import { getMobileSlideName, MOBILE_SLIDE_TO_TARA_PANEL } from './bottomSlides';
+
 export const BOTTOM_SLIDES = ['trend_chart', 'wave_stats', 'price_chart'];
 const BOTTOM_SLIDE_INDEX = Object.freeze(
   BOTTOM_SLIDES.reduce((indices, slide, index) => ({ ...indices, [slide]: index }), {}),
@@ -132,6 +134,13 @@ export const buildChatbotScreenContext = (props = {}) => {
   const activeIndex = Number.isInteger(swiperIndex) && swiperIndex >= 0 && swiperIndex <= 2
     ? swiperIndex
     : 0;
+  // Phone portrait (Chatbot `compact`): props.swiper is the phone chart carousel, whose
+  // pages are bottomSlides.js MOBILE_SLIDES - not the desktop lower panels. Reading its
+  // index as a desktop panel told Tara the user was on the wrong chart.
+  const phone = props.compact === true;
+  const phonePage = phone
+    ? (getMobileSlideName(props.swiper?.activeIndex, { hasAIScores: props.hasAIScores === true }) || 'bar_chart')
+    : '';
 
   const bars = Array.isArray(props.seasonalBarChartData) ? props.seasonalBarChartData : [];
   const direction = props.rowIndexClicked === -1
@@ -149,7 +158,7 @@ export const buildChatbotScreenContext = (props = {}) => {
   const activeTradeChart = !currentPriceChart && props.tradeActive === true && sameYear;
   const derivedPriceChartMode = currentPriceChart ? 'current' : (activeTradeChart ? 'active_trade' : 'historical');
   const derivedProjectionCapable = currentPriceChart || activeTradeChart;
-  const priceChartIsActive = activeIndex === 2;
+  const priceChartIsActive = phone ? phonePage === 'price_chart' : activeIndex === 2;
 
   // Prefer the small contract published by StockLineChart itself. It reflects
   // what was actually rendered, including projection eligibility; the derived
@@ -215,6 +224,18 @@ export const buildChatbotScreenContext = (props = {}) => {
       direction,
     ),
   };
+
+  if (phone) {
+    // The desktop panel name when the page has one; the bar chart and Cumulative Return
+    // pages do not, so the server reads the exact page from phone_page.
+    context.active_bottom_slide = MOBILE_SLIDE_TO_TARA_PANEL[phonePage] || 'unknown';
+    context.phone_page = phonePage;
+    // Tara's sheet covers the opportunity table while the user is chatting.
+    context.opportunity_table_visible = false;
+    // The AI Scores page exists only on scored markets; without this the server
+    // answers every "show AI Scores" with "not available in this view".
+    context.ai_scores_available = props.hasAIScores === true;
+  }
 
   // Keep the payload vocabulary closed even if a future refactor changes the helper.
   if (!WINDOW_PATH_STATES.includes(context.selected_window_path)) context.selected_window_path = 'unknown';

@@ -19,6 +19,7 @@ import FilteringPopup from './FilteringPopup';
 import AIScoresPopup from './AIScoresPopup';
 import TaraFormatA, { validateTaraParts } from './TaraFormatA';
 import TaraLoadingSteps from './TaraLoadingSteps';
+import { MOBILE_SLIDES_WITH_AI } from './bottomSlides';
 import './styles/Chatbot.css';
 import {
   buildChatbotScreenContext,
@@ -96,7 +97,34 @@ const botHtmlToPlainText = (html) => {
   return safe.replace(/<[^>]*>/g, '').trim();
 };
 
-const taraFailureDetail = (reason) => {
+// A Tara view action that redraws the bar chart (the first phone page). A market, list,
+// tooltip or panel-only action does not, so it must not pull the phone carousel there.
+const TARA_BAR_CHART_FIELDS = ['symbol', 'entry_date', 'days_out', 'years', 'pe_cycle', 'show_mfe', 'show_mae'];
+export const taraActionsRedrawBarChart = (actions) => Array.isArray(actions) && actions.some(action => (
+  action && action.spec && typeof action.spec === 'object'
+  && TARA_BAR_CHART_FIELDS.some(field => Object.prototype.hasOwnProperty.call(action.spec, field))
+));
+
+// What Tara says after the viewer confirms her action. The phone has one chart above the
+// chat and the table under it, so its words differ; desktop text is unchanged.
+export const taraActionConfirmation = (state, compact) => {
+  const requested = state?.requested_spec || {};
+  const symbol = state?.target?.symbol;
+  if (!compact) {
+    return state?.requires_chart_data
+      ? `${symbol ? `<b>${symbol}</b> ` : ''}pattern and seasonal graph loaded in the Wave Viewer.`
+      : (requested.published_list ? 'Securities list selected in the dropdown.'
+        : (requested.market ? 'Market selection updated.' : 'View settings updated.'));
+  }
+  if (state?.requires_chart_data) {
+    return symbol ? `<b>${symbol}</b> is on the chart above.` : 'It is on the chart above.';
+  }
+  if (requested.published_list) return 'List selected. The table is under this chat.';
+  if (requested.market) return 'Market switched. The table is under this chat.';
+  return 'The chart above is updated.';
+};
+
+const taraFailureDetail = (reason, compact) => {
   if (reason === 'rate_limited') return 'the chart service is temporarily rate-limited';
   if (reason === 'not_enough_data') return 'there is not enough history for that setup';
   if (reason === 'empty_or_malformed_chart_data') return 'the server returned no usable chart data';
@@ -107,7 +135,7 @@ const taraFailureDetail = (reason) => {
   if (reason === 'chart_load_timeout') return 'the chart request timed out';
   if (reason === 'network_error') return 'the chart service could not be reached';
   if (String(reason || '').startsWith('trend_')) {
-    return 'the lower seasonal graph could not be verified';
+    return compact ? 'the trend chart could not be verified' : 'the lower seasonal graph could not be verified';
   }
   if (String(reason || '').startsWith('http_')) return 'the chart service returned an error';
   return 'the chart request did not complete';
@@ -294,9 +322,10 @@ function Chatbot(props) {
   }, [messages, isLoading]);
 
   //--------------------------------------------------------------------------------------------------------
-  const displayMessage = (role, text, parts, note) => {
+  const displayMessage = (role, text, parts, note, extra) => {
     const msg = { role, text };
     if (parts && validateTaraParts(parts)) { msg.parts = parts; if (note) msg.note = note; }
+    if (extra && extra.showTableLink) msg.showTableLink = true;
     setMessages((prev) => [...prev, msg]);
   };
 
@@ -379,14 +408,16 @@ function Chatbot(props) {
     let finalReply;
     let finalParts = null;
     let finalNote = '';
+    let showTableLink = false;
     let auditStatus;
     if (state.status === 'succeeded') {
       const requested = state.requested_spec || {};
       const symbol = state.target?.symbol;
-      const confirmation = state.requires_chart_data
-        ? `${symbol ? `<b>${symbol}</b> ` : ''}pattern and seasonal graph loaded in the Wave Viewer.`
-        : (requested.published_list ? 'Securities list selected in the dropdown.'
-          : (requested.market ? 'Market selection updated.' : 'View settings updated.'));
+      const confirmation = taraActionConfirmation(state, props.compact === true);
+      // Phone: a market or list change shows in the table, which Tara's sheet covers.
+      showTableLink = props.compact === true && !state.requires_chart_data
+        && Boolean(requested.published_list || requested.market)
+        && typeof props.SetTaraSheetOpen === 'function';
       finalReply = `${pendingViewTransaction.reply || ''}${pendingViewTransaction.reply ? '<br><br>' : ''}${confirmation}`;
       finalParts = pendingViewTransaction.replyParts || null;
       finalNote = confirmation;
@@ -399,7 +430,7 @@ function Chatbot(props) {
         : []);
     } else {
       const symbol = state.target?.symbol;
-      const detail = taraFailureDetail(state.reason);
+      const detail = taraFailureDetail(state.reason, props.compact === true);
       finalReply = taraTrendFailureHasPrimaryData(state)
         ? (
           `The pattern data for${symbol ? ` <b>${symbol}</b>` : ' that view'} arrived, `
@@ -424,7 +455,7 @@ function Chatbot(props) {
       reason: state.reason || '',
       displayedResponse: plainReply,
     };
-    displayMessage('bot', finalReply, finalParts, finalNote);
+    displayMessage('bot', finalReply, finalParts, finalNote, { showTableLink });
     setHistory([
       ...pendingViewTransaction.updatedHistory,
       { role: 'assistant', content: plainReply },
@@ -610,6 +641,9 @@ function Chatbot(props) {
       opp_table_pe_cycle: props.PEselected || 'cons',
       analysis_report: opts.analysisReport || props.activeAnalysisReport || null,
       token: token,
+      // Phone sheet only: the server shapes and words the answer for a phone. Desktop
+      // sends no surface, so its request and its answers are unchanged.
+      ...(props.compact ? { surface: 'phone' } : {}),
     };
 
     setIsLoading(true);
@@ -643,6 +677,11 @@ function Chatbot(props) {
         // Tara -> Ask a Question: a what-if study opens the Study screen with the text.
         const studyText = data.open_study && typeof data.open_study.text === 'string' ? data.open_study.text : '';
         if (studyText && typeof props.OpenStudyQuestion === 'function') props.OpenStudyQuestion(studyText);
+        // Phone only: "show the bar chart" / "show cumulative return" name a chart page
+        // that has no desktop panel. Tara's answer carries the page; swipe to it.
+        const phonePage = props.compact && typeof data.phone_page === 'string'
+          && MOBILE_SLIDES_WITH_AI.includes(data.phone_page) ? data.phone_page : '';
+        if (phonePage && typeof props.chartTo === 'function') props.chartTo(phonePage);
         // Auto-open popups: check LLM response first, then fall back to keyword matching on the user question
         const hasAction = reply.includes('data-action=');
         const hasMFEMAEViewAction = Array.isArray(data.actions) && data.actions.some(action => (
@@ -666,7 +705,7 @@ function Chatbot(props) {
           if (reply.includes('data-action="open-years-popup"')) setShowYearsRangePopup(true);
           if (reply.includes('data-action="open-filtering-popup"')) setShowFilteringPopup(true);
           if (reply.includes('data-action="open-aiscores-popup"')) setShowAIScoresPopup(true);
-        } else if (!hasMFEMAEViewAction && !opts.guided && !data.reply_parts
+        } else if (!hasMFEMAEViewAction && !opts.guided && !data.reply_parts && !phonePage
           && !(Array.isArray(data.actions) && data.actions.length)) {
           // A reply that already changed the screen ("open the Trend Chart") does not also
           // cover it with a help window (owner 2026-12-03).
@@ -713,9 +752,13 @@ function Chatbot(props) {
             return;
           }
           const accepted = await props.BeginTaraViewAction(viewActions, data.turn_id || '');
-          // Phone: the chart sits above the chat. A new pattern shows on the bar chart,
-          // unless Tara asked for a specific panel (MobileLayoutP handles that request).
+          // Phone: the chart sits above the chat and shows one page at a time. Anything
+          // that redraws the bar chart (a pattern, days, years, cycle, MFE/MAE) brings the
+          // bar chart into view, unless Tara asked for a specific panel (MobileLayoutP
+          // handles that request). A market, list or tooltip action changes no chart, so
+          // the user's current page stays put.
           if (props.compact && accepted?.ok && typeof props.chartTo === 'function'
+              && taraActionsRedrawBarChart(viewActions)
               && !viewActions.some(action => action.spec && action.spec.bottom_slide)) {
             props.chartTo('bar_chart');
           }
@@ -888,6 +931,7 @@ function Chatbot(props) {
     props.SetMonthsAndQtrs('Months & Qtrs');
     props.SetReportsDashVisible(false);
     props.SetSelectedSecurity(resource_group);
+    if (props.compact && typeof props.chartTo === 'function') props.chartTo('bar_chart');
   };
 
   //--------------------------------------------------------------------------------------------------------
@@ -913,6 +957,8 @@ function Chatbot(props) {
       if (isViewerCycle(nextCycle)) {
         const symbol = String(props.symbol || '').toUpperCase();
         if (symbol) pendingCycleAskRef.current = { cycle: nextCycle, symbol, at: Date.now() };
+        // Phone: the cycle redraws the bar chart, so bring that page into view.
+        if (props.compact && typeof props.chartTo === 'function') props.chartTo('bar_chart');
         window.dispatchEvent(new CustomEvent(VIEWER_CYCLE_CHANGE_EVENT, {
           detail: { cycle: nextCycle },
         }));
@@ -1101,6 +1147,16 @@ function Chatbot(props) {
             ) : (
               <div className="tara-message-body" dangerouslySetInnerHTML={{ __html: sanitizeBotHtml(msg.text) }} />
             )}
+            {msg.showTableLink && typeof props.SetTaraSheetOpen === 'function' && (
+              <button
+                type="button"
+                className="tara-show-table"
+                onClick={(event) => { event.stopPropagation(); props.SetTaraSheetOpen(false); }}
+                style={{ color: botLabelColor, borderColor: botLabelColor }}
+              >
+                Show the table
+              </button>
+            )}
           </div>
         ))}
         {isLoading && (
@@ -1109,8 +1165,11 @@ function Chatbot(props) {
         {!isLoading && guidedQuestions.length > 0 && (
           <div
             aria-label="Suggested questions for Tara"
-            className="tara-inline-ideas"
-            style={{ display: 'flex', flexWrap: 'wrap', gap: '5px', margin: '2px 0 6px' }}
+            className={props.compact ? 'tara-inline-ideas tara-inline-ideas-phone' : 'tara-inline-ideas'}
+            style={props.compact
+              // Phone: one row that scrolls sideways, so the cards never push the answer up.
+              ? { display: 'flex', flexWrap: 'nowrap', overflowX: 'auto', gap: '6px', margin: '2px 0 6px' }
+              : { display: 'flex', flexWrap: 'wrap', gap: '5px', margin: '2px 0 6px' }}
           >
             {guidedQuestions.map((question) => (
               <button
@@ -1124,7 +1183,7 @@ function Chatbot(props) {
                   cursor: 'pointer',
                   fontWeight: 600,
                   fontSize: props.compact ? '13px' : 'clamp(11px, 0.68vw, 13px)',
-                  ...(props.compact ? { padding: '6px 11px', borderRadius: '14px' } : {}),
+                  ...(props.compact ? { padding: '6px 11px', borderRadius: '14px', flex: 'none', whiteSpace: 'nowrap' } : {}),
                   color: botLabelColor,
                   backgroundColor: tc.statValueBg,
                   border: '1px solid ' + tc.inputBorder,
