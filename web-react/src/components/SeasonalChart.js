@@ -24,6 +24,8 @@ import { getTrendChartResizeTooltips } from './trendChartResizeTooltips'
 import { trendChartStartDateFor } from './startDateNudge'
 import { rightResizeDays } from './trendRightResize'
 
+// Outline + hint colour for the draggable trend window on phones.
+const TREND_DRAG_ACCENT = 'rgba(0, 220, 255, 0.9)';
 const SeasonalChart = (props) => {
 
     const currentYear = new Date().getFullYear().toString();
@@ -358,6 +360,11 @@ const SeasonalChart = (props) => {
         xMin: x0,
         xMax: x1,
         backgroundColor: tc.oppWindowBg,
+        // Phones have no hover cursor: outline the window so the trend chart reads as
+        // something to touch, unlike the look-alike price chart (owner 2026-12-05).
+        borderColor: rdd.isMobile ? TREND_DRAG_ACCENT : 'transparent',
+        borderWidth: rdd.isMobile ? 2 : 0,
+        borderDash: rdd.isMobile ? [5, 3] : [],
 
         enter(event) {
             if (debug_events) console.log('event:annotation:enter');
@@ -1036,13 +1043,13 @@ const SeasonalChart = (props) => {
 
             {/* these divs are for interactive resizing of the opp windows */}
             {/* noselect: a drag that starts a text selection turns the next drag into a native drag-and-drop with no mouseup */}
-            <div ref={ref} className="seasonal-opp noselect" style={oppDivStyle} >
+            <div ref={ref} className="seasonal-opp noselect swiper-no-swiping" style={oppDivStyle} >
                 <Tippy disabled={!props.tooltipSW} placement="top-start" content={
                     <div theme="tw">{resizeTooltips.left}</div>
                 }>
                     <div
                         ref={refLeft}
-                        className="seasonal-opp-left-resizer"
+                        className="seasonal-opp-left-resizer swiper-no-swiping"
                         style={{ width: resizerWidth }}
                         aria-label="Change the wave start date"
                     />
@@ -1052,7 +1059,7 @@ const SeasonalChart = (props) => {
                 }>
                     <div
                         ref={refRight}
-                        className="seasonal-opp-right-resizer"
+                        className="seasonal-opp-right-resizer swiper-no-swiping"
                         style={{ width: resizerWidth }}
                         aria-label="Change the wave length in days"
                     />
@@ -1194,8 +1201,9 @@ const SeasonalChart = (props) => {
 
             {props.chartData.length > 0 ?
                 <div className="seasonal-scstats" style={{ height: scstatHeight, backgroundColor: 'purple' }}>
-                    <div className="seasonal-linechart" style={{ height: chartHeight, backgroundColor: UIcolors(loggedinUser, props.UITheme)['background_seasonal_chart'], borderLeft: '1px solid ' + tc.border }}>
+                    <div className="seasonal-linechart" style={{ position: 'relative', height: chartHeight, backgroundColor: UIcolors(loggedinUser, props.UITheme)['background_seasonal_chart'], borderLeft: '1px solid ' + tc.border }}>
                         <Line ref={chartRef} data={data} options={options} plugins={[watermarkPlugin]} />
+                        {rdd.isMobile && <div className="trend-drag-hint" aria-hidden="true">&#8596; Tap the dashed window, then drag its edges</div>}
                     </div>
                     <SeasonalChartStats height={statsHeight} width={statsWidth} {...props} />
                 </div>

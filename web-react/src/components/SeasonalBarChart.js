@@ -2468,6 +2468,7 @@ const SeasonalBarChart = (props) => {
     displayElement[2] = "none";
     displayElement[0] = "none"; // removed the left arrow to home
     displayElement[15] = "none"; // removed PEselection selectbox from main mobile bar
+    if (phoneControlsInHost) displayElement[12] = "none"; // the triangle is in the phone title bar instead
     navArrowSize = 30
     questionDivWidth = '9%';
     svFont = '8vw';
@@ -2673,7 +2674,14 @@ const SeasonalBarChart = (props) => {
     }
   }
   //-----------------------------------------------------------------------------------------------------------
+  // Phone portrait: MobileLayoutP owns the open state and draws the triangle in its
+  // title bar (so it is on every phone page); these controls render into its host.
+  const phoneControlsInHost = typeof props.SetPhoneControlsOpen === 'function'
   const handleLayer2Visible = () => {
+    if (phoneControlsInHost) {
+      props.SetPhoneControlsOpen(!props.phoneControlsOpen)
+      return
+    }
 
     if (secondLayerControlsOpen) {
       // displayElement[13] = 'none';
@@ -2706,7 +2714,7 @@ const SeasonalBarChart = (props) => {
 
   // this is triggered when trend chart icon is clciked on mobile portrait
   const handleSCclicked = () => {
-    if (browserH > browserW) props.chartTo(4);
+    if (browserH > browserW) props.chartTo('seasonal_chart'); // phone portrait: semantic slide name
     else props.chartTo(5);
   }
 
@@ -3470,7 +3478,9 @@ const SeasonalBarChart = (props) => {
           }
         </div>
         {/* absolute position for 2nd layer on smartphone portrait */}
-        <div className={'second-layer-parent' + (showToolbarTitles ? ' second-layer-parent--titles' : '')} style={{ display: secondLayerDisplay, top: barchartControlsHeight }}>
+        {(() => {
+          const secondLayer = (
+        <div className={'second-layer-parent' + (showToolbarTitles ? ' second-layer-parent--titles' : '')} style={{ display: phoneControlsInHost ? (props.phoneControlsOpen ? 'flex' : 'none') : secondLayerDisplay, top: barchartControlsHeight }}>
           <div className='barchart-controls-div2 tw-toolbar-control' >
             {toolbarTitle('Start date')}
             <TextBox text={props.startDate} width="9" tbBlur={handleBlur} tbEnter={handleEnter} name="date" securityTypeList2={props.securityTypeList2} selectedSecurity={props.selectedSecurity} />
@@ -3506,6 +3516,10 @@ const SeasonalBarChart = (props) => {
           {/* Phones hide the Analysis menu; Ask a Question is the one analysis built for a phone. */}
           <button type="button" className="second-layer-ask" onClick={() => { handleLayer2Visible(); setShowStudy(true) }}>Ask a Question</button>
         </div>
+          )
+          if (!phoneControlsInHost) return secondLayer
+          return props.phoneControlsHost ? ReactDOM.createPortal(secondLayer, props.phoneControlsHost) : null
+        })()}
 
 
 

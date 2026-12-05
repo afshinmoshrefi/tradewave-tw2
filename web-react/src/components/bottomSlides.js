@@ -30,22 +30,24 @@ export const supportsAIScoreSlide = market => (
 // Phone portrait carries its own carousel. Same contract as the desktop lower
 // carousel above: semantic names, so inserting the optional AI panel cannot
 // silently change where an existing chartTo() destination lands. Owner decision
-// 2026-08-17: AI Scores sit between the bar chart and the price chart.
+// 2026-12-05: the phone matches the desktop order - bar chart, then the trend
+// chart ('seasonal_chart'), Pattern Stats ('trade_detail'), AI Scores, the price
+// chart, and Cumulative Return last.
 export const MOBILE_SLIDES = Object.freeze([
   'bar_chart',
-  'price_chart',
-  'trade_detail',
-  'cumulative_return',
   'seasonal_chart',
+  'trade_detail',
+  'price_chart',
+  'cumulative_return',
 ]);
 
 export const MOBILE_SLIDES_WITH_AI = Object.freeze([
   'bar_chart',
+  'seasonal_chart',
+  'trade_detail',
   'ai_scores',
   'price_chart',
-  'trade_detail',
   'cumulative_return',
-  'seasonal_chart',
 ]);
 
 // Chart headers shared with desktop still call chartTo(0/1/2). On phone portrait

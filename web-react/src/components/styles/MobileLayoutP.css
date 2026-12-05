@@ -120,3 +120,36 @@
   border: 0; border-radius: 8px; background: rgba(255, 255, 255, 0.08); color: #fff; cursor: pointer; flex: none;
 }
 .tara-phone-sheet-body { flex: 1; min-height: 0; }
+
+/* Down triangle in the title bar: on every phone page (owner 2026-12-05). */
+.p-title-content { position: relative; }
+.p-controls-toggle {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  height: 100%;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: white;
+  cursor: pointer;
+}
+.p-controls-toggle[aria-expanded="true"] { color: cyan; }
+/* Controls drawn here by SeasonalBarChart (portal) drop over the current chart page. */
+.p-controls-host {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 30;
+}
+.p-controls-host .second-layer-parent {
+  position: relative;
+  top: 0 !important;
+}

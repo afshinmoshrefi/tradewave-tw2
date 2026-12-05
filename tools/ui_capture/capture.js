@@ -1215,6 +1215,37 @@ async function main() {
       warnings.push(`${canvasPaint.stillBlank.length} canvas(es) still blank after paint-gate retries (resize nudge did not help): ${canvasPaint.stillBlank.join(', ')} - crops covering this region may capture an empty chart`);
     }
 
+    // ---- Step 7a (optional): show one phone-portrait carousel page ----
+    // spec.phoneSlide = a semantic name ("seasonal_chart", "trade_detail", ...) matched
+    // against MobileLayoutP's data-phone-slide attributes, or a 0-based slide number.
+    // spec.phoneControlsOpen = true also taps the visible down triangle (date/days/years).
+    if (spec.phoneSlide !== undefined) {
+      if (!emulatedDevice) fail('spec.phoneSlide needs spec.device (phone portrait only)');
+      log(`showing phone slide ${spec.phoneSlide}...`);
+      const shown = await page.evaluate((want) => {
+        const root = document.querySelector('.p-top-content .swiper-container');
+        if (!root || !root.swiper) return 'no phone carousel';
+        const slides = Array.from(root.querySelectorAll('.swiper-slide'));
+        const idx = typeof want === 'number' ? want : slides.findIndex((el) => el.getAttribute('data-phone-slide') === want);
+        if (idx < 0 || idx >= slides.length) return `slide ${want} not found`;
+        root.swiper.slideTo(idx, 0);
+        return '';
+      }, spec.phoneSlide);
+      if (shown) fail('spec.phoneSlide: ' + shown);
+      await new Promise((r) => setTimeout(r, 2500));
+      if (spec.phoneControlsOpen) {
+        const opened = await page.evaluate(() => {
+          const btns = Array.from(document.querySelectorAll('[data-phone-controls-toggle]'))
+            .filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.left < window.innerWidth; });
+          if (!btns.length) return false;
+          btns[0].click();
+          return true;
+        });
+        if (!opened) fail('spec.phoneControlsOpen: no visible [data-phone-controls-toggle] on this slide');
+        await new Promise((r) => setTimeout(r, 800));
+      }
+    }
+
     // ---- Step 7b (optional): open Tara on a phone and ask one question ----
     // spec.tara = { open: true, ask?: "question", waitMs?: 60000 }. Phone portrait
     // only: Tara opens from the opp-table footer button as a sheet over the table.

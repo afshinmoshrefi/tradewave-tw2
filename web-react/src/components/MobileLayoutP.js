@@ -20,7 +20,7 @@ import WatchlistSettings from './WatchlistSettings'
 import OppNote from "./OppNote"
 import Settings from './Settings'
 import { SlSettings } from "react-icons/sl";
-import { BsListUl } from "react-icons/bs";
+import { BsListUl, BsFillCaretDownFill, BsFillCaretUpFill } from "react-icons/bs";
 import PopulatePortfolio from './PopulatePortfolio'
 import TradeInstrument from "./TradeInstrument"
 import PublishArticle from "./PublishArticle";
@@ -121,13 +121,20 @@ const MobileLayoutP = (props) => {
     useEffect(() => {
         const request = taraBottomSlideRequest
         if (!request || typeof request.turn_id !== 'string' || typeof request.slide !== 'string') return
-        const phoneSlide = { trend_chart: 'price_chart', price_chart: 'price_chart', wave_stats: 'trade_detail', ai_scores: 'ai_scores' }[request.slide]
+        const phoneSlide = { trend_chart: 'seasonal_chart', price_chart: 'price_chart', wave_stats: 'trade_detail', ai_scores: 'ai_scores' }[request.slide]
         const idx = phoneSlide ? resolveMobileSlideIndex(phoneSlide, { hasAIScores }) : -1
         const swiper = liveSwiper(props.swiper)
         if (idx < 0 || !swiper) return
         swiper.slideTo(idx)
         if (typeof reportTaraBottomSlideApplied === 'function') reportTaraBottomSlideApplied(request.turn_id, request.slide)
     }, [taraBottomSlideRequest]) // eslint-disable-line react-hooks/exhaustive-deps
+
+    // The down triangle (start date, ticker, days, years, cycle) lives in the title
+    // bar so it is on every phone page. SeasonalBarChart still owns the controls and
+    // draws them into this host with a portal; only the open state is lifted here.
+    const [phoneControlsOpen, SetPhoneControlsOpen] = useState(false)
+    const [phoneControlsHost, SetPhoneControlsHost] = useState(null)
+    const phoneControlsInTitle = rdd.isMobile && !rdd.isTablet
 
     const taraOpen = !!(props.chatbotEnabled && props.taraSheetOpen)
     // After the first open, keep Tara mounted while hidden so the chat history and
@@ -219,21 +226,42 @@ const MobileLayoutP = (props) => {
                 {loggedinUser !== '0' &&
                     <BsListUl size={14} style={{ fill: props.showWatchlistSettings ? 'cyan' : 'white', marginLeft: '8px', cursor: 'pointer' }} onClick={() => props.SetShowWatchlistSettings(true)} />
                 }
+                {phoneControlsInTitle &&
+                    <button
+                        type="button"
+                        className="p-controls-toggle"
+                        data-phone-controls-toggle
+                        aria-expanded={phoneControlsOpen}
+                        aria-label={phoneControlsOpen ? 'Hide date, days and years controls' : 'Show date, days and years controls'}
+                        onClick={() => SetPhoneControlsOpen(!phoneControlsOpen)}
+                    >
+                        {phoneControlsOpen
+                            ? <BsFillCaretUpFill size={18} aria-hidden="true" />
+                            : <BsFillCaretDownFill size={18} aria-hidden="true" />}
+                    </button>
+                }
             </div>
 
-            <div className="p-top-content" >
+            <div className="p-top-content" style={{ position: 'relative' }}>
+                {phoneControlsInTitle && <div ref={SetPhoneControlsHost} className="p-controls-host" />}
 
 
                 <Swiper onSwiper={(s) => { props.setSwiper(s); }} navigation={false} className="mySwiper" >
 
-                    <SwiperSlide>
-                        <SeasonalBarChart {...props} chartTo={chartTo} />
+                    {/* Order = bottomSlides.js MOBILE_SLIDES (owner 2026-12-05: match desktop). */}
+                    <SwiperSlide data-phone-slide="bar_chart">
+                        <SeasonalBarChart {...props} chartTo={chartTo} phoneControlsOpen={phoneControlsOpen} SetPhoneControlsOpen={phoneControlsInTitle ? SetPhoneControlsOpen : undefined} phoneControlsHost={phoneControlsHost} />
                     </SwiperSlide>
-
+                    <SwiperSlide data-phone-slide="seasonal_chart">
+                        <SeasonalChart {...props} chartTitle="Seasonal Chart" chartData={props.consolidatedSeasonalData} chartTo={chartTo} />
+                    </SwiperSlide>
+                    <SwiperSlide data-phone-slide="trade_detail">
+                        <TradeDetailMobile {...props} chartTo={chartTo} />
+                    </SwiperSlide>
                     {hasAIScores && (
-                        <SwiperSlide>
+                        <SwiperSlide data-phone-slide="ai_scores">
                             <AIScorePanel
-                            patternRecord={loadedPatternRecord(props.tradeDetailData, props.daysOut, props.barChartLongOrShort)}
+                                patternRecord={loadedPatternRecord(props.tradeDetailData, props.daysOut, props.barChartLongOrShort)}
                                 compact
                                 viewModel={props.opportunityAIState}
                                 active={true}
@@ -241,23 +269,13 @@ const MobileLayoutP = (props) => {
                             />
                         </SwiperSlide>
                     )}
-
-                    <SwiperSlide>
+                    <SwiperSlide data-phone-slide="price_chart">
                         <StockLineChart {...props} chartTo={chartTo} />
                     </SwiperSlide>
-
-                    <SwiperSlide>
-                        <TradeDetailMobile {...props} chartTo={chartTo} />
-                    </SwiperSlide>
-
-                    <SwiperSlide>
+                    <SwiperSlide data-phone-slide="cumulative_return">
                         <div className="report-div-mp">
                             <GenericLineChart {...props} chartTitle="Cumulative Return" chartData={cumulativeGrowth} chartLabels={cumulativeGrowthL} chartTo={chartTo} chartDataCompare={cumulativeGrowthCompare} />
                         </div>
-                    </SwiperSlide>
-
-                    <SwiperSlide>
-                        <SeasonalChart {...props} chartTitle="Seasonal Chart" chartData={props.consolidatedSeasonalData} chartTo={chartTo} />
                     </SwiperSlide>
 
                 </Swiper>

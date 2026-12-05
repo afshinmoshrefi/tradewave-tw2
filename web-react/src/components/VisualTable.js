@@ -212,7 +212,7 @@ const VisualTable = (props) => {
                 {Object.keys(displayedData).map((x) => {
                     const isTrend = x === 'Trend Long' || x === 'Trend Short' || x === 'Trend Alignment' || x === 'Alignment'
                     const isTrendScore = isTrend
-                    const showAvgGainTips = props.title === 'Wave Stats' && x === 'Avg Gain' && !props.tooltipSW &&
+                    const showAvgGainTips = props.title === 'Pattern Stats' && x === 'Avg Gain' && !props.tooltipSW &&
                         props.avgGainValues && props.avgGainValues.every(value => value !== undefined)
                     const shortTip = isTrend
                         ? (x === 'Trend Long' ? 'Bullish score' : x === 'Trend Short' ? 'Bearish score' : 'Trend vs trade direction') + (props.lastPriceDate ? ' as of ' + props.lastPriceDate : '')

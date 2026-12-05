@@ -224,7 +224,7 @@ const TradeDetailMobile = (props) => {
 
                     <div className="report-div-row-m" style={{ backgroundColor: darkBg }}>
 
-                        <div className="report-div-m"> <VisualTable title="Wave Stats" data={tradeReportData} filter={[4, 5, 9,17]} /> </div>
+                        <div className="report-div-m"> <VisualTable title="Pattern Stats" data={tradeReportData} filter={[4, 5, 9,17]} /> </div>
                         <div className="report-div-m">{(() => {
                             let entitled = false
                             try { entitled = jwt_decode(token).show_sr2 === 1 } catch (e) { /* No TWR without a valid entitlement. */ }
