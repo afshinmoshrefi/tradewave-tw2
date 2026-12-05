@@ -184,12 +184,24 @@ _GUIDE_KEYWORDS = (
 _GUIDE_LINK_PRESENT_RE = re.compile(r'<a\b[^>]*\bdata-action="open-[a-z]+-popup"', re.I)
 
 
-def add_guide_link(question, reply, reply_parts=None):
-    """Add one click-to-open guide link when the question names a guide's topic."""
+# Guides for a concept, not a screen part: their link still helps after an answer that
+# moved the chart ("does NVDA have seasonality and what is its MFE?" loads NVDA).
+_CONCEPT_GUIDES = frozenset(('open-sharpe-popup', 'open-trend-popup', 'open-mfemae-popup',
+                             'open-seasonal-popup', 'open-pecycle-popup', 'open-twr-popup',
+                             'open-aiscores-popup'))
+
+
+def add_guide_link(question, reply, reply_parts=None, screen_changed=False):
+    """Add one click-to-open guide link when the question names a guide's topic.
+
+    After an answer that changed the screen ("open the trend chart") only a concept
+    guide is linked, never the guide for the screen part the user just asked to see."""
     if reply_parts or not isinstance(reply, str) or not reply or _GUIDE_LINK_PRESENT_RE.search(reply):
         return reply
     q = ' %s ' % re.sub(r'[^a-z0-9+\' -]+', ' ', str(question or '').lower())
     for words, action, name in _GUIDE_KEYWORDS:
+        if screen_changed and action not in _CONCEPT_GUIDES:
+            continue
         if any(re.search(r'(?<![a-z])%s(?![a-z])' % re.escape(w), q) for w in words):
             return reply + '<br><br><a href="#" data-action="%s">Open the %s guide</a>' % (action, name)
     return reply
@@ -1678,9 +1690,7 @@ def _finalize_chat_response(user_id, turn_id, question, reply, wave_viewer,
     # Guides never open by themselves (owner 2026-12-05): an old-style "I just opened
     # the X guide for you. [reopen guide]" becomes one "Open the X guide" link.
     reply = guide_link_words(reply)
-    # Like the app's old keyword match: an answer that changed the screen gets no link.
-    if not actions and not phone_page:
-        reply = add_guide_link(question, reply, reply_parts)
+    reply = add_guide_link(question, reply, reply_parts, screen_changed=bool(actions or phone_page))
     # Every answer leaves through here, so this is where an advice-shaped question is
     # guaranteed its required disclaimer whichever path produced the reply.
     reply = normalize_reply_markup(reply)

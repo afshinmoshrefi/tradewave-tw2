@@ -614,3 +614,9 @@ def test_guide_topic_question_gets_one_open_link():
     assert chatbot.add_guide_link("what's best today?", 'x') == 'x'
     # "same" does not contain the word "mae".
     assert chatbot.add_guide_link('is it the same window?', 'x') == 'x'
+
+
+def test_guide_link_after_a_chart_change_is_for_a_concept_only():
+    q = 'does NVDA have seasonality and what is its MFE?'
+    assert 'open-mfemae-popup' in chatbot.add_guide_link(q, 'Loaded.', screen_changed=True)
+    assert chatbot.add_guide_link('open the trend chart', 'Showing.', screen_changed=True) == 'Showing.'
