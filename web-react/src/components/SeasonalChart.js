@@ -88,7 +88,8 @@ const SeasonalChart = (props) => {
     // Opening it used to need a tap, and the tap only worked when the browser also sent
     // a compatibility mousemove (Chart.js maps touchstart to mousedown, which the
     // annotation enter/leave logic ignores) - unreliable on real phones (owner 2026-12-05).
-    const overlayAlwaysOn = !!rdd.isMobile;
+    // Phones only: tablets keep the tap-to-open window and the old drag (desktop check 2026-12-05).
+    const overlayAlwaysOn = !!rdd.isMobile && !rdd.isTablet;
     const draggingRef = useRef(false);
     const lastTouchAtRef = useRef(0);
 
@@ -455,9 +456,8 @@ const SeasonalChart = (props) => {
         backgroundColor: tc.oppWindowBg,
         // Phones have no hover cursor: outline the window so the trend chart reads as
         // something to touch, unlike the look-alike price chart (owner 2026-12-05).
-        borderColor: rdd.isMobile ? TREND_DRAG_ACCENT : 'transparent',
-        borderWidth: rdd.isMobile ? 2 : 0,
-        borderDash: rdd.isMobile ? [5, 3] : [],
+        // Desktop and tablets keep the plugin's default 1px outline.
+        ...(overlayAlwaysOn ? { borderColor: TREND_DRAG_ACCENT, borderWidth: 2, borderDash: [5, 3] } : {}),
 
         enter(event) {
             if (debug_events) console.log('event:annotation:enter');
@@ -754,6 +754,7 @@ const SeasonalChart = (props) => {
             // Phones stay on the trend chart after a drag (owner 2026-12-05): the stats
             // under it update in place, and the next adjustment needs no swipe back.
             if (rdd.isMobile) props.swiper.enabled = true;
+            if (rdd.isTablet && browserH > browserW && daysChanged) props.chartTo(0); // tablets: unchanged behavior
         };
 
         // One gesture at a time: every start first drops whatever a previous gesture
@@ -1043,6 +1044,7 @@ const SeasonalChart = (props) => {
                 }
 
                 if (rdd.isMobile) props.swiper.enabled = true;
+                if (rdd.isTablet && browserH > browserW && daysChanged) props.chartTo(0); // tablets: unchanged behavior
             }
         };
 
@@ -1379,7 +1381,7 @@ const SeasonalChart = (props) => {
                     <div className="seasonal-linechart" style={{ height: chartHeight, backgroundColor: UIcolors(loggedinUser, props.UITheme)['background_seasonal_chart'], borderLeft: '1px solid ' + tc.border }}>
                         {/* Zero-height anchor: the linechart must stay unpositioned, or the canvas
                             paints over the absolute .seasonal-opp drag overlay and eats its touches. */}
-                        {rdd.isMobile && <div className="trend-drag-hint-anchor">{undoSnap
+                        {overlayAlwaysOn && <div className="trend-drag-hint-anchor">{undoSnap
                             ? <button type="button" className="trend-drag-hint trend-drag-undo" onClick={applyUndo}>Undo Change</button>
                             : <div className="trend-drag-hint" aria-hidden="true">&#8596; Drag the handles to change the dates</div>}</div>}
                         <Line ref={chartRef} data={data} options={options} plugins={[watermarkPlugin, overlayPlacementPlugin]} />
