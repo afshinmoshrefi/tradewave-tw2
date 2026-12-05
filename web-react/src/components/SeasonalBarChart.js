@@ -7,6 +7,7 @@ import TextBox from './TextBox'
 import TextBoxInc from './TextBoxInc'
 import CheckBox from './CheckBox'
 import BarChart from './BarChart'
+import { buildBarChartSeries } from './barChartSeries'
 import Tippy from '@tippyjs/react'
 import { monthsAndQtrs, monthsAndQtrsMenu, analysisActionsMenu, maxDaysOut, minDaysOut } from './Common'
 import { redirectBackFromSeasonals } from './Common'
@@ -2367,8 +2368,16 @@ const SeasonalBarChart = (props) => {
   //-----------------------------------------------------------------------------------------------------------
   const barClickStateRef = useRef({ props, rdd, browserH, browserW })
   barClickStateRef.current = { props, rdd, browserH, browserW }
+  // Phones: a tap on a bar used to throw the user onto the price chart with no warning.
+  // It now stays on the bar chart and reads out that year's bar; the price chart for
+  // the year is one deliberate tap away. Tablets and desktop keep the direct jump.
+  const [phoneBarReadout, setPhoneBarReadout] = useState(null)
   const barClicked = useCallback((year) => {
     const current = barClickStateRef.current
+    if (current.rdd.isMobile && !current.rdd.isTablet) {
+      setPhoneBarReadout(previous => (previous && previous.year === year ? null : { year }))
+      return
+    }
     current.props.SetLineChartYear(year)
 
     if (current.rdd.isMobile) {
@@ -2385,9 +2394,39 @@ const SeasonalBarChart = (props) => {
     }
   }, [])
 
+  // The readout belongs to the pattern on screen: drop it when the pattern changes,
+  // and let it clear itself so it never sits over the chart for long.
+  useEffect(() => {
+    setPhoneBarReadout(null)
+  }, [props.symbol, props.startDate, props.daysOut, props.seasonalYears, props.PEselected, props.seasonalBarChartData])
+  useEffect(() => {
+    if (!phoneBarReadout) return undefined
+    const timer = setTimeout(() => setPhoneBarReadout(null), 8000)
+    return () => clearTimeout(timer)
+  }, [phoneBarReadout])
+  // Same number the bar is drawn with (barChartSeries), never a second calculation.
+  const phoneBarReadoutValue = (() => {
+    if (!phoneBarReadout) return null
+    const series = buildBarChartSeries(props.seasonalBarChartData, { green: '', red: '' })
+    const index = series.labels.findIndex(label => String(label) === String(phoneBarReadout.year))
+    if (index < 0) return null
+    const value = series.main[index]
+    if (value === null) return null
+    const rounded = Number.parseFloat(Number(value).toFixed(2))
+    return { value: rounded, text: `${rounded > 0 ? '+' : ''}${rounded}%` }
+  })()
+  const openPhoneBarPriceChart = () => {
+    const year = phoneBarReadout && phoneBarReadout.year
+    setPhoneBarReadout(null)
+    if (year === null || year === undefined) return
+    props.SetLineChartYear(year)
+    props.chartTo(browserH > browserW ? 1 : 2)
+  }
+
   //---------------------------------------
   // dynamic styles for mobile
   //---------------------------------------
+  const isPhone = !!(rdd.isMobile && !rdd.isTablet)
   const showToolbarTitles = props.showToolbarTitles && !rdd.isMobile
   let barchartHeight = "92%"
   let barchartControlsHeight = '8%'
@@ -2653,6 +2692,13 @@ const SeasonalBarChart = (props) => {
     display: displayElement[15],
   }
   //---------------------------------------
+
+  // Phones: the MFE / MAE box itself is a 13px target. A tap anywhere on the label or
+  // its padding toggles it too; a tap on the box keeps its own native change event.
+  const phoneToggleTap = (which, checked) => (event) => {
+    if (event.target && event.target.tagName === 'INPUT') return
+    checkboxChanged({ target: { value: which, checked: !checked } })
+  }
 
   const handleForwardClick = () => {
     // props.SetLineChartYear('2020')
@@ -3293,6 +3339,11 @@ const SeasonalBarChart = (props) => {
       ? <Tippy disabled={!props.tooltipSW} placement="bottom" content={<div theme="tw">{toolbarTooltip[title]}</div>}>{heading}</Tippy>
       : heading
   }
+  // The phone controls panel had bare boxes ("consecutive" with nothing to say what it
+  // is). Each control gets a small label there; desktop keeps its own toolbar titles.
+  const phoneFieldLabel = (text) => (isPhone
+    ? <span className="second-layer-label" aria-hidden="true">{text}</span>
+    : null)
   // Best Waves keeps its "── Best Waves ──" decoration until the wide box, centered in the
   // measured slack, would have under 3px of air per side - only then drop to the compact
   // undecorated variant (owner-specified threshold). 0.07 = the 7vw wide-variant width.
@@ -3336,7 +3387,7 @@ const SeasonalBarChart = (props) => {
               {props.tooltipSW ? 'Click the Plus icon to save the Date-Range-Opportunity to your portfolio.  All saved opportunities also generate a comprehensive Web Report that can be viewed and shared.  Your portfolio can be accessed by Clicking the Opportunities Manager icon, that looks like a clipboard with a pencil' : ''}
             </div>
           }>
-            <div className="tw-toolbar-control" style={{ backgroundColor: 'transparent' }}>
+            <div className="tw-toolbar-control tw-toolbar-save" style={{ backgroundColor: 'transparent' }}>
               {toolbarTitle('Save wave')}
               <BsPlus size={icon_size_plus} style={{ fill: "white", backgroundColor: "transparent", verticalAlign: 'bottom' }} onClick={handleAddReport} />
             </div>
@@ -3464,7 +3515,7 @@ const SeasonalBarChart = (props) => {
         {/* this is for 2nd layer for smartphone portraits - rect that drops when down triangle clicked*/}
 
         {/* mobile seasonal chart icon jumps to seasonal chart quickly */}
-        <div className="tw-toolbar-control" style={{ width: SVDIVwidth, display: displayElement[14], justifyContent: 'center', backgroundColor: 'transparent' }} onClick={handleSCclicked} >
+        <div className="tw-toolbar-control tw-toolbar-trend-shortcut" style={{ width: SVDIVwidth, display: displayElement[14], justifyContent: 'center', backgroundColor: 'transparent' }} onClick={handleSCclicked} >
           {toolbarTitle('Chart')}
           <BiLineChart size={svIconSize} style={{ fill: "white" }} />
         </div>
@@ -3481,12 +3532,14 @@ const SeasonalBarChart = (props) => {
         {(() => {
           const secondLayer = (
         <div className={'second-layer-parent' + (showToolbarTitles ? ' second-layer-parent--titles' : '')} style={{ display: phoneControlsInHost ? (props.phoneControlsOpen ? 'flex' : 'none') : secondLayerDisplay, top: barchartControlsHeight }}>
-          <div className='barchart-controls-div2 tw-toolbar-control' >
+          <div className='barchart-controls-div2 tw-toolbar-control second-layer-field' >
             {toolbarTitle('Start date')}
+            {phoneFieldLabel('Start Date')}
             <TextBox text={props.startDate} width="9" tbBlur={handleBlur} tbEnter={handleEnter} name="date" securityTypeList2={props.securityTypeList2} selectedSecurity={props.selectedSecurity} />
           </div>
-          <div className='barchart-controls-div2 tw-toolbar-control' style={{ position: 'relative' }} onFocus={handleSymbolFocus} onBlur={handleSymbolBlur}>
+          <div className='barchart-controls-div2 tw-toolbar-control second-layer-field' style={{ position: 'relative' }} onFocus={handleSymbolFocus} onBlur={handleSymbolBlur}>
             {toolbarTitle('Ticker')}
+            {phoneFieldLabel('Ticker')}
             <TextBox text={props.symbol} width="5" tbBlur={handleBlur} tbEnter={handleEnter} name="symbol" syncNonce={symbolBoxSyncNonce} securityTypeList2={props.securityTypeList2} selectedSecurity={props.selectedSecurity} qparams={props.qparams} />
             {watchlistDropdownOpen && props.defaultWatchlistItems && props.defaultWatchlistItems.length > 0 &&
               <div className='watchlist-dropdown' style={{ position: 'absolute', top: '100%', left: 0, zIndex: 9000, backgroundColor: tc.panelBg, border: '1px solid ' + tc.border, maxHeight: '200px', overflowY: 'auto', minWidth: '80px', boxShadow: '0 2px 8px rgba(0,0,0,0.15)' }}>
@@ -3499,19 +3552,22 @@ const SeasonalBarChart = (props) => {
             }
           </div>
 
-          <div className='barchart-controls-div2 tw-toolbar-control' >
+          <div className='barchart-controls-div2 tw-toolbar-control second-layer-field' >
             {toolbarTitle('Days hold')}
+            {phoneFieldLabel('Days Held')}
             <SelectBox optionList={daysOutList} value={props.daysOut} suffix=" days" name="daysout" ariaLabel="Days hold" compactLabel={compactToolbarControls ? true : undefined} suppressNativeTitle={showToolbarTitles} sbChanged={selectboxChanged} />
           </div>
 
-          <div className='barchart-controls-div2 tw-toolbar-control' >
+          <div className='barchart-controls-div2 tw-toolbar-control second-layer-field' >
             {toolbarTitle('Years analyzed')}
+            {phoneFieldLabel('Years Analyzed')}
             <SelectBox optionList={includeSelectedWindowOption(seasonalYearsList, props.seasonalYears, 999)} value={props.seasonalYears} suffix=" years" name="years" ariaLabel="Years" compactLabel={compactToolbarControls ? true : undefined} suppressNativeTitle={showToolbarTitles} sbChanged={selectboxChanged} />
           </div>
           
-          <div className='barchart-controls-div2 tw-toolbar-control' >
+          <div className='barchart-controls-div2 tw-toolbar-control second-layer-field' >
             {toolbarTitle('Cycle filter')}
-            <SelectBox optionList={PEselectionList} value={props.PEselected} suffix="" name="PEselection" ariaLabel="Cycle filter" widthOverride="9.5em" compactLabel={compactToolbarControls ? true : undefined} suppressNativeTitle={showToolbarTitles} sbChanged={selectboxChanged} />
+            {phoneFieldLabel('Election Cycle')}
+            <SelectBox optionList={PEselectionList} value={props.PEselected} suffix="" name="PEselection" ariaLabel="Cycle filter" widthOverride={isPhone ? '100%' : '9.5em'} compactLabel={compactToolbarControls ? true : undefined} suppressNativeTitle={showToolbarTitles} sbChanged={selectboxChanged} />
           </div>
           {/* Phones hide the Analysis menu; Ask a Question is the one analysis built for a phone. */}
           <button type="button" className="second-layer-ask" onClick={() => { handleLayer2Visible(); setShowStudy(true) }}>Ask a Question</button>
@@ -3526,7 +3582,7 @@ const SeasonalBarChart = (props) => {
         <div className="tw-toolbar-secondary" style={{ display: "flex", alignItems: "center", height: "90%", backgroundColor: 'transparent' }}>
 
           {props.seasonalBarChartData.length > 0 &&
-            <div className='barchart-controls-div tw-toolbar-control' style={StyleLSSquare}>
+            <div className='barchart-controls-div tw-toolbar-control tw-toolbar-bias' style={StyleLSSquare}>
               {toolbarTitle('Bias')}
               <Tippy disabled={!props.tooltipSW || showToolbarTitles} placement={'bottom'} content={
                 <div theme="tw" >
@@ -3540,12 +3596,12 @@ const SeasonalBarChart = (props) => {
           }
 
 
-          <div className='barchart-controls-div tw-toolbar-control' style={StyleMFE}>
+          <div className={'barchart-controls-div tw-toolbar-control' + (isPhone ? ' tw-phone-toggle' : '')} style={StyleMFE} onClick={isPhone ? phoneToggleTap('MFE', props.showMFE) : undefined}>
             {toolbarTitle('MFE overlay')}
             <CheckBox tooltipContent={!showToolbarTitles && props.tooltipSW ? 'b,MFE: Maximum Favorable Excursion, adds the maximum level the price reached in favor of the trade as light green on bullish and light red on bearish barcharts' : ''} label="MFE" ariaLabel="MFE overlay" hideLabel={showToolbarTitles && !rdd.isMobile && (toolbarMode === 'tight' || toolbarMode === 'narrow')} cbChanged={checkboxChanged} checked={props.showMFE} />
           </div>
 
-          <div className='barchart-controls-div tw-toolbar-control' style={StyleMAE}>
+          <div className={'barchart-controls-div tw-toolbar-control' + (isPhone ? ' tw-phone-toggle' : '')} style={StyleMAE} onClick={isPhone ? phoneToggleTap('MAE', props.showMAE) : undefined}>
             {toolbarTitle('MAE overlay')}
             <CheckBox tooltipContent={!showToolbarTitles && props.tooltipSW ? 'b,MAE: Maximum Adverse Excursion, adds the maximum price reached against the trade as light red on bullish and light green on bearish barchars' : ''} label="MAE" ariaLabel="MAE overlay" hideLabel={showToolbarTitles && !rdd.isMobile && (toolbarMode === 'tight' || toolbarMode === 'narrow')} cbChanged={checkboxChanged} checked={props.showMAE} />
           </div>
@@ -3685,9 +3741,9 @@ const SeasonalBarChart = (props) => {
         </div>
 
 
-        <div className="tw-toolbar-control" style={{ width: questionDivWidth, height: '100%', display: displayElement[13], alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' }}>
+        <div className="tw-toolbar-control tw-toolbar-help" style={{ width: questionDivWidth, height: '100%', display: displayElement[13], alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' }} onClick={isPhone ? handleHelpClicked : undefined}>
           {toolbarTitle('Help')}
-          <BsQuestionCircle size={questionSize} style={{ fill: "white", transform: showToolbarTitles ? "translateY(-4px)" : undefined }} onClick={handleHelpClicked} />
+          <BsQuestionCircle size={questionSize} style={{ fill: "white", transform: showToolbarTitles ? "translateY(-4px)" : undefined }} onClick={isPhone ? undefined : handleHelpClicked} />
         </div>
 
 
@@ -3837,6 +3893,16 @@ const SeasonalBarChart = (props) => {
                 >{rangeReportLoading ? 'Building Report...' : 'View Exclusion Report'}</button>
               )}
             </div>
+          </div>
+        )}
+        {isPhone && phoneBarReadout && phoneBarReadoutValue && (
+          <div className="phone-bar-readout swiper-no-swiping" role="status">
+            <span className="phone-bar-readout__text">
+              <strong>{phoneBarReadout.year}</strong>
+              <span className={'phone-bar-readout__value' + (phoneBarReadoutValue.value < 0 ? ' is-down' : phoneBarReadoutValue.value > 0 ? ' is-up' : '')}>{phoneBarReadoutValue.text}</span>
+            </span>
+            <button type="button" className="phone-bar-readout__go" onClick={openPhoneBarPriceChart}>Price Chart</button>
+            <button type="button" className="phone-bar-readout__close" aria-label="Close" onClick={() => setPhoneBarReadout(null)}><BsX aria-hidden="true" size={20} /></button>
           </div>
         )}
         {props.seasonalBarChartData.length > 0 && (

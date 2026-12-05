@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useContext } from 'react'
+import React, { useState, useEffect, useContext, useRef } from 'react'
 import { UserContext } from './UserContext'
 import { themeColors } from './Common'
 import Tippy from '@tippyjs/react'
@@ -31,6 +31,16 @@ const TextBox = ({ tooltipContent, name, text, width, tbBlur, tbEnter, securityT
     else if (rdd.isMobile && !rdd.isTablet && browserH < browserW) { }
     else if (rdd.isMobile && rdd.isTablet && browserH > browserW) { }
     else if (rdd.isMobile && rdd.isTablet && browserH < browserW) { }
+
+    // Phones (not tablets). The start date becomes the phone's own date picker: no
+    // keyboard, no dashes to type and no "Invalid Date" dialog. Its value is always
+    // YYYY-MM-DD, which is exactly what the viewer expects.
+    const isPhone = !!(rdd.isMobile && !rdd.isTablet)
+    const phoneDate = isPhone && name === 'date'
+    const tbBlurRef = useRef(tbBlur)
+    tbBlurRef.current = tbBlur
+    const dateCommitTimer = useRef(null)
+    useEffect(() => () => clearTimeout(dateCommitTimer.current), [])
 
     //---------------------------------------------------------------------------
     useEffect(() => {
@@ -81,6 +91,21 @@ const TextBox = ({ tooltipContent, name, text, width, tbBlur, tbEnter, securityT
 
 
         if (name === 'shares' && (isNaN(event.target.value) || parseInt(event.target.value) > 10000)) return // max shares is 10000
+
+        if (phoneDate) {
+            // A picker can be cleared; an empty start date is never valid, so keep the
+            // current one. Android confirms a pick without the field losing focus, so
+            // the pick is applied shortly after the last change instead of waiting for
+            // a blur that may not come; the pause folds a quick run of changes into one.
+            const picked = event.target.value
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(picked)) return
+            SetCurText(picked)
+            clearTimeout(dateCommitTimer.current)
+            dateCommitTimer.current = setTimeout(() => {
+                if (typeof tbBlurRef.current === 'function') tbBlurRef.current({ target: { id: name, value: picked } })
+            }, 700)
+            return
+        }
 
         let tmp = event.target.value;
         if (name !== 'new_textbox') {
@@ -154,6 +179,20 @@ const TextBox = ({ tooltipContent, name, text, width, tbBlur, tbEnter, securityT
         paddingText = '2px'
     }
 
+    // Phones: the two fields of the main screen (start date, ticker) were 20px tall
+    // with ~12px text. 16px text stops iOS Safari zooming the page on focus, and the
+    // box becomes a comfortable tap target. Dialog fields keep their own box.
+    const phoneMainField = isPhone && (name === 'date' || name === 'symbol')
+    if (phoneMainField) {
+        textHeight = window.innerHeight > window.innerWidth ? '40px' : '36px'
+        textboxFontSize = '16px'
+        paddingText = '4px'
+    }
+    const handleBlur = (event) => {
+        clearTimeout(dateCommitTimer.current)
+        if (typeof tbBlur === 'function') tbBlur(event)
+    }
+
     var ttc = '';
     var ttp = 'right';
     if (tooltipContent !== undefined) {
@@ -180,12 +219,16 @@ const TextBox = ({ tooltipContent, name, text, width, tbBlur, tbEnter, securityT
 
             <div>
                 {/* <input type="text" value={curText} onBlur={tbBlur} onChange={handleOnChange} onKeyPress={tbEnter} size={width} id={name} style={{ fontSize: inputFontSize }} /> */}
-                <input type="text" value={curText} onBlur={tbBlur} onFocus={handleFocus} onChange={handleOnChange} onKeyPress={tbEnter}
+                <input type={phoneDate ? 'date' : 'text'} value={curText} onBlur={phoneDate ? handleBlur : tbBlur} onFocus={handleFocus} onChange={handleOnChange} onKeyPress={tbEnter}
                     size={isSymbol ? (parseInt(width, 10) || 5) + 2 : width}
                     id={name}
-                    className={isSymbol ? 'tw-symbol-input' + (showPulse ? ' tw-symbol-pulse' : '') : undefined}
+                    className={isSymbol ? 'tw-symbol-input' + (showPulse ? ' tw-symbol-pulse' : '') : (phoneDate ? 'tw-date-input' : undefined)}
                     placeholder={isSymbol ? 'Ticker' : undefined}
+                    {...(isPhone && isSymbol ? { autoCapitalize: 'characters', autoCorrect: 'off', autoComplete: 'off', spellCheck: false, enterKeyHint: 'go' } : {})}
+                    {...(phoneDate ? { 'aria-label': 'Start date' } : {})}
                     style={{
+                        ...(phoneMainField ? { boxSizing: 'border-box' } : {}),
+                        ...(phoneDate ? { colorScheme: UITheme === 'dark' ? 'dark' : 'light' } : {}),
                         fontWeight: isSymbol ? 'bold' : textFontWeight,
                         fontSize: textboxFontSize,
                         height: textHeight,

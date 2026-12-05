@@ -163,6 +163,19 @@
     box-sizing: border-box;
     background-color: rgba(16, 24, 110, 0.96);
 }
+/* Small label above each control of the phone controls panel (phones only render it). */
+.second-layer-label {
+    display: block;
+    margin: 0 0 3px 2px;
+    color: #c9d2f5;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: 0.02em;
+    text-align: left;
+    text-transform: none;
+    white-space: nowrap;
+}
 .second-layer-ask {
     flex: 1 1 100%;
     padding: 8px 10px;
@@ -445,4 +458,213 @@
     right: 4px;
     top: 50%;
     transform: translateY(-50%);
+}
+
+
+/* ======================================================================
+   PHONES ONLY (html.tw-phone* is set by App.js, never on desktop/tablets)
+   ====================================================================== */
+
+/* The toolbar was right-anchored and could not wrap, so anything that did not fit
+   fell off the LEFT edge: the "+" save button and the bell on a 320px phone, and
+   "+", bell, MFE/MAE and the start date on a landscape phone. It is now left-anchored,
+   takes the height its controls need (it was 12% of the chart area: 26px on a short
+   phone, under a 44px bell) and may wrap; the chart takes exactly what is left. */
+html.tw-phone .seasonal-barchart-container > .barchart-controls {
+    height: auto !important;
+    flex: 0 0 auto;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    align-content: center;
+    box-sizing: border-box;
+}
+html.tw-phone .seasonal-barchart-container > .barchart {
+    height: auto !important;
+    flex: 1 1 0;
+    min-height: 0;
+}
+html.tw-phone .barchart-controls .barchart-controls-div { height: auto; }
+
+/* ---------------- Portrait: one row of seven controls ---------------- */
+html.tw-phone-portrait .seasonal-barchart-container > .barchart-controls {
+    min-height: 48px;
+    padding: 2px 4px;
+    column-gap: 0;
+    row-gap: 2px;
+}
+/* "+" save: the icon is the click target, so the icon carries the tap padding. */
+html.tw-phone-portrait .barchart-controls .tw-toolbar-save > svg {
+    box-sizing: content-box;
+    width: 30px;
+    height: 30px;
+    padding: 7px 0;
+    cursor: pointer;
+}
+html.tw-phone-portrait .barchart-controls .tw-notify-mobile-btn { margin: 0 2px; }
+/* Date range: sized by its text (it was a fixed 16ch box) and free to shrink the gap
+   around it, so the row keeps fitting as the screen narrows. */
+html.tw-phone-portrait .barchart-controls .tw-toolbar-description {
+    flex: 1 1 auto !important;
+    min-width: 0;
+    justify-content: center !important;
+    font-size: min(max(11px, 3.2vw), 14px) !important;
+}
+html.tw-phone-portrait .barchart-controls .tw-wave-date-range--mobile {
+    width: auto !important;
+    margin-right: 0 !important;
+    padding: 3px 5px !important;
+    transform: none;
+}
+html.tw-phone-portrait .barchart-controls .tw-toolbar-trend-shortcut {
+    width: auto !important;
+    align-self: stretch;
+    align-items: center;
+    padding: 0 3px;
+    cursor: pointer;
+}
+html.tw-phone-portrait .barchart-controls .tw-toolbar-secondary { height: auto !important; align-self: stretch; }
+html.tw-phone-portrait .barchart-controls .tw-toolbar-bias { margin: 0 2px 0 4px; }
+html.tw-phone-portrait .barchart-controls .tw-toolbar-bias > div { margin-right: 0 !important; }
+/* MFE / MAE: the whole label-plus-box group is the tap target (SeasonalBarChart). */
+html.tw-phone .barchart-controls .tw-phone-toggle {
+    align-self: stretch;
+    align-items: center;
+    min-height: 40px;
+    margin: 0;
+    padding: 0 2px;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+html.tw-phone.tw-phone-portrait .barchart-controls .tw-phone-toggle input[type="checkbox"] { margin-left: 4px; }
+html.tw-phone .barchart-controls .tw-toolbar-help {
+    width: auto !important;
+    height: auto !important;
+    align-self: stretch;
+    min-width: 28px;
+    cursor: pointer;
+}
+html.tw-phone .barchart-controls .tw-toolbar-help > svg { width: 20px; height: 20px; }
+
+/* Narrow phones: give up the least important pixels first. The trend shortcut is a
+   duplicate of one swipe, so it goes before anything is allowed to wrap. */
+@media (max-width: 374px) {
+    html.tw-phone-portrait .barchart-controls .tw-toolbar-trend-shortcut { display: none !important; }
+}
+@media (max-width: 359px) {
+    html.tw-phone-portrait .seasonal-barchart-container > .barchart-controls { padding: 2px 2px; }
+    html.tw-phone-portrait .barchart-controls .tw-toolbar-save > svg { width: 26px; height: 26px; padding: 9px 0; }
+    html.tw-phone-portrait .barchart-controls .tw-notify-mobile-btn { width: 40px; height: 40px; flex-basis: 40px; margin: 0 1px; }
+    html.tw-phone.tw-phone-portrait .barchart-controls .tw-phone-toggle input[type="checkbox"] { width: 18px; height: 18px; margin-left: 3px; }
+    html.tw-phone-portrait .barchart-controls .tw-toolbar-help { min-width: 26px; }
+}
+
+/* ---------------- Landscape: every control visible, on as many rows as it takes ---------------- */
+html.tw-phone-landscape .seasonal-barchart-container > .barchart-controls {
+    min-height: 44px;
+    padding: 4px 6px;
+    gap: 4px 2px;
+}
+/* The inner group was one unbreakable row wider than the screen. Its controls now
+   belong to the toolbar's own rows and wrap one by one. */
+html.tw-phone-landscape .barchart-controls .tw-toolbar-secondary { display: contents !important; }
+html.tw-phone-landscape .barchart-controls .barchart-controls-div { min-height: 36px; align-items: center; }
+html.tw-phone-landscape .barchart-controls .tw-toolbar-trend-shortcut {
+    width: auto !important;
+    min-height: 36px;
+    align-items: center;
+    padding: 0 8px;
+    cursor: pointer;
+}
+html.tw-phone-landscape .barchart-controls .tw-toolbar-save > svg { box-sizing: content-box; padding: 2px 3px; cursor: pointer; }
+html.tw-phone-landscape .barchart-controls .tw-notify-mobile-btn { width: 40px; height: 40px; flex-basis: 40px; margin: 0 6px 0 2px; }
+html.tw-phone-landscape .barchart-controls input[type="text"] { height: 36px !important; box-sizing: border-box; }
+html.tw-phone-landscape .barchart-controls button[aria-label^="Move start"] { min-width: 30px; min-height: 36px; }
+html.tw-phone-landscape .barchart-controls .tw-toolbar-help { min-height: 36px; min-width: 40px; margin-left: auto; }
+
+/* ---------------- Phone controls panel (the down triangle) ---------------- */
+/* Opaque, so the chart no longer shows through it, and a two-column grid of labelled,
+   full-width, tap-sized controls. */
+html.tw-phone .second-layer-parent {
+    align-items: flex-end;
+    justify-content: flex-start;
+    gap: 10px 10px;
+    padding: 10px 10px 12px;
+    background-color: rgb(19, 26, 92);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.28);
+    box-shadow: 0 10px 22px rgba(0, 0, 0, 0.5);
+}
+html.tw-phone .second-layer-parent > .second-layer-field {
+    flex: 1 1 calc(50% - 10px);
+    min-width: 0;
+    text-align: left;
+}
+html.tw-phone .second-layer-parent > .second-layer-field input,
+html.tw-phone .second-layer-parent > .second-layer-field select {
+    display: block;
+    width: 100% !important;
+    height: 40px !important;
+    box-sizing: border-box;
+}
+html.tw-phone .second-layer-parent > .second-layer-field .tw-phone-select { width: 100%; }
+html.tw-phone .second-layer-parent > .second-layer-ask {
+    flex: 1 1 calc(50% - 10px);
+    min-width: 0;
+    height: 40px;
+    padding: 0 10px;
+    font-size: 15px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* ---------------- Bar tap readout (phones) ---------------- */
+.phone-bar-readout {
+    position: absolute;
+    top: 6px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 8;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    max-width: calc(100% - 12px);
+    box-sizing: border-box;
+    padding: 4px 4px 4px 12px;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    border-radius: 10px;
+    background: rgb(24, 28, 44);
+    color: #ffffff;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 15px;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+.phone-bar-readout__text { display: inline-flex; align-items: baseline; gap: 8px; }
+.phone-bar-readout__value { font-weight: 700; }
+.phone-bar-readout__value.is-up { color: #4ade80; }
+.phone-bar-readout__value.is-down { color: #f87171; }
+.phone-bar-readout__go {
+    min-height: 36px;
+    padding: 0 12px;
+    border: 1px solid rgba(255, 255, 255, 0.45);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.1);
+    color: #ffffff;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+.phone-bar-readout__close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #ffffff;
+    cursor: pointer;
 }

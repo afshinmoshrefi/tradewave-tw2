@@ -2008,6 +2008,29 @@ its own Swiper registers. INVARIANT: a layout calls into `props.swiper` only thr
 `props.swiper` so it applies once the new Swiper registers. `DesktopLayout` uses its own
 `swiperRef`.
 
+**Phone layout contract (2026-12-05, branch `fix/phone-layout`; not yet on dev).** Phone-only
+CSS hangs off classes on `<html>`: `tw-phone`, `tw-phone-portrait`, `tw-phone-landscape`.
+`App.js` sets them in a layout effect from `rdd.isMobile && !rdd.isTablet` and the SAME
+`browserH`/`browserW` state the layouts use, so a stylesheet can never disagree with the
+layout React picked. INVARIANTS: (1) never gate phone CSS on a CSS orientation or width
+query alone (it flips while the on-screen keyboard is open, and a narrow desktop window
+would match); (2) the classes are never set on desktop or tablets, so every rule under
+them is desktop-safe by construction; (3) on phones every typed field and `<select>` is
+16px (`styles/PhoneTouch.css`; iOS Safari zooms the page on focus below 16px) - a new
+phone input must not undercut it; (4) phone toolbars and table strips are left-anchored and
+may wrap (`styles/OppTable.css`, `styles/SeasonalBarChart.css` phone blocks); they take the
+height their controls need and the chart / table takes the rest via flex, so never give a
+phone strip a fixed percentage height again (that is what pushed controls off the LEFT
+edge). `SelectBox` marks main-screen selects `tw-phone-select` (content-sized, compact
+arrow); dialog selects keep their box. Phone behaviours: the start date is a native date
+picker (`TextBox name="date"`, value stays YYYY-MM-DD, applied 700 ms after the last change
+or on blur); a tap on a bar shows that year's bar value with a "Price Chart" button instead
+of jumping (`.phone-bar-readout`); Tippy tooltips are press-and-hold
+(`tippy.setDefaultProps({ touch: ['hold', 500] })`, safe because no Tippy in `src` is
+click-triggered or controlled); the footer back handler is on the arrow button only
+(`.opp-footer-back`); the floating Getting Started video button renders for portrait tablets
+only. Guards: `phoneLayout.test.js`.
+
 **Portrait vs landscape are NOT equivalent mobile experiences.** In `MobileLayoutP`,
 `OppTable` is docked permanently below the chart swiper (:203-205, both always visible
 together). In `MobileLayoutL`, `OppTable` is just slide 1 of a 6-slide swiper shared with

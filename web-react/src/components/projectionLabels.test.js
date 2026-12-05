@@ -1,6 +1,9 @@
 import {
   allAvailableYearsProjectionLabel,
+  allAvailableYearsProjectionShortLabel,
+  isProjectionLegendLabel,
   selectedWindowProjectionLabel,
+  selectedWindowProjectionShortLabel,
   shouldShowAllYearsProjectionControl,
 } from './projectionLabels'
 
@@ -19,6 +22,24 @@ describe('projection labels', () => {
 
   test('uses the singular form for one year', () => {
     expect(selectedWindowProjectionLabel(1)).toContain('1 year)')
+  })
+
+  test('phone legend labels are short and keep the year counts', () => {
+    expect(selectedWindowProjectionShortLabel('20')).toBe('Seasonal (20 yrs)')
+    expect(allAvailableYearsProjectionShortLabel(45)).toBe('Seasonal (all 45 yrs)')
+    expect(selectedWindowProjectionShortLabel(1)).toBe('Seasonal (1 yr)')
+    expect(selectedWindowProjectionShortLabel(0)).toBe('Seasonal (selected yrs)')
+    expect(allAvailableYearsProjectionShortLabel(undefined)).toBe('Seasonal (all yrs)')
+  })
+
+  test('the legend keeps the projection lines in both wordings and nothing else', () => {
+    expect(isProjectionLegendLabel(selectedWindowProjectionLabel(20))).toBe(true)
+    expect(isProjectionLegendLabel(allAvailableYearsProjectionLabel(45))).toBe(true)
+    expect(isProjectionLegendLabel(selectedWindowProjectionShortLabel(20))).toBe(true)
+    expect(isProjectionLegendLabel(allAvailableYearsProjectionShortLabel(45))).toBe(true)
+    expect(isProjectionLegendLabel('Volume')).toBe(false)
+    expect(isProjectionLegendLabel('BB Lower')).toBe(false)
+    expect(isProjectionLegendLabel(undefined)).toBe(false)
   })
 
   test('keeps the all-years control visible before its data has loaded', () => {

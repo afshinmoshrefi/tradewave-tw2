@@ -92,25 +92,49 @@ const WatchlistSettings = (props) => {
     var titleCloseDivWidth = '6%';
     var titleCenterDivWidth = '88%';
 
+    // Phones (not tablets): the dialog was 100% wide plus a 2px border each side
+    // (394px on a 390px screen), with 12-17px icons, 23-34px buttons and an 11px
+    // delete target. It now measures its border inside its width, uses the full
+    // row width, and every control is a comfortable tap target.
+    const isPhone = !!(rdd.isMobile && !rdd.isTablet)
+    var rowWidth = '80%';
+    var titleBarHeight = '8%';
+    var rowIconSize = 11;
     if (rdd.isMobile && !rdd.isTablet && browserH > browserW) {
-        DialogH = '60%';
+        DialogH = '72%';
         DialogW = '100%';
-        DialogT = '15%';
+        DialogT = '10%';
         DialogL = '0';
-        title_text_size = '4.5vw';
-        textboxWidth = 16;
-        button_height = '4vh';
-        titleCloseDivWidth = '10%';
-        titleCenterDivWidth = '80%';
+        title_text_size = 'min(max(15px, 4.5vw), 19px)';
+        textboxWidth = 14;
+        button_height = '40px';
+        titleCloseDivWidth = '48px';
+        titleCenterDivWidth = 'calc(100% - 96px)';
+        titleBarHeight = '48px';
+        rowWidth = '94%';
+        grclose_iconsize = 20;
+        icon_sizeP = 22;
+        icon_sizeE = 16;
+        icon_sizeD = 16;
+        rowIconSize = 18;
     }
     else if (rdd.isMobile && !rdd.isTablet && browserH < browserW) {
-        DialogH = '65%';
-        DialogW = '60%';
-        DialogT = '20%';
-        DialogL = '20%';
-        title_text_size = '2vw';
+        DialogH = '92%';
+        DialogW = '70%';
+        DialogT = '4%';
+        DialogL = '15%';
+        title_text_size = 'min(max(15px, 2vw), 18px)';
         textboxWidth = 17;
-        button_height = '5.5vh';
+        button_height = '36px';
+        titleCloseDivWidth = '48px';
+        titleCenterDivWidth = 'calc(100% - 96px)';
+        titleBarHeight = '40px';
+        rowWidth = '90%';
+        grclose_iconsize = 20;
+        icon_sizeP = 20;
+        icon_sizeE = 15;
+        icon_sizeD = 15;
+        rowIconSize = 18;
     }
     else if (rdd.isMobile && rdd.isTablet && browserH > browserW) {
         DialogH = '50%';
@@ -138,6 +162,7 @@ const WatchlistSettings = (props) => {
         color: tc.text,
         height: DialogH,
         width: DialogW,
+        ...(isPhone ? { boxSizing: 'border-box', fontSize: '13px' } : {}),
         ...(dragPos
             ? { position: 'fixed', top: dragPos.y, left: dragPos.x, boxShadow: '0 8px 32px rgba(0,0,0,0.35)' }
             : { top: DialogT, left: DialogL }),
@@ -767,41 +792,41 @@ const WatchlistSettings = (props) => {
     return (
         <div ref={dialogRef} style={popupDialogStyle}>
 
-            <div style={{ width: '100%', height: '8%', backgroundColor: tc.titleBar, display: 'flex', flexShrink: 0 }}>
+            <div style={{ width: '100%', height: titleBarHeight, backgroundColor: tc.titleBar, display: 'flex', flexShrink: 0 }}>
                 <div style={{ height: '100%', width: titleCloseDivWidth, backgroundColor: 'transparent' }}></div>
                 <div className='div_basic' style={{ height: '100%', width: titleCenterDivWidth, backgroundColor: 'transparent', cursor: rdd.isMobile ? 'default' : 'move' }} onMouseDown={handleTitleMouseDown}><span style={{ fontSize: title_text_size, color: tc.textOnControl }}>Watchlist Settings</span></div>
-                <div className='div_basic' onClick={() => { props.SetShowWatchlistSettings(false) }} style={{ height: '100%', width: titleCloseDivWidth, backgroundColor: tc.closeBtnBg, cursor: 'pointer' }}><GrClose size={grclose_iconsize} /></div>
+                <div className='div_basic' role="button" aria-label="Close Watchlist Settings" onClick={() => { props.SetShowWatchlistSettings(false) }} style={{ height: '100%', width: titleCloseDivWidth, backgroundColor: tc.closeBtnBg, cursor: 'pointer' }}><GrClose size={grclose_iconsize} /></div>
             </div>
 
             <div style={{ width: '100%', flex: 1, overflow: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '8px 0', colorScheme: props.UITheme === 'dark' ? 'dark' : 'light' }}>
 
                 {/* Watchlist count */}
-                <div className='div_basic' style={{ width: '80%', backgroundColor: tc.statLabelBg, height: '2.2em', borderBottom: '4px solid ' + tc.border, paddingTop: '4px', fontSize: globalTextSize, marginBottom: '8px', flexShrink: 0 }}>
+                <div className='div_basic' style={{ width: rowWidth, backgroundColor: tc.statLabelBg, height: '2.2em', borderBottom: '4px solid ' + tc.border, paddingTop: '4px', fontSize: globalTextSize, marginBottom: '8px', flexShrink: 0 }}>
                     Watchlists: {props.watchlists.length} / {props.numWatchlistsAllowed}
                 </div>
 
                 {/* Resource group selector for new watchlist */}
-                <div className='div_basic' style={{ width: '80%', height: 'auto', backgroundColor: 'transparent', marginBottom: '6px', flexShrink: 0 }}>
+                <div className='div_basic' style={{ width: rowWidth, height: 'auto', backgroundColor: 'transparent', marginBottom: '6px', flexShrink: 0 }}>
                     <div style={{ display: 'flex', justifyContent: 'right', paddingRight: '5px', alignItems: 'center', marginRight: '5px', backgroundColor: 'transparent', width: '35%' }}>
                         <span style={{ fontSize: globalTextSize, color: tc.text }}>Securities Group:</span>
                     </div>
-                    <div style={{ backgroundColor: 'transparent', width: '65%' }}>
+                    <div className={isPhone ? 'tw-wl-field' : undefined} style={{ backgroundColor: 'transparent', width: '65%' }}>
                         <SelectBox optionList={watchlistResourceList} name="wl_resource_group" value={selResourceGroup} sbChanged={resourceGroupChanged} />
                     </div>
                 </div>
 
                 {/* Add watchlist row */}
-                <div className='div_basic' style={{ width: '80%', height: 'auto', backgroundColor: 'transparent', marginBottom: '6px', flexShrink: 0 }}>
+                <div className='div_basic' style={{ width: rowWidth, height: 'auto', backgroundColor: 'transparent', marginBottom: '6px', flexShrink: 0 }}>
                     <div style={{ display: 'flex', justifyContent: 'right', paddingRight: '5px', alignItems: 'center', marginRight: '5px', backgroundColor: 'transparent', width: '50%' }}>
                         <button onClick={handleAddNew} style={{ width: '97%', height: button_height }}><BsPlus size={icon_sizeP} style={{ fill: "black", verticalAlign: "middle" }} />&nbsp;Add Watchlist</button>
                     </div>
-                    <div style={{ backgroundColor: 'transparent', width: '50%' }}>
+                    <div className={isPhone ? 'tw-wl-field' : undefined} style={{ backgroundColor: 'transparent', width: '50%' }}>
                         <TextBox name='wl_new_name' text={newText} tbBlur={handleBlur} width={textboxWidth} tbEnter={handleEnter} tooltipContent={props.tooltipSW ? 'b,Enter Watchlist Name' : ''} />
                     </div>
                 </div>
 
                 {/* Import CSV button */}
-                <div className='div_basic' style={{ width: '80%', height: 'auto', backgroundColor: 'transparent', marginBottom: '6px', flexShrink: 0 }}>
+                <div className='div_basic' style={{ width: rowWidth, height: 'auto', backgroundColor: 'transparent', marginBottom: '6px', flexShrink: 0 }}>
                     <div style={{ display: 'flex', justifyContent: 'right', paddingRight: '5px', alignItems: 'center', marginRight: '5px', backgroundColor: 'transparent', width: '50%' }}>
                         <button onClick={() => { SetCsvMode(!csvMode); if (csvMode) resetCsvImport() }} style={{ width: '97%', height: button_height }}>
                             <BsUpload size={icon_sizeE} style={{ fill: "black", verticalAlign: "middle" }} />&nbsp;{csvMode ? 'Cancel Import' : 'Import CSV'}
@@ -812,7 +837,7 @@ const WatchlistSettings = (props) => {
 
                 {/* CSV Import Panel */}
                 {csvMode && (
-                    <div style={{ width: '80%', border: '1px solid ' + tc.border, padding: '8px', marginBottom: '6px', flexShrink: 0, backgroundColor: tc.panelBg }}>
+                    <div style={{ width: rowWidth, border: '1px solid ' + tc.border, padding: '8px', marginBottom: '6px', flexShrink: 0, backgroundColor: tc.panelBg }}>
 
                         {/* Step 0: Select file */}
                         {csvStep === 0 && (
@@ -883,60 +908,64 @@ const WatchlistSettings = (props) => {
                 )}
 
                 {/* Edit/Delete + SelectBox row */}
-                <div style={{ width: '80%', backgroundColor: 'transparent', marginBottom: '6px', flexShrink: 0 }}>
+                <div style={{ width: rowWidth, backgroundColor: 'transparent', marginBottom: '6px', flexShrink: 0 }}>
                     <div className='div_basic' style={{ width: '100%', height: 'auto', backgroundColor: 'transparent' }}>
                         <div style={{ display: 'flex', justifyContent: 'right', paddingRight: '5px', alignItems: 'center', height: '100%', width: '50%', backgroundColor: 'transparent', flexDirection: 'row' }}>
                             <button onClick={handleEdit} style={{ width: '45%', marginRight: '5px', height: button_height }}><GrEdit size={icon_sizeE} style={{ fill: "black", verticalAlign: "middle" }} />&nbsp;Edit</button>
                             <button onClick={handleDelete} style={{ width: '50%', height: button_height }}><BsTrash3 size={icon_sizeD} style={{ fill: "black", verticalAlign: "middle" }} />&nbsp;Delete</button>
                         </div>
-                        <div style={{ paddingLeft: '5px', display: 'flex', justifyContent: 'left', alignItems: 'center', height: '100%', width: '50%', backgroundColor: 'transparent' }}>
+                        <div className={isPhone ? 'tw-wl-field' : undefined} style={{ paddingLeft: '5px', display: 'flex', justifyContent: 'left', alignItems: 'center', height: '100%', width: '50%', backgroundColor: 'transparent' }}>
                             <SelectBox optionList={watchlistOptions} name="watchlists" value={selWatchlist} sbChanged={watchlistChanged} />
                         </div>
                     </div>
                 </div>
 
                 {/* Default checkbox */}
-                <div style={{ width: '80%', display: 'flex', alignItems: 'center', marginBottom: '8px', fontSize: globalTextSize, flexShrink: 0 }}>
+                <div className={isPhone ? 'tw-wl-check' : undefined} style={{ width: rowWidth, display: 'flex', alignItems: 'center', marginBottom: '8px', fontSize: globalTextSize, flexShrink: 0 }}>
                     <CheckBox name="wl_default" cbChanged={handleSetDefault} checked={isDefault()} />
                     <span style={{ marginLeft: '6px', color: tc.text }}>Default Watchlist</span>
                 </div>
 
                 {/* Add to Securities List checkbox */}
-                <div style={{ width: '80%', display: 'flex', alignItems: 'center', marginBottom: '8px', fontSize: globalTextSize, flexShrink: 0 }}>
+                <div className={isPhone ? 'tw-wl-check' : undefined} style={{ width: rowWidth, display: 'flex', alignItems: 'center', marginBottom: '8px', fontSize: globalTextSize, flexShrink: 0 }}>
                     <CheckBox name="wl_add_to_securities" cbChanged={handleSetAddToSecurities} checked={isAddToSecurities()} />
                     <span style={{ marginLeft: '6px', color: tc.text }}>Add to Securities List</span>
                 </div>
 
                 {/* Message */}
-                <div style={{ width: '80%', textAlign: 'center', marginBottom: '8px', flexShrink: 0 }}>
+                <div style={{ width: rowWidth, textAlign: 'center', marginBottom: '8px', flexShrink: 0 }}>
                     <span style={{ color: msgColor, fontSize: globalTextSize }}>{message}</span>
                 </div>
 
                 {/* Symbols section */}
                 {selWatchlist !== '' && (
                     <>
-                        <div style={{ width: '80%', borderTop: '1px solid ' + tc.border, paddingTop: '8px', marginBottom: '6px', flexShrink: 0 }}>
+                        <div style={{ width: rowWidth, borderTop: '1px solid ' + tc.border, paddingTop: '8px', marginBottom: '6px', flexShrink: 0 }}>
                             <div className='div_basic' style={{ backgroundColor: tc.statLabelBg, height: '2.2em', width: '100%', borderBottom: '4px solid ' + tc.border, paddingTop: '4px', fontSize: globalTextSize }}>
                                 Symbols in {selWatchlist}: {watchlistItems.length} / {props.numWatchlistItemsAllowed}
                             </div>
                         </div>
 
                         {/* Add symbol row */}
-                        <div className='div_basic' style={{ width: '80%', height: 'auto', backgroundColor: 'transparent', marginBottom: '6px', flexShrink: 0 }}>
+                        <div className='div_basic' style={{ width: rowWidth, height: 'auto', backgroundColor: 'transparent', marginBottom: '6px', flexShrink: 0 }}>
                             <div style={{ display: 'flex', justifyContent: 'right', paddingRight: '5px', alignItems: 'center', marginRight: '5px', backgroundColor: 'transparent', width: '50%' }}>
                                 <button onClick={() => handleAddSymbol()} style={{ width: '97%', height: button_height }}><BsPlus size={icon_sizeP} style={{ fill: "black", verticalAlign: "middle" }} />&nbsp;Add Symbol</button>
                             </div>
-                            <div style={{ backgroundColor: 'transparent', width: '50%' }}>
+                            <div className={isPhone ? 'tw-wl-field' : undefined} style={{ backgroundColor: 'transparent', width: '50%' }}>
                                 <TextBox name='wl_new_symbol' text={newSymbol} tbBlur={handleSymbolBlur} width={textboxWidth} tbEnter={handleSymbolEnter} tooltipContent={props.tooltipSW ? 'b,Enter Ticker Symbol' : ''} />
                             </div>
                         </div>
 
                         {/* Symbol list */}
-                        <div style={{ width: '80%', maxHeight: '150px', overflowY: 'auto', border: '1px solid ' + tc.border, flexShrink: 0, colorScheme: props.UITheme === 'dark' ? 'dark' : 'light' }}>
+                        <div style={{ width: rowWidth, maxHeight: '150px', overflowY: 'auto', border: '1px solid ' + tc.border, flexShrink: 0, colorScheme: props.UITheme === 'dark' ? 'dark' : 'light' }}>
                             {watchlistItems.map((sym, idx) => (
-                                <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '3px 8px', fontSize: globalTextSize, color: tc.text, borderBottom: idx < watchlistItems.length - 1 ? '1px solid ' + tc.border : 'none' }}>
+                                <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '3px 8px', minHeight: isPhone ? '36px' : undefined, boxSizing: isPhone ? 'border-box' : undefined, fontSize: globalTextSize, color: tc.text, borderBottom: idx < watchlistItems.length - 1 ? '1px solid ' + tc.border : 'none' }}>
                                     <span>{sym}</span>
-                                    <BsTrash3 size={11} style={{ cursor: 'pointer', fill: tc.text, opacity: 0.6 }} onClick={() => handleDeleteSymbol(sym)} />
+                                    {isPhone
+                                        ? <button type="button" aria-label={`Remove ${sym}`} onClick={() => handleDeleteSymbol(sym)} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '44px', height: '36px', margin: '-3px -8px -3px 0', padding: 0, border: 0, background: 'transparent', cursor: 'pointer' }}>
+                                            <BsTrash3 aria-hidden="true" size={rowIconSize} style={{ fill: tc.text, opacity: 0.75 }} />
+                                        </button>
+                                        : <BsTrash3 size={11} style={{ cursor: 'pointer', fill: tc.text, opacity: 0.6 }} onClick={() => handleDeleteSymbol(sym)} />}
                                 </div>
                             ))}
                             {watchlistItems.length === 0 && (

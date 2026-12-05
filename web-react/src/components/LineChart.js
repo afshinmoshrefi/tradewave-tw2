@@ -14,7 +14,10 @@ import { BiX } from "react-icons/bi";
 import { UIcolors, themeColors } from './Common'
 import {
     allAvailableYearsProjectionLabel,
+    allAvailableYearsProjectionShortLabel,
+    isProjectionLegendLabel,
     selectedWindowProjectionLabel,
+    selectedWindowProjectionShortLabel,
 } from './projectionLabels'
 
 import annotationPlugin from "chartjs-plugin-annotation";
@@ -143,8 +146,15 @@ const LineChart = ({ showCurrentLineChart, lineChartData, smaSeedData = EMPTY_AR
 
     const { browserH, browserW, rdd, loggedinUser } = useContext(UserContext)
     const tc = useMemo(() => themeColors(UITheme), [UITheme])
-    const selectedProjectionLabel = selectedWindowProjectionLabel(seasonalYears)
-    const maxProjectionLabel = allAvailableYearsProjectionLabel(maxAvailableYears)
+    // Phones get short legend wording: the full labels ran three lines and were still
+    // clipped on a 320-430px screen. Desktop and tablets keep the full wording.
+    const phoneLegend = !!(rdd.isMobile && !rdd.isTablet)
+    const selectedProjectionLabel = phoneLegend
+        ? selectedWindowProjectionShortLabel(seasonalYears)
+        : selectedWindowProjectionLabel(seasonalYears)
+    const maxProjectionLabel = phoneLegend
+        ? allAvailableYearsProjectionShortLabel(maxAvailableYears)
+        : allAvailableYearsProjectionLabel(maxAvailableYears)
     const chartBackgroundColor = useMemo(
         () => UIcolors(loggedinUser, UITheme)['background_price_chart'],
         [loggedinUser, UITheme]
@@ -968,12 +978,12 @@ const LineChart = ({ showCurrentLineChart, lineChartData, smaSeedData = EMPTY_AR
             legend: {
                 display: true,
                 labels: {
-                    filter: (item) => item.text && (enabledMAs.some(ma => item.text === `${ma.period} ${ma.type.toUpperCase()}`) || item.text === 'BB Upper' || item.text.startsWith('Seasonal Projection')),
-                    boxWidth: 20,
+                    filter: (item) => item.text && (enabledMAs.some(ma => item.text === `${ma.period} ${ma.type.toUpperCase()}`) || item.text === 'BB Upper' || isProjectionLegendLabel(item.text)),
+                    boxWidth: phoneLegend ? 16 : 20,
                     boxHeight: 2,
-                    font: { size: axisFontSize },
+                    font: { size: phoneLegend && isMobilePortrait ? 12 : axisFontSize },
                     color: tc.tickColor,
-                    padding: 4,
+                    padding: phoneLegend ? 6 : 4,
                 },
             },
             annotation:
@@ -990,6 +1000,7 @@ const LineChart = ({ showCurrentLineChart, lineChartData, smaSeedData = EMPTY_AR
         UITheme,
         tc.tickColor,
         axisFontSize,
+        phoneLegend,
         isMobile,
         isMobilePortrait,
         ohlcMin,
