@@ -1112,9 +1112,10 @@ const SeasonalChart = (props) => {
             resizerLeft.addEventListener("touchstart", onMouseDownLeftResize, { passive: true });
         }
 
+        // No cancelPhoneJump here: the drag itself changes the props this effect
+        // depends on, so this cleanup runs right after every drag. Unmount cancels it.
         return () => {
             detachGesture();
-            cancelPhoneJump();
             if (resizeableEle) {
                 resizeableEle.removeEventListener("mouseenter", onMouseEnter);
                 resizeableEle.removeEventListener("mouseleave", onMouseLeave);
