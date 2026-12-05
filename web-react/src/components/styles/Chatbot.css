@@ -234,3 +234,14 @@
 /* Format-A list rows that carry their own load prompt. */
 .tara-fa-row-tap { cursor: pointer; }
 .tara-fa-row-tap > b { text-decoration: underline; text-underline-offset: 2px; }
+
+/* A guide link in Tara's answer ("Open the MFE/MAE guide"). Guides open only on a click
+   (owner 2026-12-05), so the link gets its own gold color to stand out from the text. */
+.tara-message-body a[data-action$="-popup"] {
+  color: #d4920f;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.tara-message-body a[data-action$="-popup"]:hover { color: #f0ad1f; }

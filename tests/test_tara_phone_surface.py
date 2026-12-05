@@ -498,7 +498,8 @@ def test_phone_prompt_tells_tara_guides_do_not_open_by_themselves():
     assert "Never say you opened" in rules
     assert "nothing opens by itself" in phone.phone_final_check({"device": "phone"})
     desktop = _text(chatbot.build_system_prompt(dict(WAVE_VIEWER), [], screen_context={"device": "desktop"}))
-    assert "GUIDES ON THE PHONE" not in desktop and "auto-open the guide" in desktop
+    assert "GUIDES ON THE PHONE" not in desktop and "Guides NEVER open by themselves" in desktop
+    assert "auto-open the guide" not in desktop and "display:none" not in desktop
     assert EM_DASH not in phone.PHONE_GUIDE_RULES
 
 
@@ -589,3 +590,14 @@ def test_sideways_list_hint_does_not_say_above():
         assert len(used_l) == len(used)
     assert "above" not in phone.LIST_TAP_HINT_LANDSCAPE
 
+
+
+def test_desktop_guide_claim_becomes_an_open_link():
+    # Owner 2026-12-05: guides never open by themselves on desktop either.
+    old = ('MFE is the best point. I just opened the MFE/MAE guide for you. '
+           '<a href="#" data-action="open-mfemae-popup" style="font-size:0.85em">[reopen guide]</a>'
+           '<span data-action="open-mfemae-popup" style="display:none"></span>')
+    out = chatbot.guide_link_words(old)
+    assert out == 'MFE is the best point. <a href="#" data-action="open-mfemae-popup">Open the MFE/MAE guide</a>'
+    assert chatbot.guide_link_words('Sharpe. I just opened the Sharpe Ratio guide for you.') == 'Sharpe.'
+    assert chatbot.guide_link_words('No guide words here.') == 'No guide words here.'

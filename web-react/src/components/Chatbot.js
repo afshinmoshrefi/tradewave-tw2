@@ -727,66 +727,9 @@ function Chatbot(props) {
         const phonePage = props.compact && typeof data.phone_page === 'string'
           && MOBILE_SLIDES_WITH_AI.includes(data.phone_page) ? data.phone_page : '';
         if (phonePage && typeof props.chartTo === 'function') props.chartTo(phonePage);
-        // Auto-open popups: check LLM response first, then fall back to keyword matching on the user question
-        const hasAction = reply.includes('data-action=');
-        const hasMFEMAEViewAction = Array.isArray(data.actions) && data.actions.some(action => (
-          action && action.type === 'set_view' && action.spec &&
-          (typeof action.spec.show_mfe === 'boolean' || typeof action.spec.show_mae === 'boolean')
-        ));
-        if (props.compact) {
-          // Phone: a guide is a full-screen desktop window. Opening it by itself covered
-          // the answer the user had just asked for; the guide link in the answer opens it
-          // on a tap instead (the server words the link for the phone).
-        } else if (hasAction) {
-          if (reply.includes('data-action="open-sharpe-popup"')) setShowSharpePopup(true);
-          if (reply.includes('data-action="open-trend-popup"')) setShowTrendPopup(true);
-          if (reply.includes('data-action="open-seasonal-popup"')) setShowSeasonalPopup(true);
-          if (reply.includes('data-action="open-trendchart-popup"')) setShowTrendChartPopup(true);
-          if (reply.includes('data-action="open-barchart-popup"')) setShowBarChartPopup(true);
-          if (reply.includes('data-action="open-projection-popup"')) setShowProjectionPopup(true);
-          if (reply.includes('data-action="open-pecycle-popup"')) setShowPECyclePopup(true);
-          if (reply.includes('data-action="open-mfemae-popup"')) setShowMFEMAEPopup(true);
-          if (reply.includes('data-action="open-twr-popup"')) setShowTWRPopup(true);
-          if (reply.includes('data-action="open-watchlist-popup"')) setShowWatchlistPopup(true);
-          if (reply.includes('data-action="open-opptable-popup"')) setShowOppTablePopup(true);
-          if (reply.includes('data-action="open-gettingstarted-popup"')) setShowGettingStartedPopup(true);
-          if (reply.includes('data-action="open-daysout-popup"')) setShowDaysOutPopup(true);
-          if (reply.includes('data-action="open-years-popup"')) setShowYearsRangePopup(true);
-          if (reply.includes('data-action="open-filtering-popup"')) setShowFilteringPopup(true);
-          if (reply.includes('data-action="open-aiscores-popup"')) setShowAIScoresPopup(true);
-        } else if (!hasMFEMAEViewAction && !opts.guided && !data.reply_parts && !phonePage
-          && !(Array.isArray(data.actions) && data.actions.length)) {
-          // A reply that already changed the screen ("open the Trend Chart") does not also
-          // cover it with a help window (owner 2026-12-03).
-          // Guided cards and format-A answers never auto-open a help popup (owner 2026-12-03:
-          // "Study CL" says "seasonal pattern" and covered the chart with the help window).
-          // Fallback: match user question keywords to auto-open the most relevant popup
-          const q = text.toLowerCase();
-          const popupKeywordMap = [
-            { keywords: ['getting started', 'new here', "i'm new", 'i am new', 'teach me', 'how do i use', 'walk me through', 'where do i start', 'tour'], setter: setShowGettingStartedPopup },
-            { keywords: ['sharpe ratio', 'sharpe', 'what is sr', 'risk adjusted'], setter: setShowSharpePopup },
-            { keywords: ['trend score', 'trend long', 'trend short', 'what is tl', 'what is ts'], setter: setShowTrendPopup },
-            { keywords: ['seasonality', 'seasonal pattern', 'what is seasonal', 'how seasonal'], setter: setShowSeasonalPopup },
-            { keywords: ['trend chart', 'price chart with seasonal'], setter: setShowTrendChartPopup },
-            { keywords: ['bar chart', 'year by year', 'green bars', 'red bars', 'gain loss chart'], setter: setShowBarChartPopup },
-            { keywords: ['projection', 'dashed golden', 'projected price', 'where will price'], setter: setShowProjectionPopup },
-            { keywords: ['pe cycle', 'presidential election', 'election cycle', 'midterm', 'pe+1', 'pe+2', 'pe+3'], setter: setShowPECyclePopup },
-            { keywords: ['mfe', 'mae', 'maximum favorable', 'maximum adverse', 'excursion', 'drawdown'], setter: setShowMFEMAEPopup },
-            { keywords: ['twr', 'tradewave ratio'], setter: setShowTWRPopup },
-            { keywords: ['watchlist', 'watch list', 'track stocks'], setter: setShowWatchlistPopup },
-            { keywords: ['opportunity table', 'opp table', 'how to read the table', 'what is the table'], setter: setShowOppTablePopup },
-            { keywords: ['days out', 'holding period', 'how long to hold'], setter: setShowDaysOutPopup },
-            { keywords: ['years setting', 'data depth', 'lookback', 'how many years', 'how far back'], setter: setShowYearsRangePopup },
-            { keywords: ['filter syntax', 'how to filter', 'advanced filter', 'filter the table'], setter: setShowFilteringPopup },
-            { keywords: ['ai score', 'ai column', 'ais column', 'win prob', 'predicted return', 'pred return', 'pmfe', 'predicted mfe', 'ai calibrat', 'ml score', 'machine learning'], setter: setShowAIScoresPopup },
-          ];
-          for (const entry of popupKeywordMap) {
-            if (entry.keywords.some(kw => q.includes(kw))) {
-              entry.setter(true);
-              break; // only open one popup
-            }
-          }
-        }
+        // Guides never open by themselves (owner 2026-12-05, desktop and phone): a guide
+        // covered the answer the user had just asked for. Tara ends the answer with a
+        // gold "Open the ... guide" link instead (runViewerAction opens it on a click).
         const viewActions = Array.isArray(data.actions)
           ? data.actions.filter(action => action && action.type === 'set_view')
           : [];

@@ -1073,9 +1073,7 @@ def build_trend_arrow_reply(message: Any, wave_viewer: Any) -> Optional[str]:
         "Green up = higher; red down = lower; white/gray horizontal = unchanged."
     )
     guide = (
-        'I just opened the Trend Score guide for you. <a href="#" '
-        'data-action="open-trend-popup" style="font-size:0.85em">[reopen guide]</a>'
-        '<span data-action="open-trend-popup" style="display:none"></span>'
+        '<a href="#" data-action="open-trend-popup">Open the Trend Score guide</a>'
     )
     return "<br><br>".join((first, second, legend, guide))
 
@@ -5825,9 +5823,7 @@ def build_watchlist_howto_reply(message: Any) -> Optional[str]:
         "4) Select the watchlist in the dropdown to make it active; its symbols then appear "
         "as quick picks below the symbol box.<br><br>"
         "Watchlists are a paid feature (Navigator 1 list, Analyst 10, Strategist 50). "
-        "I just opened the Watchlist guide for you. "
-        '<a href="#" data-action="open-watchlist-popup" style="font-size:0.85em">[reopen guide]</a>'
-        '<span data-action="open-watchlist-popup" style="display:none"></span>'
+        '<a href="#" data-action="open-watchlist-popup">Open the Watchlist guide</a>'
     )
 
 

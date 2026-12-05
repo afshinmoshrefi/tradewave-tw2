@@ -144,11 +144,12 @@ test.each([
   expect(chartTo).not.toHaveBeenCalled();
 });
 
-test('the bar chart guide opens for a plain desktop "bar chart" question (control)', async () => {
+test('desktop: a "bar chart" question no longer opens the guide by itself (owner 2026-12-05)', async () => {
   serverReplies(actionTurn(null, { reply: 'Each bar is one year.' }));
   renderTara({});
   ask('show me the bar chart');
-  expect(await screen.findByText(BAR_CHART_GUIDE)).toBeInTheDocument();
+  expect(await screen.findByText('Each bar is one year.')).toBeInTheDocument();
+  expect(screen.queryByText(BAR_CHART_GUIDE)).toBeNull();
 });
 
 test('phone: "show the bar chart" swipes to that page and opens no help window', async () => {
@@ -176,10 +177,14 @@ test('phone: a guide never opens by itself over the answer; its link opens it on
   expect(await screen.findByText(BAR_CHART_GUIDE)).toBeInTheDocument();
 });
 
-test('desktop: the same answer still opens its guide by itself', async () => {
-  serverReplies(actionTurn(null, { reply: 'Each bar is one year. <span data-action="open-barchart-popup" style="display:none"></span>' }));
+test('desktop: a guide opens only when its link is clicked (owner 2026-12-05)', async () => {
+  serverReplies(actionTurn(null, { reply: 'Each bar is one year. <a href="#" data-action="open-barchart-popup">Open the Bar Chart guide</a>'
+    + '<span data-action="open-barchart-popup" style="display:none"></span>' }));
   renderTara({});
   ask('explain this');
+  const link = await screen.findByText('Open the Bar Chart guide');
+  expect(screen.queryByText(BAR_CHART_GUIDE)).toBeNull();
+  fireEvent.click(link);
   expect(await screen.findByText(BAR_CHART_GUIDE)).toBeInTheDocument();
 });
 

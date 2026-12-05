@@ -146,6 +146,33 @@ from tw_events import emit as emit_event
 from year_normal import YearNormalError, format_year_normal
 from month_rank import MONTH_NAMES, MonthRankError, format_month_rank
 
+# "I just opened the Sharpe Ratio guide for you. <a data-action=X>[reopen guide]</a>
+# <span data-action=X hidden></span>": the app no longer opens a guide by itself, so the
+# claim, the "reopen" link and the hidden trigger span become one click-to-open link.
+_GUIDE_CLAIM_LINK_RE = re.compile(
+    r"\bI(?:'ve| have)?(?: just)? opened (?:the |up the )?(?P<name>[^.<]{1,60}?) guide"
+    r"(?: for you)?[.!]?\s*(?:<br\s*/?>\s*)?"
+    r"<a\b[^>]*\bdata-action=\"(?P<action>open-[a-z]+-popup)\"[^>]*>\s*\[\s*(?:re)?open guide\s*\]\s*</a>", re.I)
+_GUIDE_CLAIM_RE = re.compile(
+    r"\s*\bI(?:'ve| have)?(?: just)? opened (?:the |up the )?[^.<]{1,60}? guide(?: for you)?[.!]?", re.I)
+_HIDDEN_GUIDE_SPAN_RE = re.compile(
+    r"<span\b[^>]*\bdata-action=\"open-[a-z]+-popup\"[^>]*>\s*</span>", re.I)
+_REOPEN_LINK_TEXT_RE = re.compile(r"\[\s*reopen guide\s*\]", re.I)
+
+
+def guide_link_words(reply):
+    """Turn "I opened the X guide" wording into an "Open the X guide" link."""
+    if not isinstance(reply, str) or 'guide' not in reply:
+        return reply
+    out = _HIDDEN_GUIDE_SPAN_RE.sub('', reply)
+    out = _GUIDE_CLAIM_LINK_RE.sub(
+        lambda m: '<a href="#" data-action="%s">Open the %s guide</a>' % (
+            m.group('action'), html.escape(m.group('name').strip())), out)
+    out = _GUIDE_CLAIM_RE.sub('', out)
+    out = _REOPEN_LINK_TEXT_RE.sub('Open the guide', out)
+    return out
+
+
 STUDY_HANDOFF_REPLY = (
     "That is a what-if question, so I opened <b>Ask a Question</b> for it. "
     "It checks every past year with TradeWave's own numbers and shows the proof year by year. "
@@ -1613,6 +1640,9 @@ def _finalize_chat_response(user_id, turn_id, question, reply, wave_viewer,
         # Format-A parts are reworded and rendered again, so they still match the reply.
         # A phone held sideways also loses the upright-only words ("the chart above").
         reply, reply_parts = phone_surface_reply(reply, reply_parts, _request_phone_layout())
+    # Guides never open by themselves (owner 2026-12-05): an old-style "I just opened
+    # the X guide for you. [reopen guide]" becomes one "Open the X guide" link.
+    reply = guide_link_words(reply)
     # Every answer leaves through here, so this is where an advice-shaped question is
     # guaranteed its required disclaimer whichever path produced the reply.
     reply = normalize_reply_markup(reply)
@@ -1755,8 +1785,8 @@ def build_system_prompt(wave_viewer, opportunities, opp_table_length=None,
         "PRICING / TIERS (ground in the knowledge base): answer with the actual numbers. For a general 'how much is it / what does it cost / what are the plans' give ONE compact line per tier with its monthly price and its yearly-billed price (Explorer free; Navigator; Analyst; Strategist) plus the one thing each adds, then tradewave.ai/pricing. For a named tier give that tier's two prices and what it includes. For 'which tier for <capability>' state the specific gate from the KB: custom start dates begin at Navigator for Dow/NASDAQ/S&P; Analyst adds all U.S. stocks + ETFs and ML scoring; Strategist adds all 15 markets. For a vague 'is it free?' say yes, there is a free Explorer tier (Dow 30, top-5 results, start date locked to today) and name the lowest paid price. Use the USER PLAN block to say what the user's own plan already includes. Never invent numbers or features that are not in the knowledge base, and do not recite portfolio/watchlist limits unless asked.",
         "BLANK / ERROR / OUT-OF-SCOPE: If the message is empty or you hit a tool/rate-limit error, never dead-end - reply with one warm line offering a concrete starting move ('Want today's AI pick, a market scan, or a symbol loaded?'). Stay confident; do not expose 'system overloaded' as the whole answer. A pure KNOB command for the current view (change years to N, switch to PE+X) needs no data tool - fire update_view with only that field and state what was requested without claiming completion. A NEW SYMBOL command (load <symbol>, pull up <sym>) MUST first call analyze_symbol to resolve one real setup, then copy its exact symbol + market id + entry_date + hold_days (as days_out), plus any requested knobs, into update_view; if that read fails, do not queue a partial/stale setup and say honestly that the chart was not changed. On a should-I-trade / 'does it make money' / 'is it a good trade' ask: never give a buy, sell, long, or short verdict. State the exact historical direction and evidence, distinguish it from today's market direction and a forecast, mention losing-year or MAE risk, and append the disclaimer. Do not fire a new view action when the exact pattern is already confirmed in the viewer.",
         "FORMAT: Your output is rendered as HTML. Use <br> for line breaks. Use <b> for bold. When listing items, put each on its own line with <br> between them, INCLUDING a <br> after the LAST item; then put any closing sentence or question (e.g. 'Want me to pull one up?') on its own line after a <br><br> - never let it run onto the last list item. Never output a wall of text with no line breaks. NEVER use the em-dash character (—) anywhere in a reply - write ' - ' (spaced hyphen) instead; date ranges may use the en-dash.",
-        "INFO POPUPS: When a user asks about a concept that has a guide panel, give a 1-2 sentence answer and auto-open the guide. End with: I just opened the [Name] guide for you. <a href=\"#\" data-action=\"ACTION\" style=\"font-size:0.85em\">[reopen guide]</a><span data-action=\"ACTION\" style=\"display:none\"></span> "
-        "The hidden span triggers the popup. Do NOT output the span as visible text. The [reopen guide] link must always be visible. "
+        "INFO POPUPS: When a user asks about a concept that has a guide panel, give a 1-2 sentence answer, then end with a link the user can click to open the guide, written exactly as: <a href=\"#\" data-action=\"ACTION\">Open the [Name] guide</a> "
+        "Guides NEVER open by themselves (owner 2026-12-05): never say you opened, are opening or just opened a guide, a popup or a window, and never write a hidden span. "
         "Available guides and their triggers: "
         "1) Sharpe Ratio (SR, what is sharpe, risk-adjusted) -> action: open-sharpe-popup "
         "2) Trend Score (TL, trend long, trend short, how trend is calculated) -> action: open-trend-popup "
