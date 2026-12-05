@@ -457,8 +457,13 @@ def test_tara_uses_inclusive_dates_and_strips_unknown_html_tags():
     client = CHATBOT_JS.read_text(encoding="utf-8")
     assert "timedelta(days=max(num_days - 1, 0))" in server
     assert "inclusive end date" in server
-    assert "s.replace(/<(?!\\/?(?:b|br|i|a|span|div)\\b)[^>]*>/gi, '');" in client
-    assert "s.replace(/\\sstyle\\s*=" in client
+    # 2026-12-05: the pattern-based strip moved to an allowlist rebuild in
+    # taraHtmlSanitizer.js (tables allowed, no style/on*/data-* on table tags).
+    sanitizer = (CHATBOT_JS.parent / "taraHtmlSanitizer.js").read_text(encoding="utf-8")
+    assert "import { sanitizeBotHtml } from './taraHtmlSanitizer';" in client
+    assert "const TEXT_TAGS = new Set(['b', 'br', 'i', 'a', 'span', 'div', 'small']);" in sanitizer
+    assert "const BLOCKS_REMOVED_WITH_CONTENT = 'script|style|iframe|object|embed|svg|math|link|meta';" in sanitizer
+    assert "'style'" not in sanitizer.split("const GLOBAL_ATTRS", 1)[1].split("\n", 1)[0]
 
 
 def test_retired_symbols_are_filtered_after_cache_loading():
