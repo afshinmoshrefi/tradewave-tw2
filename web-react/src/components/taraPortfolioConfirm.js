@@ -12,9 +12,12 @@ import { normalizeTaraRow } from './taraListRows';
 
 const TOKEN_RE = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 export const TARA_LISTED_ROWS_MAX = 10;
-export const TARA_SAVE_FAILED = 'The save did not go through, so nothing was saved. Try again, or use the + icon above the chart.';
+// No readable answer came back (the network dropped, a gateway error): the server may or
+// may not have saved, so the card never says "nothing was saved" on its own authority.
+export const TARA_SAVE_UNCONFIRMED = 'I could not confirm the save. Check the Portfolio Manager before trying again.';
 export const TARA_SAVE_CANCELLED = 'Cancelled. Nothing was saved.';
-// Server answers after which the same card may be tried again.
+// Server answers after which the same card may be tried again (nothing was written and
+// the server released the card).
 const RETRYABLE = new Set(['failed', 'busy']);
 
 // The server's card -> { token, title, lines, status: 'ready', result: '' } or null.
@@ -37,12 +40,20 @@ export const normalizeTaraListedRows = (raw) => (
   Array.isArray(raw) ? raw.slice(0, TARA_LISTED_ROWS_MAX).map(row => normalizeTaraRow(row)) : []
 );
 
+// The remembered list after an answer: a new list replaces it; an Add card keeps it (so
+// "now add the third one" still works); any other answer clears it, so "the second one"
+// never reaches back past an unrelated answer to an old list.
+export const nextTaraListedRows = (previous, listedRows, hasConfirmCard) => {
+  if (Array.isArray(listedRows) && listedRows.some(Boolean)) return listedRows;
+  return hasConfirmCard && Array.isArray(previous) ? previous : [];
+};
+
 // The answer of /chatbot/portfolio_add -> what the card shows next.
 // { status: 'done' | 'failed' | 'ready', result: text, saved: bool }
 export const taraPortfolioAddOutcome = (data) => {
   const body = data && typeof data === 'object' ? data : {};
   const message = typeof body.message === 'string' && body.message.trim()
-    ? body.message.trim().slice(0, 400) : TARA_SAVE_FAILED;
+    ? body.message.trim().slice(0, 400) : TARA_SAVE_UNCONFIRMED;
   if (body.ok === true) return { status: 'done', result: message, saved: body.saved === true };
   return { status: RETRYABLE.has(body.status) ? 'ready' : 'failed', result: message, saved: false };
 };

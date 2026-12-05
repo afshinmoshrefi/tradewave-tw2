@@ -2119,7 +2119,11 @@ trial days pill are hidden. The full KB platform-tagging audit
 
 **Tara and the user's portfolios (2026-12-05, TW-TASK-0041, branch `feat/tara-portfolios`).**
 Owner-approved "option A": Tara READS the saved lists and offers an ADD card; she never
-deletes, moves, renames or creates. The model is not involved and never sees portfolio data.
+deletes, moves, renames or creates. No model call is made for these turns and the stored
+records are never put in a prompt; the plain-text answer does stay in the chat history the
+app sends with later turns (the user's own data), so a later model turn can read what Tara
+printed. An account id of `0` (not signed in) or level `0` (not registered) has no
+portfolio access at all (`portfolio_access.has_access`).
 - *Where.* `appserver/appserver/portfolio_access.py` is the shared read layer (pure
   functions over the app's existing redis db2 keys `user_portfolios_<userid>` and
   `user_reports_<userid>`; identity = symbol + date + days_hold + the app's `years`
@@ -2137,7 +2141,14 @@ deletes, moves, renames or creates. The model is not involved and never sees por
   rename/create -> a pointer to the Portfolio Manager, nothing changed). Precision over
   recall: advice-shaped and how-to questions, watchlists/holdings/notes/reminders, a
   message that merely mentions a portfolio, and read questions over 14 words return None
-  and go to the normal chat path. A list name counts only when it is one of the user's
+  and go to the normal chat path. Three rules from the 2026-12-05 review, each with
+  must-fall-through tests: (1) a WHEN question is read before "is this saved?", and
+  this/that followed by week/month/year is a time, never the loaded pattern; (2) a read
+  verb counts only when bound to the list phrase ("show my lists", "what's in my X
+  list") or to the saving ("what have I saved"), "my list of <noun>" is not a list, and
+  "I saved ..." is a topic only when a pattern noun or ticker is what was saved (so
+  "I have saved up $5k, what looks good?" goes to the model); (3) a list name is only the
+  words directly between my/the and list/portfolio, with no function word in it. A list name counts only when it is one of the user's
   own; an unknown name ("my Momentum list") is answered with the real names. The KB
   section "Tara and the User's Saved Lists (Portfolios)" tells the model path what to say
   (never state list contents, never say something was saved).
@@ -2146,14 +2157,19 @@ deletes, moves, renames or creates. The model is not involved and never sees por
   pattern is a dated window, like the Portfolio Manager shows it), Monday to Sunday of
   the New York date. Each rendered line is registered with
   `tara_gateway._remember_setup_rows`, so the phone lays it out as a tappable row and a
-  tap loads it through the existing `row_load` path.
+  tap loads it through the existing `row_load` path. Reads show every stored symbol
+  (up to 32 characters, `_` allowed: NIFTY indices are 17, some crypto pairs 28); a
+  symbol outside the 15-character ViewSpec form is shown as text, is not a tap target and
+  is `null` in `listed_rows`.
 - *"This" and "the second one".* "This/it" = the pattern on the chart (the cleaned
   `wave_viewer`: market, symbol, start date, days, years, cycle; all required). "The
   second one / #2 / the last one / SYMBOL" = a row of the last list Tara showed: every
   answer that shows engine rows now returns `listed_rows` (exact setups in display order,
   from the registered lines or, for a format-A screen, the `screen:N` setups
   `tara_research._screen_parts` registers); `Chatbot.js` keeps the latest and sends it
-  back as `listed_rows` with `current_portfolio` (the list the + icon would use).
+  back as `listed_rows` with `current_portfolio` (the list the + icon would use). A new
+  list replaces the remembered one, an Add card keeps it, any other answer clears it
+  (`nextTaraListedRows`).
   Both are hints from the browser: each row is re-validated (`_clean_row_load`) and the
   pattern is verified by the engine and shown on the card before anything can be saved.
   A symbol that is neither loaded nor listed gets "load it first", never a guess.
@@ -2185,7 +2201,15 @@ deletes, moves, renames or creates. The model is not involved and never sees por
   request the + icon sends, so the record, slug, report render, quotas and activity log
   are the app's own. It then reads the record back before it says "Added". The answer is
   plain text; `saved:true` only for a new record. Each tap writes one
-  `tara_portfolio_add` line to the action audit log (no token).
+  `tara_portfolio_add` line to the action audit log (the card's `turn` id, no token).
+  "Nothing was saved" is said ONLY when known: refused before the route was called, the
+  request never left (`NOT_SENT`), or the route/limiter refused before its write (the
+  three limit answers, any 4xx); only then is the one-time id released for a retry. After
+  no answer, a 5xx or an unreadable 200 the lists are read again: record there -> "Added";
+  a NEW copy in another list (the route files under id 0 when the list was renamed
+  mid-save) -> "Saved ..., but in <list>" (`saved_elsewhere`); otherwise "I could not
+  confirm the save" (`unconfirmed`) and the id stays spent. Cancel posts
+  `{confirm, cancel:true}` and spends the id, so a cancelled card cannot be used later.
 - *Not done / limits.* No delete, move, rename, create. A list whose name contains `/`
   cannot be saved to from chat (the publish route takes the name as a path segment).
   With a trim year (`cut_off_year`) on the chart the saved Sharpe is the engine's value

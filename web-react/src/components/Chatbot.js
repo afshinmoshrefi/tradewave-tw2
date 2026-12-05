@@ -24,11 +24,12 @@ import { registerTaraChatReader, consumeRestoredTaraChat } from './taraRotationH
 import { taraRowFromElement } from './taraListRows';
 import TaraPortfolioConfirm from './TaraPortfolioConfirm';
 import {
+  nextTaraListedRows,
   normalizeTaraListedRows,
   normalizeTaraPortfolioConfirm,
   taraPortfolioAddOutcome,
   TARA_SAVE_CANCELLED,
-  TARA_SAVE_FAILED,
+  TARA_SAVE_UNCONFIRMED,
 } from './taraPortfolioConfirm';
 import { botHtmlToPlainText } from './taraPlainText';
 import './styles/Chatbot.css';
@@ -419,10 +420,22 @@ function Chatbot(props) {
           if (typeof props.SetReportsList === 'function') props.SetReportsList([]);
         }
       })
-      .catch(() => updatePortfolioConfirm(confirmToken, { status: 'ready', result: TARA_SAVE_FAILED }));
+      // No answer reached the browser: the server may have saved. Say so, and leave the
+      // card open (a second tap is safe: the server answers "already in the list" or
+      // "already used", it never writes a second copy).
+      .catch(() => updatePortfolioConfirm(confirmToken, { status: 'ready', result: TARA_SAVE_UNCONFIRMED }));
   };
   const handlePortfolioCancel = (confirmToken) => {
     updatePortfolioConfirm(confirmToken, { status: 'cancelled', result: TARA_SAVE_CANCELLED });
+    // Spend the signed confirm on the server too, so a cancelled card cannot be used
+    // afterwards. Best effort: an unreachable server leaves it to expire (15 minutes).
+    if (!confirmToken || !token) return;
+    fetch(`${asURL}/chatbot/portfolio_add`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token, confirm: confirmToken, cancel: true }),
+      keepalive: true,
+    }).catch(() => {});
   };
 
   const postActionResult = (pending, actionState, status, reason, displayedResponse) => {
@@ -768,11 +781,12 @@ function Chatbot(props) {
         if (requestGeneration !== conversationGenerationRef.current) return;
         const reply = data.reply || '';
         const nextGuidedQuestions = normalizeTaraGuidedQuestions(data.suggestions);
-        // A new list replaces the remembered one; an answer without a list keeps it.
-        const listedRows = normalizeTaraListedRows(data.listed_rows);
-        if (listedRows.some(Boolean)) listedRowsRef.current = listedRows;
         // The Add card comes from this structured field only, never from reply markup.
         const portfolioConfirm = normalizeTaraPortfolioConfirm(data.portfolio_confirm);
+        // A new list replaces the remembered one, an Add card keeps it, and any other
+        // answer clears it.
+        listedRowsRef.current = nextTaraListedRows(
+          listedRowsRef.current, normalizeTaraListedRows(data.listed_rows), !!portfolioConfirm);
         if (containsInternalToolMarkup(reply)) {
           const safeReply = (
             "I couldn't produce a valid chart action, so I haven't changed the chart. "

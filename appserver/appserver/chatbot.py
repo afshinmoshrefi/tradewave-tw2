@@ -1062,11 +1062,13 @@ def _claim_once(event_key, expires_at):
 @chatbot_bp.route("/portfolio_add", methods=["POST"])
 @check_for_token
 def chatbot_portfolio_add():
-    """The tap on Add: verify the signed confirm and save through the app's own route.
+    """The tap on Add (or Cancel): verify the signed confirm, then save through the app's
+    own route, or spend the confirm unsaved.
 
     Nothing in a chat reply can reach this by itself: it needs the user's session token
     AND a confirm token this server minted for that same user, for one exact pattern and
-    one list, at most 15 minutes ago. The body carries no pattern fields at all.
+    one list, at most 15 minutes ago. The body carries no pattern fields at all:
+    {"confirm": <token>} saves, {"confirm": <token>, "cancel": true} cancels.
     """
     data = request.get_json(silent=True)
     claims = getattr(g, 'chatbot_jwt', None) or {}
@@ -1074,6 +1076,7 @@ def chatbot_portfolio_add():
     if not isinstance(data, dict):
         return jsonify({'ok': False, 'status': 'invalid',
                         'message': 'That request could not be verified. Nothing was saved.'}), 400
+    cancel = data.get('cancel') is True
     try:
         status, body = tara_portfolios.confirm_add(
             data.get('confirm'), userid=user_id, claims=claims,
@@ -1081,13 +1084,14 @@ def chatbot_portfolio_add():
             secret=current_app.config['SECRET_KEY'], redis_db=_PORTFOLIO_REDIS,
             today=_market_today(), plan_markets=plan_scope(None).get("markets"),
             date_locked=_portfolio_date_locked, market_label=market_label,
-            claim_once=_claim_once)
+            claim_once=_claim_once, cancel=cancel)
     except Exception:
+        # The failure may have come after the app's route was called, so this does not
+        # say that nothing was saved.
         logging.exception("Tara portfolio add failed")
-        status, body = 503, {
-            'ok': False, 'status': 'failed',
-            'message': 'The save did not go through, so nothing was saved. Try again, '
-                       'or use the + icon above the chart.'}
+        status, body = 503, {'ok': False, 'status': 'unconfirmed',
+                             'message': tara_portfolios.UNCONFIRMED}
+    turn_id = body.pop('turn_id', None)             # for the audit line, not for the browser
     try:
         parent = os.path.dirname(ACTION_AUDIT_LOG)
         if parent:
@@ -1096,7 +1100,8 @@ def chatbot_portfolio_add():
             f.write(json.dumps({
                 'schema_version': 2, 'event': 'tara_portfolio_add',
                 'ts': datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
-                'user_id': str(user_id or 'unknown'), 'status': body.get('status'),
+                'turn_id': turn_id, 'user_id': str(user_id or 'unknown'),
+                'cancel': cancel, 'status': body.get('status'),
                 'saved': bool(body.get('saved')), 'http_status': status,
             }) + '\n')
     except Exception:
@@ -3402,7 +3407,9 @@ def chat():
             )
 
     # The user's own portfolios: an exact read of the saved lists, or an Add card that
-    # saves only when the user taps Add. Answered in code; the model never sees the lists.
+    # saves only when the user taps Add. Answered in code with no model call. The answer
+    # text stays in the chat history the app sends with later turns, like any other
+    # answer (it is the user's own data and a follow-up may refer to it).
     portfolio = (_portfolio_turn(incoming_data, user_message, wave_viewer, user_token, turn_id)
                  if analysis_report is None else None)
     if portfolio:

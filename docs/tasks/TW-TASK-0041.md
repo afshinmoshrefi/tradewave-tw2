@@ -28,8 +28,9 @@
 - **A deterministic route, no model tool.** Portfolio requests are classified and answered in
   code before any model call (`tara_portfolios.classify`). Reason: this codebase moved number and
   list answers to engine routes (TW-TASK-0033/0035) because model-typed rows drifted; the tool
-  loop's view-intent guards would also fight "show me my Swing list"; and it keeps the user's
-  saved data and free-text list names out of the prompt. Cost: a loosely worded question falls to
+  loop's view-intent guards would also fight "show me my Swing list"; and it keeps the stored
+  records and free-text list names out of the prompt (the printed answer does stay in the
+  chat history like any other answer, so a later model turn can read it). Cost: a loosely worded question falls to
   the normal chat path, where the KB tells Tara which plain questions work. A thin
   model-side routing tool can be added later on the same functions if recall proves too low.
 - **Reads go straight to the existing redis db2 keys** through `portfolio_access.py` (pure
@@ -61,12 +62,12 @@ an event name, `tara_portfolio_add`.
 
 ## Acceptance and Regression Checks
 
-- `tests/test_tara_portfolios.py` (101 tests): classifier positives and negatives, exact read
+- `tests/test_tara_portfolios.py` (142 tests after the review round): classifier positives and negatives, exact read
   replies, user isolation, escaping, every refusal before a card, token binding (user, expiry,
   key separation, forged and session tokens), the tap (exact publish arguments, replay, concurrent
   taps, re-checked limits, renamed and removed lists, route refusals), and the chat route plus
   `/chatbot/portfolio_add` end to end on both surfaces.
-- `web-react`: `taraPortfolioConfirm.test.js`, `Chatbot.portfolio.test.js` (22 tests): card from
+- `web-react`: `taraPortfolioConfirm.test.js`, `Chatbot.portfolio.test.js` (26 tests): card from
   the structured field only, Add posts only session + confirm, Cancel posts nothing, reply markup
   cannot draw a card or start a save, listed rows round trip, phone card.
 - Read-only probe of the running dev engine (2026-12-05, `tara_portfolios.engine_chart` +
@@ -113,4 +114,17 @@ date-locked start date; "add the second one to my Swing list" after a screen and
 ## History
 
 - 2026-12-05, Claude Code: designed, built and unit-tested on the branch; pushed for the
-  orchestrator to activate on dev.
+  orchestrator to activate on dev (a8476a0e).
+- 2026-12-05, Claude Code: independent review of a8476a0e found no security P0/P1. Fixed on the
+  same branch, each with tests: "this week/this month" read as "this pattern" (P1); chat
+  hijacks from a bare "list"/"what"/"saved"; a clause read as a list name; the false "model
+  never sees the lists" comment; a false "nothing was saved" after a timeout, 5xx or read-back
+  error (now "could not confirm", one-time id kept); the rename race (says where the record
+  landed); no portfolio access for user `0` or level `0`; long stored symbols shown in reads;
+  Cancel spends the card on the server; the `turn` claim is format-checked and written to the
+  audit line; the remembered list is cleared by an unrelated answer.
+  Not changed, noted only: the app's own `/dr_report_publish` read-modify-write race on a double
+  submit (pre-existing; Tara's one-time id keeps one card from racing itself), and
+  `tara_gateway._loopback_json` logging the `requests` exception text, which can carry the
+  request URL with its token query (pre-existing; the new portfolio calls log the exception
+  class only).

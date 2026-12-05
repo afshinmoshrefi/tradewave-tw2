@@ -4,7 +4,10 @@ Owner-approved scope (2026-12-05, "option A"):
 
   READ   "what's in my Swing list?", "which of my saved patterns start this week?",
          "is AAPL Dec 1 in any of my lists?". Answered here, in code, from the stored
-         records (portfolio_access). The model never sees portfolio data.
+         records (portfolio_access). No model call is made for these turns. The plain-text
+         answer does stay in the chat history the app sends with later turns (it is the
+         user's own data, and a follow-up may refer to it), so a later model turn can read
+         what Tara printed. The stored records themselves are never put in a prompt.
   ADD    "add this to my Swing list" / "save this" / "add the second one to Swing".
          Tara NEVER saves. This module resolves the exact pattern, checks the plan and
          the engine, and returns a signed confirm token; the chat shows a card with Add
@@ -59,7 +62,12 @@ MAX_LISTED_ROWS = 10
 READ_MAX_WORDS = 14          # a longer message is a research question, not a list lookup
 PRICING = "tradewave.ai/pricing"
 
+# A pattern Tara can load or save: the ViewSpec symbol (chatbot._validate_view_spec).
 _SYMBOL_RE = re.compile(r"[A-Z0-9.\-]{1,15}")
+# A symbol as the app stores it. The market lists go beyond the ViewSpec: 17 characters
+# for some NIFTY indices, 28 for some crypto pairs, and "_" in two Russell names. Reads
+# show every one of them; only the tap-to-load and add paths need the ViewSpec form.
+_STORED_SYMBOL_RE = re.compile(r"[A-Z0-9._\-]{1,32}")
 _MARKETS = frozenset(str(i) for i in range(17) if i not in (14, 15))
 _SHARPE_RE = re.compile(r"-?(?:\d{1,6}(?:\.\d{1,4})?|inf|nan)")
 _CYCLE_WORDS = {"pe0": "PE+0", "pe1": "PE+1", "pe2": "PE+2", "pe3": "PE+3"}
@@ -83,21 +91,35 @@ _HOWTO_RE = re.compile(
     r"^\s*(?:(?:tara[,:]?\s+)?how\s+(?:do|does|can|could|would|should|to)\b|"
     r"where\s+(?:do|can|is|are)\b|what\s+is\s+(?:a|the)\s+portfolio|what\s+does\b|"
     r"explain\b|why\b)", re.I)
+_NOUN = r"(?:patterns?|setups?|waves?|opportunit(?:y|ies)|trades?|ideas?)"
+# "my list", "my Swing list", "my saved patterns". Not "my list of questions".
+_LIST_PHRASE = (r"(?:my|the)\s+(?:[\w&'-]+\s+){0,3}?(?:" + _LISTWORD + r"\b(?!\s+of\b)"
+                r"|saved\s+" + _NOUN + r"\b)")
 _TOPIC_RE = re.compile(
-    r"\bmy\s+(?:[\w&'-]+\s+){0,3}?" + _LISTWORD + r"\b"
-    r"|\bmy\s+saved\b"
-    r"|\bsaved\s+(?:patterns?|setups?|waves?|opportunit(?:y|ies)|trades?|ideas?)\b"
-    r"|\bi(?:'ve|\s+have)?\s+(?:already\s+)?saved\b"
-    r"|\b(?:have|did)\s+i\s+(?:already\s+)?(?:saved?|add(?:ed)?)\b"
-    r"|\bdo\s+i\s+have\b[^?]{0,40}\bsaved\b"
-    r"|\b(?:is|was)\s+(?:this|it|that)\b[^?]{0,20}\bsaved\b"
+    r"\bmy\s+(?:[\w&'-]+\s+){0,3}?" + _LISTWORD + r"\b(?!\s+of\b)"
+    r"|\bsaved\s+" + _NOUN + r"\b"
+    r"|\b(?:is|was)\s+(?:this|it|that)\b(?!\s+(?:week|month|year|weekend|quarter)\b)"
+    r"[^?]{0,20}\bsaved\b"
     r"|\b(?:portfolios|lists)\s+(?:do|have|did)\s+i\b", re.I)
-_MY_LIST_NAME_RE = re.compile(
-    r"\b(?:my|the)\s+((?:[\w&'-]+\s+){1,3}?)(?:list|portfolio)\b", re.I)
+# "have I saved ...", "do I have AAPL saved": a topic only when what was saved is a
+# pattern (see _saved_verb_topic). "I have saved up $5k" is not about the lists.
+_SAVED_VERB_RE = re.compile(
+    r"\b(?:i(?:'ve|\s+have)?|have\s+i|did\s+i|do\s+i\s+have)\b(?P<middle>[^?.!,;]{0,40}?)"
+    r"\b(?:saved?|added)\b(?P<tail>[^?.!,;]*)", re.I)
+_SAVED_TAIL_OK_RE = re.compile(
+    r"(?:\s*\b(?:this|it|that|these|those|already|yet|so\s+far|before|here|now|one|any|"
+    r"anything|something|in|to|on|into|my|the|all|of|" + _LISTWORD[3:-1] + r"|" + _NOUN[3:-1]
+    + r")\b)*\s*", re.I)
+_MY_LIST_NAME_RE = re.compile(r"((?:[\w&'-]+\s+){1,3}?)(?:list|portfolio)\b", re.I)
 _GENERIC_LIST_WORDS = frozenset(
     "saved pattern patterns setup setups wave waves own current selected main default whole "
     "entire first other new trading trade stock stocks research tradewave portfolio list "
-    "opportunity opportunities same right any all of".split())
+    "opportunity opportunities same right any all".split())
+# A captured "name" with one of these in it is a clause, not a name
+# ("the stocks on my list" is not a list called "stocks on my").
+_NOT_NAME_WORDS = frozenset(
+    "a an and are as at by do does for from have i in into is it me my of on or that the "
+    "these this those to was were what which with your".split())
 _POLITE = (r"(?:(?:hey\s+)?tara[,:]?\s+)?(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+|"
            r"i\s+want\s+(?:you\s+)?to\s+|i(?:'d|\s+would)\s+like\s+(?:you\s+)?to\s+|let's\s+|"
            r"go\s+ahead\s+and\s+)?(?:please\s+)?(?:also\s+)?")
@@ -127,8 +149,11 @@ _NOT_A_LIST_TARGET_RE = re.compile(
 _CONTAINS_RE = re.compile(
     r"^\s*(?:tara[,:]?\s+)?(?:is|are|was|were|do\s+i\s+have|did\s+i|have\s+i|am\s+i)\b"
     r"|\balready\s+(?:saved|in|on|there)\b", re.I)
+# "this" / "that" as the pattern on the chart. Never "this week", "that month".
 _THIS_RE = re.compile(
-    r"\b(?:this|it|that|the\s+(?:current|loaded)\s+(?:pattern|setup|wave|one))\b", re.I)
+    r"\b(?:(?:this|that)(?!\s+(?:week|month|year|weekend|quarter|morning|afternoon|evening|"
+    r"time|season|list|portfolio)\b)|it|the\s+(?:current|loaded)\s+(?:pattern|setup|wave|one))\b",
+    re.I)
 _WHEN_START_RE = re.compile(
     r"\b(?:start(?:s|ing|ed)?|begin(?:s|ning)?|enter(?:s|ing)?|entr(?:y|ies)|kick(?:s|ing)?\s+off|"
     r"open(?:s|ing)?\s+(?:up\s+)?(?:today|tomorrow|this|next|soon)|coming\s+up|upcoming|"
@@ -143,15 +168,26 @@ _OVERVIEW_RE = re.compile(
     r"\b(?:what|which|name)\b[^?]{0,25}\b(?:portfolios|lists)\b(?:\s+(?:do|have|did)\s+i\b|\s*\??\s*$)"
     r"|\bhow\s+many\b"
     r"|^\s*(?:(?:show|list|see|view)\s+(?:me\s+)?)?(?:all\s+)?my\s+(?:portfolios|lists)\s*[.?!]*\s*$", re.I)
+# A read verb counts only when it is bound to the list phrase ("show my lists", "what's
+# in my Swing list") or to the saving ("what have I saved"). A bare "what" or "list"
+# elsewhere in the sentence is not a request to print the lists.
+_SHOW = r"(?:show|list|see|open|view|display|read|check|give\s+me|tell\s+me|pull\s+up|look\s+at)"
+_WHAT_IN = (r"what(?:'s|\s+is|\s+are|\s+do\s+i\s+have|\s+have\s+i\s+got)?\s+(?:is\s+)?"
+            r"(?:in|on|inside)")
 _READ_VERB_RE = re.compile(
-    r"\bwhat(?:'s|\s+is|\s+are|\s+do\s+i\s+have|\s+have\s+i\s+got)?\s+(?:is\s+)?(?:in|on|inside)\b"
-    r"|\bwhat\s+(?:have\s+i|did\s+i|do\s+i\s+have)\s+saved?\b"
-    r"|\bwhat\s+(?:patterns?|setups?|waves?)\b"
-    r"|\b(?:show|list|see|open|view|display|read|check)\b|\bgive\s+me\b|\btell\s+me\b"
-    r"|\bpull\s+up\b|\blook\s+at\b|\bcontents?\s+of\b|\bwhat\b", re.I)
-_SHORT_TOPIC_RE = re.compile(
-    r"^\s*(?:and\s+)?(?:(?:in\s+)?my|the)\s+(?:[\w&'-]+\s+){0,3}(?:" + _LISTWORD
-    + r"|saved\s+(?:patterns?|setups?|waves?))\s*[.?!]*\s*$", re.I)
+    r"\b" + _WHAT_IN + r"\s+(?:all\s+(?:of\s+)?)?" + _LIST_PHRASE
+    + r"|\bwhat\b[^?.!,;]{0,30}\b(?:have\s+i|did\s+i|do\s+i\s+have)\s+(?:already\s+)?saved?\b"
+    r"|\bwhat\s+" + _NOUN + r"\s+(?:are|do\s+i\s+have|have\s+i|did\s+i)\b"
+    r"|\b" + _SHOW + r"\s+(?:me\s+)?(?:(?:what(?:'s|\s+is)|everything|all|the\s+(?:"
+    r"patterns?|setups?|waves?|contents?))\s+(?:that\s+is\s+)?(?:in|on|of)\s+|of\s+)?"
+    r"(?:all\s+(?:of\s+)?)?" + _LIST_PHRASE
+    + r"|\bcontents?\s+of\s+" + _LIST_PHRASE, re.I)
+# With one of the user's OWN list names in the sentence the verb may stand anywhere.
+# ("list" only as the first word: in "my Swing list" it is the noun.)
+_READ_VERB_NAMED_RE = re.compile(
+    r"\b(?:" + _WHAT_IN + r"|" + _SHOW.replace("list|", "") + r"|contents?\s+of)\b"
+    r"|^\s*list\b", re.I)
+_SHORT_TOPIC_RE = re.compile(r"^\s*(?:and\s+)?(?:in\s+)?" + _LIST_PHRASE + r"\s*[.?!]*\s*$", re.I)
 _NOT_TICKERS = frozenset(
     "I A AI AN AM ANY ALL AND ARE AS AT DO DID FOR HAVE IN IS IT ME MY NO NOT OF ON OR THE TO "
     "US USA OK PE MFE MAE TWR TWA ETF ETFS SAVED LIST LISTS PORTFOLIO JAN FEB MAR APR MAY JUN "
@@ -191,13 +227,39 @@ def named_portfolio(text: str, portfolios: List[Mapping[str, Any]]) -> Optional[
 
 
 def _unknown_list_name(text: str) -> str:
-    """A list name the message uses that is not one of the user's ("my Momentum list")."""
+    """A list name the message uses that is not one of the user's ("my Momentum list").
 
-    for match in _MY_LIST_NAME_RE.finditer(text):
+    Only the words directly after "my"/"the" and directly before "list"/"portfolio"
+    count, and a capture with a function word in it is a clause, not a name.
+    """
+
+    for start in re.finditer(r"\b(?:my|the)\s+", text, re.I):
+        match = _MY_LIST_NAME_RE.match(text, start.end())
+        if not match:
+            continue
         words = match.group(1).split()
-        if any(word.lower() not in _GENERIC_LIST_WORDS for word in words):
+        lowered = [word.lower() for word in words]
+        if any(word in _NOT_NAME_WORDS for word in lowered):
+            continue
+        if any(word not in _GENERIC_LIST_WORDS for word in lowered):
             return " ".join(words)[:60]
     return ""
+
+
+def _saved_verb_topic(text: str, known: set) -> bool:
+    """"have I saved ..." counts as a question about the lists only when a pattern is
+    what was saved: a pattern noun or a ticker is named, or nothing follows the verb but
+    this/it/already/"to my list"."""
+
+    for match in _SAVED_VERB_RE.finditer(text):
+        around = match.group("middle") + " " + match.group("tail")
+        if re.search(r"\b(?:" + _NOUN[3:-1] + r"|" + _LISTWORD[3:-1] + r")\b", around, re.I):
+            return True
+        if _symbols_in(around, known, shouting=text.upper() == text):
+            return True
+        if _SAVED_TAIL_OK_RE.fullmatch(match.group("tail")):
+            return True
+    return False
 
 
 def _month_day(text: str) -> Optional[Tuple[int, int]]:
@@ -217,12 +279,16 @@ def _month_day(text: str) -> Optional[Tuple[int, int]]:
     return month, day
 
 
-def _symbols_in(text: str, known: set) -> List[str]:
-    """Tickers a message names: a symbol the user has (any case) or an UPPERCASE token."""
+def _symbols_in(text: str, known: set, shouting: Optional[bool] = None) -> List[str]:
+    """Tickers a message names: a symbol the user has (any case) or an UPPERCASE token.
 
-    shouting = text.upper() == text
+    In a message typed all in capitals only a symbol the user has counts.
+    """
+
+    if shouting is None:
+        shouting = text.upper() == text
     found: List[str] = []
-    for token in re.findall(r"(?<![\w.\-])[A-Za-z][A-Za-z0-9.\-]{0,14}(?![\w])", text):
+    for token in re.findall(r"(?<![\w.\-])[A-Za-z][A-Za-z0-9._\-]{0,31}(?![\w])", text):
         upper = token.upper().rstrip(".-")
         if not upper or upper in _NOT_TICKERS or upper in found:
             continue
@@ -325,27 +391,29 @@ def classify(message: Any, portfolios: List[Mapping[str, Any]],
             return None                           # "add this" names no destination
         return intent
 
-    if not (named or _TOPIC_RE.search(text)) or len(text.split()) > READ_MAX_WORDS:
+    if (not (named or _TOPIC_RE.search(text) or _saved_verb_topic(text, known))
+            or len(text.split()) > READ_MAX_WORDS):
         return None
     unknown = "" if named else _unknown_list_name(text)
     base = {"portfolio": named, "unknown_list": unknown}
+    asks = bool(_CONTAINS_RE.search(text))
+    symbols = _symbols_in(text, known)
 
-    if _CONTAINS_RE.search(text):
-        symbols = _symbols_in(text, known)
-        if symbols:
-            return {**base, "kind": "contains", "symbol": symbols[0],
-                    "month_day": _month_day(text)}
-        if _THIS_RE.search(text):
-            return {**base, "kind": "contains", "symbol": None, "month_day": None}
+    if asks and symbols:
+        return {**base, "kind": "contains", "symbol": symbols[0], "month_day": _month_day(text)}
+    # "Are any of my saved patterns starting this week?" is a WHEN question: it is read
+    # before "is this saved?", and "this week" is never "this pattern".
     when = ("active" if _WHEN_ACTIVE_RE.search(text) else
             "end" if _WHEN_END_RE.search(text) else
             "start" if _WHEN_START_RE.search(text) else "")
     if when:
         return {**base, "kind": "when", "when": when, "window_text": text}
+    if asks and _THIS_RE.search(text):
+        return {**base, "kind": "contains", "symbol": None, "month_day": None}
     if not named and not unknown and _OVERVIEW_RE.search(text):
         return {**base, "kind": "overview"}
-    if _READ_VERB_RE.search(text) or _SHORT_TOPIC_RE.match(text):
-        symbols = _symbols_in(text, known)
+    if ((_READ_VERB_NAMED_RE if named else _READ_VERB_RE).search(text)
+            or _SHORT_TOPIC_RE.match(text)):
         if symbols and not named:
             return {**base, "kind": "contains", "symbol": symbols[0],
                     "month_day": _month_day(text)}
@@ -418,8 +486,13 @@ def _row(rank: int, pattern: Mapping[str, Any], today: datetime.date,
         _esc("; ".join(pieces)))
     if show_market and label:
         line += " [%s]" % _esc(label)
+    # A symbol outside the ViewSpec form (longer than 15 characters, or with "_") is shown
+    # like any other row but cannot be loaded or added from chat: without a market the
+    # row is not a tap target and is not offered as "the second one".
+    loadable = bool(_SYMBOL_RE.fullmatch(pattern["symbol"]))
     data = {
-        "rank": rank, "symbol": pattern["symbol"], "market": pattern.get("market") or "",
+        "rank": rank, "symbol": pattern["symbol"],
+        "market": (pattern.get("market") or "") if loadable else "",
         "market_label": label, "direction": pattern.get("direction") or "",
         "entry_date": pattern["entry_date"], "days_out": pattern["days_out"],
         "end_date": pattern["end_date"], "wins": None, "n": None, "avg": None, "sharpe": "",
@@ -771,21 +844,33 @@ def engine_chart(spec: Mapping[str, Any], token: str) -> Tuple[Optional[int], Op
     return response.status_code, payload if isinstance(payload, dict) else None
 
 
+NOT_SENT = -1        # publish(): the request never left, so nothing can have been saved
+
+
 def publish(spec: Mapping[str, Any], direction: str, sharpe: str, portfolio_name: str,
             token: str) -> Tuple[Optional[int], Optional[dict]]:
-    """Save through the app's own route: the request the + icon sends, as this user."""
+    """Save through the app's own route: the request the + icon sends, as this user.
+
+    Returns (http status, body). NOT_SENT means the request never left (no engine URL,
+    no connection). None means it was sent and no answer came back (a timeout, a dropped
+    connection): the route may have saved, so the caller must look before it says
+    anything about the outcome.
+    """
 
     base = (config.appserver_url or "").rstrip("/")
     if not base or not token:
-        return None, None
+        return NOT_SENT, None
     parts = (spec["market"], spec["symbol"], spec["entry_date"], str(spec["days_out"]),
              pa.years_text(spec["pe_cycle"], spec["years"]) or "", direction, sharpe,
              portfolio_name)
     path = "/dr_report_publish/" + "/".join(quote(str(part), safe="") for part in parts)
     try:
         response = requests.post(base + path, params={"token": token}, json={}, timeout=(5, 30))
+    except requests.exceptions.ConnectTimeout:
+        log.warning("tara portfolio save: could not connect")
+        return NOT_SENT, None
     except requests.RequestException as exc:
-        log.warning("tara portfolio save failed: %s", type(exc).__name__)
+        log.warning("tara portfolio save: no answer (%s)", type(exc).__name__)
         return None, None
     try:
         payload = response.json()
@@ -877,7 +962,9 @@ def read_confirm(secret: Any, token: Any, userid: Any) -> Tuple[Optional[Dict[st
             or not isinstance(pid, int) or isinstance(pid, bool)
             or claims.get("dir") not in ("long", "short")
             or not isinstance(claims.get("sr"), str) or not _SHARPE_RE.fullmatch(claims["sr"])
-            or not re.fullmatch(r"[a-f0-9]{32}", str(claims.get("jti") or ""))):
+            or not re.fullmatch(r"[a-f0-9]{32}", str(claims.get("jti") or ""))
+            # The chat turn that made the card: recorded with the tap in the audit log.
+            or not re.fullmatch(r"[a-f0-9]{32}", str(claims.get("turn") or ""))):
         return None, "invalid"
     claims["spec"] = spec
     return claims, ""
@@ -908,7 +995,8 @@ def state(redis_db: Any, userid: Any) -> Dict[str, Any]:
     """The user's lists, saved patterns and stored-record count, read once."""
 
     records = pa.load_records(redis_db, userid)
-    patterns = [p for p in pa.saved_patterns(records) if _SYMBOL_RE.fullmatch(p["symbol"])]
+    patterns = [p for p in pa.saved_patterns(records)
+                if _STORED_SYMBOL_RE.fullmatch(p["symbol"])]
     return {"portfolios": pa.load_portfolios(redis_db, userid), "patterns": patterns,
             "record_count": len(records)}
 
@@ -963,8 +1051,9 @@ def portfolio_turn(message: Any, *, userid: Any, claims: Mapping[str, Any], toke
     """
 
     uid = pa.safe_userid(userid)
-    if uid is None or not isinstance(message, str):
-        return None
+    if uid is None or not isinstance(message, str) or not pa.has_access(
+            uid, claims.get("user_level"), bool(claims.get("is_admin"))):
+        return None                 # not signed in / not registered: no portfolio to read
     # A cheap look before any storage read: no list word, no save verb, no "saved".
     if not re.search(r"portfolio|\blists?\b|\bsaved?\b|\badd\b|\bput\b|\bkeep\b|\bstore\b|"
                      r"\bcopy\b|\bbookmark\b|\btrack\b|\b(?:delete|remove|move|rename)\b",
@@ -1042,6 +1131,15 @@ def portfolio_turn(message: Any, *, userid: Any, claims: Mapping[str, Any], toke
 # The tap on Add
 # ---------------------------------------------------------------------------
 
+UNCONFIRMED = ("I could not confirm the save. Check the Portfolio Manager before trying "
+               "again.")
+NOT_SAVED = ("The save did not go through, so nothing was saved. Try again, or use the + "
+             "icon above the chart.")
+# Answers of /dr_report_publish that are given BEFORE it writes anything.
+_REFUSED_BEFORE_WRITE = frozenset(
+    ("total_limit_reached", "daily_limit_reached", "market_not_in_plan"))
+
+
 def confirm_add(confirm_token: Any, *, userid: Any, claims: Mapping[str, Any], token: Any,
                 secret: Any, redis_db: Any, today: datetime.date,
                 plan_markets: Optional[set],
@@ -1049,18 +1147,27 @@ def confirm_add(confirm_token: Any, *, userid: Any, claims: Mapping[str, Any], t
                 market_label: Callable[[str], str],
                 claim_once: Callable[[str, int], Tuple[bool, Callable[[], None]]],
                 save: Optional[Callable[..., Tuple[Optional[int], Optional[dict]]]] = None,
+                cancel: bool = False,
                 ) -> Tuple[int, Dict[str, Any]]:
-    """Verify a tapped confirm and save it. Returns (http status, body).
+    """Verify a tapped confirm and save it (or, with ``cancel``, spend it unsaved).
 
-    body: {"ok", "status", "message"} plus "saved": True only when a new record was
-    written and read back. ``message`` is plain text (the chat shows it as text).
+    Returns (http status, body). body: {"ok", "status", "message"} plus "saved": True
+    only when a new record was written and read back, and "turn_id" (the chat turn that
+    made the card, for the audit log). ``message`` is plain text.
+
+    "Nothing was saved" is said only when that is known: the confirm was refused before
+    the app's route was called, the request never left, or the route refused before it
+    wrote. After a timeout, a 5xx or an unreadable answer the lists are read again; if
+    the record is not there the answer is "could not confirm", and the one-time id stays
+    spent so the same card cannot write a second copy later.
     """
 
     def body(ok, status, message, **extra):
         return {"ok": ok, "status": status, "message": message, **extra}
 
     uid = pa.safe_userid(userid)
-    if uid is None:
+    if uid is None or not pa.has_access(uid, claims.get("user_level"),
+                                        bool(claims.get("is_admin"))):
         return 403, body(False, "invalid", "That request could not be verified. Nothing was saved.")
     confirmed, problem = read_confirm(secret, confirm_token, uid)
     if confirmed is None:
@@ -1069,67 +1176,100 @@ def confirm_add(confirm_token: Any, *, userid: Any, claims: Mapping[str, Any], t
                              "That card has expired. Ask me again and I will make a new one. "
                              "Nothing was saved.")
         return 400, body(False, "invalid", "That request could not be verified. Nothing was saved.")
+    turn = {"turn_id": confirmed["turn"]}
+    once = hashlib.sha256(("portfolio_add|%s|%s" % (uid, confirmed["jti"])).encode()).hexdigest()
+    if cancel:
+        # Cancel spends the one-time id, so the card cannot be used after it.
+        claimed, _release = claim_once(once, int(confirmed["exp"]))
+        if not claimed:
+            return 409, body(False, "in_progress", "That card was already used.", **turn)
+        return 200, body(True, "cancelled", "Cancelled. Nothing was saved.", saved=False, **turn)
     spec = confirmed["spec"]
     current = state(redis_db, uid)
     target = next((p for p in current["portfolios"] if p["id"] == confirmed["pid"]), None)
     if target is None or str(target["name"]).startswith("&") or "/" in target["name"]:
-        return 409, body(False, "no_list", "That list is no longer available. Nothing was saved.")
+        return 409, body(False, "no_list",
+                         "That list is no longer available. Nothing was saved.", **turn)
     limits = pa.plan_limits(config, claims.get("user_level"), bool(claims.get("is_admin")))
     reason, reply, _note = gate(
         spec, target, True, current, limits, plan_markets=plan_markets,
         date_locked=date_locked, today=today, market_label=market_label)
     plain = lambda text: html.unescape(re.sub(r"<[^>]*>", "", text))
     if reason == "already_saved":
-        return 200, body(True, reason, plain(reply), saved=False)
+        return 200, body(True, reason, plain(reply), saved=False, **turn)
     if reason:
-        return 200, body(False, reason, plain(reply))
-    claimed, release = claim_once(
-        hashlib.sha256(("portfolio_add|%s|%s" % (uid, confirmed["jti"])).encode()).hexdigest(),
-        int(confirmed["exp"]))
+        return 200, body(False, reason, plain(reply), **turn)
+    claimed, release = claim_once(once, int(confirmed["exp"]))
     if not claimed:
-        return 409, body(False, "in_progress", "That card was already used.")
+        return 409, body(False, "in_progress", "That card was already used.", **turn)
+    years = pa.years_text(spec["pe_cycle"], spec["years"])
+    identity = (spec["symbol"], spec["entry_date"], spec["days_out"], years)
+    before = {p["dr_id"] for p in pa.find_saved(current["patterns"], *identity)}
     status, payload = (save or publish)(
         spec, confirmed["dir"], confirmed["sr"], target["name"], token)
     result = str((payload or {}).get("publish_dr_report") or "")
+
+    # 1. Known to have written nothing: the request never left, the limiter or the route
+    #    refused before its write, or another 4xx (the route answers those before writing).
+    if (status == NOT_SENT or result in _REFUSED_BEFORE_WRITE
+            or (isinstance(status, int) and 400 <= status < 500)):
+        release()
+        if result == "total_limit_reached":
+            return 200, body(False, "limit", plain(cap_reply(
+                int((payload or {}).get("limit") or 0), current["record_count"])), **turn)
+        if result == "daily_limit_reached":
+            return 200, body(False, "daily_limit", (
+                "You have reached today's limit of %s saves on your plan. Nothing was saved. "
+                "It resets after midnight Eastern." % (payload or {}).get("limit", 0)), **turn)
+        if result == "market_not_in_plan":
+            return 200, body(False, "market_not_in_plan", (
+                "%s is not included in your plan. Nothing was saved."
+                % market_label(spec["market"])), **turn)
+        if status == 429:
+            return 200, body(False, "busy", "Too many requests just now. Nothing was saved. "
+                                            "Try again in a minute.", **turn)
+        log.warning("tara portfolio save refused: status=%s result=%s", status, result[:40])
+        return 200, body(False, "failed", NOT_SAVED, **turn)
+
+    # 2. Success, or an outcome that does not prove nothing was written (no answer, a
+    #    5xx, an unreadable 200). Either way the lists are read again and the answer is
+    #    what is actually there. The one-time id stays spent.
+    succeeded = status == 200 and result == "success"
+    if not succeeded:
+        log.warning("tara portfolio save: outcome unknown status=%s result=%s",
+                    status, result[:40])
+    try:
+        after = state(redis_db, uid)
+    except Exception:                                # noqa: BLE001 - never claim an outcome
+        log.exception("tara portfolio save: read-back failed")
+        return 200, body(False, "unconfirmed", UNCONFIRMED, **turn)
+    copies = pa.find_saved(after["patterns"], *identity)
     words = pattern_words({**spec, "direction": confirmed["dir"], "end_date": pa.end_date(
         spec["entry_date"], spec["days_out"])}, today)
-    if status == 200 and result == "success":
-        after = state(redis_db, uid)
-        text = pa.years_text(spec["pe_cycle"], spec["years"])
-        if not pa.find_saved(after["patterns"], spec["symbol"], spec["entry_date"],
-                             spec["days_out"], text, target["id"]):
-            return 200, body(False, "unconfirmed",
-                             "The save could not be confirmed. Open the Portfolio Manager to check.")
-        if (payload or {}).get("refreshed"):
-            return 200, body(True, "already_saved",
-                             "%s is already in %s. Nothing was added." % (words, target["name"]),
-                             saved=False)
+    names = {item["id"]: item["name"] for item in after["portfolios"]}
+    if any(p["portfolio_id"] == target["id"] for p in copies):
+        if succeeded and (payload or {}).get("refreshed"):
+            return 200, body(True, "already_saved", "%s is already in %s. Nothing was added."
+                             % (words, target["name"]), saved=False, **turn)
         cap = limits.get("patterns")
         left = (" %d of %d used." % (after["record_count"], cap)) if isinstance(cap, int) else ""
         return 200, body(True, "saved", "Added %s to %s.%s" % (words, target["name"], left),
-                         saved=True, portfolio=target["name"])
-    release()
-    if result == "total_limit_reached":
-        return 200, body(False, "limit", plain(cap_reply(
-            int((payload or {}).get("limit") or 0), current["record_count"])))
-    if result == "daily_limit_reached":
-        return 200, body(False, "daily_limit", (
-            "You have reached today's limit of %s saves on your plan. Nothing was saved. "
-            "It resets after midnight Eastern." % (payload or {}).get("limit", 0)))
-    if result == "market_not_in_plan":
-        return 200, body(False, "market_not_in_plan", (
-            "%s is not included in your plan. Nothing was saved." % market_label(spec["market"])))
-    if status == 429:
-        return 200, body(False, "busy", "Too many requests just now. Nothing was saved. "
-                                        "Try again in a minute.")
-    log.warning("tara portfolio save: unexpected publish answer status=%s result=%s",
-                status, result[:40])
-    return 200, body(False, "failed", "The save did not go through, so nothing was saved. "
-                                      "Try again, or use the + icon above the chart.")
+                         saved=True, portfolio=target["name"], **turn)
+    # Not in the list it was meant for. The app's route files a save under the default
+    # list (id 0) when it no longer finds the list name, which happens when the list is
+    # renamed or removed while the save is on its way: say where the new record is.
+    elsewhere = [p for p in copies if p["dr_id"] not in before]
+    if elsewhere:
+        landed = names.get(elsewhere[0]["portfolio_id"], "main")
+        return 200, body(True, "saved_elsewhere", (
+            "Saved %s, but in %s, not in %s: that list was renamed or removed during the "
+            "save. Check the Portfolio Manager." % (words, landed, target["name"])),
+            saved=True, portfolio=landed, **turn)
+    return 200, body(False, "unconfirmed", UNCONFIRMED, **turn)
 
 
 __all__ = [
-    "CONFIRM_TTL_SECONDS", "MAX_LISTED_ROWS", "classify", "clean_spec", "confirm_add",
+    "CONFIRM_TTL_SECONDS", "MAX_LISTED_ROWS", "NOT_SAVED", "NOT_SENT", "UNCONFIRMED", "classify", "clean_spec", "confirm_add",
     "engine_chart", "engine_values", "gate", "loaded_spec", "mint_confirm",
     "named_portfolio", "portfolio_turn", "publish", "read_confirm", "read_reply",
     "resolve_add_spec", "resolve_target", "state",

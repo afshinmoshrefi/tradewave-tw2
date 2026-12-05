@@ -1,8 +1,9 @@
 import {
+  nextTaraListedRows,
   normalizeTaraListedRows,
   normalizeTaraPortfolioConfirm,
   taraPortfolioAddOutcome,
-  TARA_SAVE_FAILED,
+  TARA_SAVE_UNCONFIRMED,
 } from './taraPortfolioConfirm';
 
 const TOKEN = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1In0.c2lnbmF0dXJl';
@@ -65,5 +66,23 @@ test('the save answer decides what the card shows next', () => {
     expect(outcome.saved).toBe(false);
     expect(outcome.status).toBe('failed');
   }
-  expect(taraPortfolioAddOutcome({}).result).toBe(TARA_SAVE_FAILED);
+  // With no readable answer the card does not claim that nothing was saved.
+  expect(taraPortfolioAddOutcome({}).result).toBe(TARA_SAVE_UNCONFIRMED);
+  expect(TARA_SAVE_UNCONFIRMED.toLowerCase()).not.toContain('nothing was saved');
+  // "Could not confirm" and "saved in another list" come from the server and end the card.
+  expect(taraPortfolioAddOutcome({ ok: false, status: 'unconfirmed', message: 'I could not confirm the save.' }))
+    .toEqual({ status: 'failed', result: 'I could not confirm the save.', saved: false });
+  expect(taraPortfolioAddOutcome({ ok: true, status: 'saved_elsewhere', saved: true, message: 'Saved AAPL, but in main.' }))
+    .toEqual({ status: 'done', result: 'Saved AAPL, but in main.', saved: true });
+});
+
+test('the remembered list is replaced, kept under an Add card, and cleared otherwise', () => {
+  const row = { symbol: 'AAPL', market: '1', entry_date: '2026-12-01', days_out: 30, years: 10, pe_cycle: 'cons' };
+  const old = [row, null];
+  const fresh = [{ ...row, symbol: 'MSFT' }];
+  expect(nextTaraListedRows(old, fresh, false)).toBe(fresh);
+  expect(nextTaraListedRows(old, [], true)).toBe(old);      // the Add card answer
+  expect(nextTaraListedRows(old, [], false)).toEqual([]);   // any other answer
+  expect(nextTaraListedRows(old, [null, null], false)).toEqual([]);
+  expect(nextTaraListedRows(undefined, undefined, true)).toEqual([]);
 });

@@ -159,6 +159,16 @@ def test_plan_limits_come_from_the_tables_the_app_enforces():
     ("remove AAPL from my Swing list", "manage"),
     ("create a new list called Momentum", "manage"),
     ("move this to Swing", "manage"),
+    # "this week" / "this month" is a time, never "this pattern" (review P1).
+    ("Are any of my saved patterns starting this week?", "when"),
+    ("Is anything in my list starting this week?", "when"),
+    ("Do I have any saved patterns that end this month?", "when"),
+    ("show me the stocks on my list that start this week", "when"),
+    ("is that saved?", "contains"),
+    ("have I saved NVDA?", "contains"),
+    ("what have I saved?", "contents"),
+    ("show me my Swing list", "contents"),
+    ("make a list of my saved patterns", "contents"),
 ])
 def test_plain_portfolio_requests_are_recognized(message, kind):
     intent = tp.classify(message, PORTFOLIOS, {"AAPL", "MSFT"})
@@ -178,6 +188,14 @@ def test_plain_portfolio_requests_are_recognized(message, kind):
     "which stocks in my portfolio move the most in December",
     "is AAPL seasonal in December?", "show me AAPL", "list the best setups",
     "what is the best pattern today", "show the list of markets",
+    # Ordinary chat that only shares a word with the feature (review P2).
+    "Can you answer my list of questions?",
+    "I have saved up $5k, what looks good in December?",
+    "I saved money last year, what is seasonal now?",
+    "what's best today?", "save me time",
+    "what is on my list of things to learn", "have I saved enough for retirement",
+    "I have saved AAPL, what else is good", "is this week good for my Swing list",
+    "Do I have time to enter this week?", "HAVE I SAVED ENOUGH",
 ])
 def test_everything_else_is_left_to_the_normal_chat_path(message):
     assert tp.classify(message, PORTFOLIOS, {"AAPL", "MSFT"}) is None, message
@@ -412,8 +430,9 @@ def test_the_plan_cap_is_stated_and_no_card_is_made():
     admin = _turn("save this", _store(records, None),
                   claims={"user": USER, "user_level": "1", "is_admin": True})
     assert admin["confirm"] is not None
-    none = _turn("save this", claims={"user": USER, "user_level": "0"})
-    assert none["confirm"] is None and "does not include saved patterns" in none["reply"]
+    unknown_level = _turn("save this", claims={"user": USER, "user_level": "99"})
+    assert unknown_level["confirm"] is None
+    assert "does not include saved patterns" in unknown_level["reply"]
 
 
 def test_plan_market_and_date_lock_refuse_before_any_card():
@@ -442,11 +461,11 @@ def test_no_card_unless_the_engine_returns_exactly_the_pattern_asked(chart, repl
 # ---------------------------------------------------------------------------
 
 def test_a_confirm_is_bound_to_its_user_and_expires():
-    token, expires = tp.mint_confirm(SECRET, USER, "t" * 32, SPEC, 1, "long", "1.43", now=1000)
+    token, expires = tp.mint_confirm(SECRET, USER, "b" * 32, SPEC, 1, "long", "1.43", now=1000)
     assert expires == 1900
     # Expired (minted in 1970).
     assert tp.read_confirm(SECRET, token, USER) == (None, "expired")
-    token, _ = tp.mint_confirm(SECRET, USER, "t" * 32, SPEC, 1, "long", "1.43")
+    token, _ = tp.mint_confirm(SECRET, USER, "b" * 32, SPEC, 1, "long", "1.43")
     claims, problem = tp.read_confirm(SECRET, token, USER)
     assert problem == "" and claims["spec"] == SPEC and claims["pid"] == 1
     assert tp.read_confirm(SECRET, token, OTHER) == (None, "invalid")           # another user
@@ -459,14 +478,14 @@ def test_a_session_token_is_not_a_confirm_and_a_confirm_is_not_a_session_token()
     session = jwt.encode({"user": USER, "user_level": "6", "aud": "tw2-appserver",
                           "iss": "tw2-web", "exp": int(time.time()) + 300}, SECRET, algorithm="HS256")
     assert tp.read_confirm(SECRET, session, USER) == (None, "invalid")
-    confirm, _ = tp.mint_confirm(SECRET, USER, "t" * 32, SPEC, 1, "long", "1.43")
+    confirm, _ = tp.mint_confirm(SECRET, USER, "b" * 32, SPEC, 1, "long", "1.43")
     with pytest.raises(jwt.InvalidTokenError):
         jwt.decode(confirm, SECRET, algorithms=["HS256"], audience="tw2-appserver", issuer="tw2-web")
 
 
 def test_a_forged_confirm_signed_with_the_session_secret_is_rejected():
     forged = jwt.encode({"aud": tp.CONFIRM_AUDIENCE, "iss": tp.CONFIRM_ISSUER, "sub": USER,
-                         "turn": "t", "jti": "0" * 32, "iat": int(time.time()),
+                         "turn": "b" * 32, "jti": "0" * 32, "iat": int(time.time()),
                          "exp": int(time.time()) + 300, "spec": SPEC, "pid": 0, "dir": "long",
                          "sr": "1.0"}, SECRET, algorithm="HS256")
     assert tp.read_confirm(SECRET, forged, USER) == (None, "invalid")
@@ -607,26 +626,146 @@ def test_limits_and_plan_are_checked_again_on_the_tap():
     ({"publish_dr_report": "daily_limit_reached", "limit": 10}, 200, "daily_limit"),
     ({"publish_dr_report": "market_not_in_plan"}, 403, "market_not_in_plan"),
     (None, 429, "busy"),
-    (None, 500, "failed"),
-    ({"publish_dr_report": "success"}, 200, "unconfirmed"),      # said success, no record
+    (None, 404, "failed"),
+    (None, 401, "failed"),
+    (None, tp.NOT_SENT, "failed"),
 ])
-def test_what_the_route_refuses_is_reported_as_not_saved(answer, status, expected):
-    store = _store()
-    card = _turn("save this", store)["confirm"]
-    publisher = Publisher(store, answer=answer if answer is not None else {}, status=status,
-                          write=False)
-    _http, body = _confirm(card["token"], store, publisher)
-    assert body["status"] == expected and body["ok"] is False and not body.get("saved")
-    assert "save" in body["message"].lower() or "added" in body["message"].lower()
-
-
-def test_a_failed_save_can_be_tried_again_with_the_same_card():
+def test_what_the_route_refuses_before_writing_is_reported_as_not_saved(answer, status, expected):
     store = _store()
     card = _turn("save this", store)["confirm"]
     claim_once = _claimer()
-    failing = Publisher(store, answer={}, status=500, write=False)
-    assert _confirm(card["token"], store, failing, claim_once=claim_once)[1]["status"] == "failed"
+    publisher = Publisher(store, answer=answer if answer is not None else {}, status=status,
+                          write=False)
+    _http, body = _confirm(card["token"], store, publisher, claim_once=claim_once)
+    assert body["status"] == expected and body["ok"] is False and not body.get("saved")
+    assert "nothing was saved" in body["message"].lower() or "nothing was added" in body["message"].lower()
+    # Nothing was written, so the same card can be used again.
     assert _confirm(card["token"], store, Publisher(store), claim_once=claim_once)[1]["saved"] is True
+
+
+@pytest.mark.parametrize("status, answer", [
+    (None, None),                                   # a timeout or a dropped connection
+    (500, None), (502, None),
+    (200, {}), (200, {"publish_dr_report": "something_new"}),
+    (200, {"publish_dr_report": "success"}),        # said success, but no record is there
+])
+def test_an_unknown_outcome_never_claims_that_nothing_was_saved(status, answer):
+    store = _store()
+    card = _turn("save this", store)["confirm"]
+    claim_once = _claimer()
+    silent = Publisher(store, answer=answer if answer is not None else {}, status=status,
+                       write=False)
+    _http, body = _confirm(card["token"], store, silent, claim_once=claim_once)
+    assert (body["ok"], body["status"], body.get("saved")) == (False, "unconfirmed", None)
+    assert body["message"] == tp.UNCONFIRMED and "nothing was" not in body["message"].lower()
+    # The publish may still land, so the one-time id stays spent: the same card cannot
+    # write a second copy.
+    again = Publisher(store)
+    status_again, body_again = _confirm(card["token"], store, again, claim_once=claim_once)
+    assert (status_again, body_again["status"]) == (409, "in_progress") and again.calls == []
+
+
+@pytest.mark.parametrize("status", [None, 500])
+def test_a_save_that_landed_despite_no_answer_is_reported_as_saved(status):
+    store = _store()
+    card = _turn("add this to my Swing list", store)["confirm"]
+    writer = Publisher(store)
+
+    def lost_answer(*args):
+        writer(*args)                               # the route wrote the record ...
+        return status, None                         # ... and the answer never arrived
+
+    _http, body = _confirm(card["token"], store, lost_answer)
+    assert (body["ok"], body["status"], body["saved"]) == (True, "saved", True)
+    assert body["message"].startswith("Added AMZN long, Dec 8 to Jan 6 (30 days, 10 years) to Swing.")
+
+
+def test_a_read_back_error_after_the_save_is_could_not_confirm(monkeypatch):
+    store = _store()
+    card = _turn("save this", store)["confirm"]
+    publisher = Publisher(store)
+    real_state, calls = tp.state, []
+
+    def flaky_state(redis_db, userid):
+        calls.append(1)
+        if len(calls) > 1:
+            raise RuntimeError("redis timeout")
+        return real_state(redis_db, userid)
+
+    monkeypatch.setattr(tp, "state", flaky_state)
+    _http, body = _confirm(card["token"], store, publisher)
+    assert len(publisher.calls) == 1
+    assert (body["ok"], body["status"], body["message"]) == (False, "unconfirmed", tp.UNCONFIRMED)
+
+
+def test_a_list_renamed_during_the_save_is_reported_where_it_landed():
+    store = _store()
+    card = _turn("add this to my Swing list", store)["confirm"]
+
+    def renamed_under_us(spec, direction, sharpe, portfolio_name, token):
+        # The app's route no longer finds "Swing" and files the record under id 0.
+        key = "user_reports_%s" % USER
+        records = json.loads(store.data[key])
+        records.append(_record(77, spec["symbol"], spec["entry_date"], spec["days_out"], "10",
+                               pid=0, market=spec["market"]))
+        store.data[key] = json.dumps(records)
+        store.data["user_portfolios_%s" % USER] = json.dumps(
+            [{"id": 0, "name": "main"}, {"id": 1, "name": "Fast"}])
+        return 200, {"publish_dr_report": "success"}
+
+    _http, body = _confirm(card["token"], store, renamed_under_us)
+    assert (body["ok"], body["status"], body["saved"], body["portfolio"]) == (
+        True, "saved_elsewhere", True, "main")
+    assert body["message"] == ("Saved AMZN long, Dec 8 to Jan 6 (30 days, 10 years), but in main, "
+                               "not in Swing: that list was renamed or removed during the save. "
+                               "Check the Portfolio Manager.")
+
+
+def test_a_copy_that_was_already_in_another_list_is_not_mistaken_for_the_new_save():
+    view = {**VIEW, "symbol": "AAPL", "entry_date": "2026-12-01", "start_date": "2026-12-01"}
+    store = _store()                                 # AAPL Dec 1 is already in Swing (id 1)
+    card = _turn("add this to my main list", store, view=view)["confirm"]
+    silent = Publisher(store, answer={"publish_dr_report": "success"}, write=False)
+    _http, body = _confirm(card["token"], store, silent)
+    assert (body["status"], body.get("saved")) == ("unconfirmed", None)
+
+
+def test_cancel_spends_the_card_so_it_cannot_be_used_afterwards():
+    store = _store()
+    card = _turn("save this", store)["confirm"]
+    claim_once, publisher = _claimer(), Publisher(store)
+    before = dict(store.data)
+    status, body = tp.confirm_add(
+        card["token"], userid=USER, claims={"user": USER, "user_level": "6"},
+        token="session-token", secret=SECRET, redis_db=store, today=TODAY, plan_markets=None,
+        date_locked=lambda spec: False, market_label=_label, claim_once=claim_once,
+        save=publisher, cancel=True)
+    assert (status, body["ok"], body["status"], body["saved"]) == (200, True, "cancelled", False)
+    assert body["message"] == "Cancelled. Nothing was saved." and store.data == before
+    status, body = _confirm(card["token"], store, publisher, claim_once=claim_once)
+    assert (status, body["status"]) == (409, "in_progress") and publisher.calls == []
+    # Another user cannot cancel it, and a cancel after the save does not say "nothing saved".
+    other_card = _turn("add this to my Swing list", store)["confirm"]
+    other_claims = _claimer()
+    foreign = tp.confirm_add(
+        other_card["token"], userid=OTHER, claims={"user": OTHER, "user_level": "6"},
+        token="t", secret=SECRET, redis_db=store, today=TODAY, plan_markets=None,
+        date_locked=lambda spec: False, market_label=_label, claim_once=other_claims, cancel=True)
+    assert foreign[0] == 400 and foreign[1]["status"] == "invalid"
+    assert _confirm(other_card["token"], store, publisher, claim_once=other_claims)[1]["saved"] is True
+    late = tp.confirm_add(
+        other_card["token"], userid=USER, claims={"user": USER, "user_level": "6"},
+        token="t", secret=SECRET, redis_db=store, today=TODAY, plan_markets=None,
+        date_locked=lambda spec: False, market_label=_label, claim_once=other_claims, cancel=True)
+    assert late[0] == 409 and "Nothing was saved" not in late[1]["message"]
+
+
+def test_the_turn_that_made_the_card_must_be_a_turn_id():
+    good, _ = tp.mint_confirm(SECRET, USER, "c" * 32, SPEC, 0, "long", "1.0")
+    assert tp.read_confirm(SECRET, good, USER)[0]["turn"] == "c" * 32
+    for turn in ("", "not-a-turn", "C" * 32, "c" * 31):
+        bad, _ = tp.mint_confirm(SECRET, USER, turn, SPEC, 0, "long", "1.0")
+        assert tp.read_confirm(SECRET, bad, USER) == (None, "invalid"), turn
 
 
 def test_a_list_removed_after_the_card_was_made_is_not_replaced_by_main():
@@ -894,3 +1033,133 @@ def test_a_format_a_screen_registers_each_rows_exact_setup():
     # The same rows come back from the browser and name the exact pattern to add.
     out = _turn("add the second one to my Swing list", listed=chatbot._clean_listed_rows(listed))
     assert _claims_of(out["confirm"])["spec"]["symbol"] == "MSFT"
+
+
+# ---------------------------------------------------------------------------
+# Review round 1 (2026-12-05)
+# ---------------------------------------------------------------------------
+
+def test_this_week_questions_get_the_week_not_the_loaded_pattern():
+    for message in ("Are any of my saved patterns starting this week?",
+                    "Is anything in my list starting this week?"):
+        out = _turn(message)
+        assert out["event"]["kind"] == "when", message
+        assert out["reply"].startswith("2 saved patterns in your lists start this week"), message
+        assert "This exact pattern" not in out["reply"]
+    ending = _turn("Do I have any saved patterns that end this month?")
+    assert ending["event"]["kind"] == "when"
+    assert ending["reply"].startswith("2 saved patterns in your lists end this month (Dec 1 \u2013 Dec 31):")
+    # AAPL ends Dec 30 and MSFT Dec 23; NVDA runs into January.
+    assert "NVDA" not in ending["reply"]
+
+
+def test_a_clause_is_not_read_as_a_list_name():
+    out = _turn("show me the stocks on my list that start this week")
+    assert out["event"]["kind"] == "when" and "no list named" not in out["reply"]
+    assert out["reply"].startswith("2 saved patterns in your lists start this week")
+    assert tp._unknown_list_name("the stocks on my list") == ""
+    assert tp._unknown_list_name("what is in my Momentum list") == "Momentum"
+    assert tp._unknown_list_name("in the Blue Chip portfolio") == "Blue Chip"
+    assert tp._unknown_list_name("my saved pattern list") == ""
+
+
+def test_not_signed_in_and_not_registered_callers_have_no_portfolio():
+    assert pa.safe_userid("0") is None and pa.safe_userid(0) is None
+    assert pa.load_portfolios(FakeRedis(), "0") == [] and pa.load_records(FakeRedis(), "0") == []
+    assert pa.has_access(USER, "1") and pa.has_access(USER, "0", is_admin=True)
+    assert not pa.has_access("0", "6") and not pa.has_access(USER, "0") and not pa.has_access(USER, "0,")
+    shared = FakeRedis({"user_reports_0": json.dumps(RECORDS)})
+    for message in ("what's in my portfolio?", "save this"):
+        assert _turn(message, shared, user="0", claims={"user": "0", "user_level": "6"}) is None
+        assert _turn(message, claims={"user": USER, "user_level": "0"}) is None
+    card = _turn("save this")["confirm"]
+    publisher = Publisher(_store())
+    status, body = _confirm(card["token"], _store(), publisher,
+                            claims={"user": USER, "user_level": "0"})
+    assert (status, body["status"]) == (403, "invalid") and publisher.calls == []
+
+
+def test_long_stored_symbols_are_read_but_are_not_a_tap_target():
+    records = [
+        _record(1, "DIGITAL-RESERVE-CURRENCY-USD", "2026-12-07", 20, market="16"),
+        _record(2, "NIFTY100ESGSECLDR", "2026-12-08", 15, market="6"),
+        _record(3, "WOLF_old2", "2026-12-09", 12, market="3"),
+        _record(4, "BTC-USD", "2026-12-10", 30, market="16"),
+        _record(5, "<img src=x>", "2026-12-11", 10),            # not a symbol: never shown
+    ]
+    out = _turn("what's in my portfolio?", _store(records, None))
+    assert out["reply"].startswith("<b>main</b>: 4 saved patterns.")
+    for symbol in ("DIGITAL-RESERVE-CURRENCY-USD", "NIFTY100ESGSECLDR", "WOLF_OLD2", "BTC-USD"):
+        assert "<b>%s</b>" % symbol in out["reply"], symbol
+    assert "img" not in out["reply"]
+    rows = list(out["rows"].values())
+    assert [bool(row["market"]) for row in rows] == [False, False, False, True]
+    import tara_phone_surface as phone
+    assert [phone.row_load_payload(row) is not None for row in rows] == [False, False, False, True]
+    found = _turn("is DIGITAL-RESERVE-CURRENCY-USD in any of my lists?", _store(records, None))
+    assert found["reply"].startswith("Yes. 1 saved <b>DIGITAL-RESERVE-CURRENCY-USD</b> pattern")
+
+
+def test_a_long_symbol_row_goes_out_as_text_on_the_phone_and_keeps_its_position(app):
+    app.portfolio_store.data["user_reports_%s" % USER] = json.dumps([
+        _record(1, "DIGITAL-RESERVE-CURRENCY-USD", "2026-12-07", 20, market="16"),
+        _record(2, "BTC-USD", "2026-12-10", 30, market="16"),
+    ])
+    body = _chat(app, "what's in my main list?", surface="phone")
+    assert "DIGITAL-RESERVE-CURRENCY-USD" in body["reply"]
+    assert body["reply"].count("tara-row-tap") == 1 and 'data-symbol="BTC-USD"' in body["reply"]
+    assert body["listed_rows"][0] is None and body["listed_rows"][1]["symbol"] == "BTC-USD"
+
+
+def test_cancel_through_the_endpoint_and_the_turn_in_the_audit_line(app, monkeypatch):
+    publisher = Publisher(app.portfolio_store)
+    monkeypatch.setattr(tp, "publish", publisher)
+    chat = _chat(app, "save this")
+    card = chat["portfolio_confirm"]
+    client, session = app.test_client(), _session(app)
+    cancelled = client.post("/chatbot/portfolio_add", json={
+        "token": session, "confirm": card["token"], "cancel": True})
+    assert cancelled.status_code == 200
+    assert cancelled.get_json() == {"ok": True, "status": "cancelled", "saved": False,
+                                    "message": "Cancelled. Nothing was saved."}
+    late = client.post("/chatbot/portfolio_add", json={"token": session, "confirm": card["token"]})
+    assert late.status_code == 409 and publisher.calls == []
+    # Only a real boolean cancels: a truthy string is an Add.
+    second = _chat(app, "add this to my Swing list")["portfolio_confirm"]
+    added = client.post("/chatbot/portfolio_add", json={
+        "token": session, "confirm": second["token"], "cancel": "true"})
+    assert added.get_json()["saved"] is True
+    audit = [json.loads(line) for line in open(chatbot.ACTION_AUDIT_LOG, encoding="utf-8")]
+    assert [(row["status"], row["cancel"], row["saved"]) for row in audit] == [
+        ("cancelled", True, False), ("in_progress", False, False), ("saved", False, True)]
+    assert audit[0]["turn_id"] == chat["turn_id"] and "turn_id" not in cancelled.get_json()
+
+
+def test_an_error_in_the_endpoint_does_not_claim_that_nothing_was_saved(app, monkeypatch):
+    def boom(*args, **kwargs):
+        raise RuntimeError("after the publish")
+
+    card = _chat(app, "save this")["portfolio_confirm"]
+    monkeypatch.setattr(tp, "confirm_add", boom)
+    response = app.test_client().post("/chatbot/portfolio_add", json={
+        "token": _session(app), "confirm": card["token"]})
+    body = response.get_json()
+    assert response.status_code == 503 and body["status"] == "unconfirmed"
+    assert body["message"] == tp.UNCONFIRMED and "nothing was saved" not in body["message"].lower()
+
+
+def test_publish_tells_never_sent_from_no_answer(monkeypatch):
+    monkeypatch.setattr(tp.config, "appserver_url", "")
+    assert tp.publish(SPEC, "long", "1.0", "main", "tok") == (tp.NOT_SENT, None)
+    monkeypatch.setattr(tp.config, "appserver_url", "http://127.0.0.1:5000")
+
+    def raises(error):
+        def post(*args, **kwargs):
+            raise error
+        return post
+
+    monkeypatch.setattr(tp.requests, "post", raises(tp.requests.exceptions.ConnectTimeout()))
+    assert tp.publish(SPEC, "long", "1.0", "main", "tok") == (tp.NOT_SENT, None)
+    for error in (tp.requests.exceptions.ReadTimeout(), tp.requests.exceptions.ConnectionError()):
+        monkeypatch.setattr(tp.requests, "post", raises(error))
+        assert tp.publish(SPEC, "long", "1.0", "main", "tok") == (None, None)

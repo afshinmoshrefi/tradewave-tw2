@@ -33,10 +33,25 @@ _YEARS_RE = re.compile(r"(?:(pe[0-3])(?:-(\d{1,2}))?|(\d{1,2}))")
 
 
 def safe_userid(userid: Any) -> Optional[str]:
-    """The user id as a storage-key part, or None when it is not a plain id."""
+    """The user id as a storage-key part, or None when it is not a real account id.
+
+    "0" is the app's not-signed-in pseudo-user (every anonymous visitor shares it), so
+    it never has a portfolio.
+    """
 
     text = str(userid) if userid is not None else ""
-    return text if _USERID_RE.fullmatch(text) else None
+    return text if _USERID_RE.fullmatch(text) and text != "0" else None
+
+
+def has_access(userid: Any, user_level: Any, is_admin: bool = False) -> bool:
+    """Whether this caller has a portfolio at all: a real account on a registered level.
+
+    Level "0" is the not-registered level (0 portfolios, 0 saved patterns in config).
+    """
+
+    if safe_userid(userid) is None:
+        return False
+    return bool(is_admin) or str(user_level if user_level is not None else "").replace(",", "") != "0"
 
 
 def _read_json_list(redis_db: Any, key: str) -> Optional[list]:
@@ -180,7 +195,7 @@ def plan_limits(config: Any, user_level: Any, is_admin: bool = False) -> Dict[st
 
 
 __all__ = [
-    "DEFAULT_PORTFOLIO", "PE_CYCLES", "end_date", "find_saved", "load_portfolios",
+    "DEFAULT_PORTFOLIO", "PE_CYCLES", "end_date", "find_saved", "has_access", "load_portfolios",
     "load_records", "plan_limits", "safe_userid", "saved_pattern", "saved_patterns",
     "split_years", "years_text",
 ]

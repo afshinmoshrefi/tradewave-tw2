@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import Chatbot from './Chatbot';
 import { UserContext } from './UserContext';
-import { TARA_SAVE_CANCELLED } from './taraPortfolioConfirm';
+import { TARA_SAVE_CANCELLED, TARA_SAVE_UNCONFIRMED } from './taraPortfolioConfirm';
 
 jest.mock('./SeasonalPatternsPopup', () => () => null);
 
@@ -86,15 +86,30 @@ test('the Add card shows the exact pattern and saves nothing until Add is presse
   expect(setReports).toHaveBeenCalledWith([]);
 });
 
-test('Cancel saves nothing and calls nothing', async () => {
-  answers(cardTurn);
-  renderTara();
+test('Cancel saves nothing and spends the card on the server', async () => {
+  const setCount = jest.fn();
+  answers(cardTurn, { ok: true, status: 'cancelled', saved: false, message: 'Cancelled. Nothing was saved.' });
+  renderTara({ SetNumReportsCreated: setCount });
   ask('save this');
   await screen.findByRole('group', { name: 'Add to Swing' });
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(await screen.findByText(TARA_SAVE_CANCELLED)).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Add' })).not.toBeInTheDocument();
-  expect(callsTo('/chatbot/portfolio_add')).toHaveLength(0);
+  // One call, and it is a cancel: the signed confirm is spent, nothing is saved.
+  await waitFor(() => expect(callsTo('/chatbot/portfolio_add')).toHaveLength(1));
+  expect(bodyOf(callsTo('/chatbot/portfolio_add')[0])).toEqual({ token: 'session-token', confirm: TOKEN, cancel: true });
+  expect(setCount).not.toHaveBeenCalled();
+});
+
+test('Cancel still shows cancelled when the server cannot be reached', async () => {
+  const fetchMock = answers(cardTurn);
+  fetchMock.mockRejectedValueOnce(new Error('offline'));
+  renderTara();
+  ask('save this');
+  await screen.findByRole('group', { name: 'Add to Swing' });
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(await screen.findByText(TARA_SAVE_CANCELLED)).toBeInTheDocument();
+  expect(screen.queryByText(TARA_SAVE_UNCONFIRMED)).not.toBeInTheDocument();
 });
 
 test('a plan limit is shown as not saved and the count does not move', async () => {
@@ -109,15 +124,29 @@ test('a plan limit is shown as not saved and the count does not move', async () 
   expect(setCount).not.toHaveBeenCalled();
 });
 
-test('a failed request leaves the card open to try again', async () => {
+test('a request with no answer never says that nothing was saved', async () => {
   const fetchMock = answers(cardTurn);
   fetchMock.mockRejectedValueOnce(new Error('offline'));
   renderTara();
   ask('save this');
   await screen.findByRole('group', { name: 'Add to Swing' });
   fireEvent.click(screen.getByRole('button', { name: 'Add' }));
-  expect(await screen.findByText(/did not go through, so nothing was saved/)).toBeInTheDocument();
+  expect(await screen.findByText(TARA_SAVE_UNCONFIRMED)).toBeInTheDocument();
+  expect(screen.queryByText(/nothing was saved/i)).not.toBeInTheDocument();
+  // A second tap is safe (the server never writes a second copy), so the card stays open.
   expect(screen.getByRole('button', { name: 'Add' })).toBeEnabled();
+});
+
+test('a server "could not confirm" closes the card with that message', async () => {
+  const setCount = jest.fn();
+  answers(cardTurn, { ok: false, status: 'unconfirmed', message: TARA_SAVE_UNCONFIRMED });
+  renderTara({ SetNumReportsCreated: setCount });
+  ask('save this');
+  await screen.findByRole('group', { name: 'Add to Swing' });
+  fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+  expect(await screen.findByText(TARA_SAVE_UNCONFIRMED)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Add' })).not.toBeInTheDocument();
+  expect(setCount).not.toHaveBeenCalled();
 });
 
 test('reply markup alone can neither draw an Add card nor start a save', async () => {
@@ -159,6 +188,27 @@ test('the rows of the last list go back with the next message', async () => {
   ask('add the second one to my main list');
   await waitFor(() => expect(callsTo('/chatbot/chat')).toHaveLength(2));
   expect(bodyOf(callsTo('/chatbot/chat')[1]).listed_rows).toEqual(ROWS);
+});
+
+test('the remembered list survives an Add card and is cleared by any other answer', async () => {
+  answers(
+    { reply: '<b>Swing</b>: 2 saved patterns.', actions: [], suggestions: [], turn_id: 't1', listed_rows: ROWS },
+    cardTurn,                                                   // "add the second one": keeps the list
+    { reply: 'AAPL rose in 8 of 10 years.', actions: [], suggestions: [], turn_id: 't3' },   // unrelated
+    { reply: 'I do not have a list to pick from here.', actions: [], suggestions: [], turn_id: 't4' },
+    { reply: 'ok', actions: [], suggestions: [], turn_id: 't5' },
+  );
+  renderTara();
+  ask("what's in my Swing list?");
+  await screen.findByText(/2 saved patterns/);
+  ask('add the second one to my main list');
+  await screen.findByRole('group', { name: 'Add to Swing' });
+  ask('how did AAPL do?');
+  await screen.findByText(/AAPL rose in 8 of 10 years/);
+  expect(bodyOf(callsTo('/chatbot/chat')[2]).listed_rows).toEqual(ROWS);     // still there after the card
+  ask('add the third one');
+  await screen.findByText(/I do not have a list to pick from here/);
+  expect(bodyOf(callsTo('/chatbot/chat')[3]).listed_rows).toBeUndefined();   // cleared by the AAPL answer
 });
 
 test('phone: the same card, with the surface flag on the request', async () => {
