@@ -572,6 +572,9 @@ const SeasonalBarChart = (props) => {
 
   // const [secondLayerControlsVisible, SetSecondLayerControlsVisible] = useState('none') // for smartphone portrait only
   const [secondLayerControlsOpen, SetSecondLayerControlsOpen] = useState(false) // for smartphone portrait only
+  // Phone portrait: MobileLayoutP owns the open state and draws the triangle in its
+  // title bar (so it is on every phone page); these controls render into its host.
+  const phoneControlsInHost = typeof props.SetPhoneControlsOpen === 'function'
   const [secondLayerDisplay, SetSecondLayerDisplay] = useState('none')
 
 
@@ -2674,9 +2677,6 @@ const SeasonalBarChart = (props) => {
     }
   }
   //-----------------------------------------------------------------------------------------------------------
-  // Phone portrait: MobileLayoutP owns the open state and draws the triangle in its
-  // title bar (so it is on every phone page); these controls render into its host.
-  const phoneControlsInHost = typeof props.SetPhoneControlsOpen === 'function'
   const handleLayer2Visible = () => {
     if (phoneControlsInHost) {
       props.SetPhoneControlsOpen(!props.phoneControlsOpen)
