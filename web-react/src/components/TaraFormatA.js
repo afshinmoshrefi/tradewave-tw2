@@ -29,7 +29,7 @@ export const validateTaraParts = (parts) => {
     if (!Array.isArray(parts.rows)) return null;
     for (const r of parts.rows) {
       if (!r || typeof r !== 'object' || !isStr(r.symbol)) return null;
-      for (const k of ['avg', 'detail']) {
+      for (const k of ['avg', 'detail', 'prompt']) {
         if (r[k] != null && typeof r[k] !== 'string') return null;
       }
     }
@@ -110,13 +110,25 @@ const TaraFormatA = ({ parts, theme, isLoading, onAsk, onCycle, onStudy, onPopup
           {p.facts && <div>{withBoldPercents(p.facts, bold(c.factsBold))}</div>}
           {p.rows.length > 0 && (
             <ul className="tara-fa-rows">
-              {visibleRows.map((r, i) => (
-                <li key={i}>
-                  <b style={bold(c.factsBold)}>{r.symbol}</b>
-                  {r.avg ? <> {withBoldPercents(r.avg, bold(c.factsBold))}</> : null}
-                  {r.detail ? <span> - {r.detail}</span> : null}
-                </li>
-              ))}
+              {visibleRows.map((r, i) => {
+                // A row with its own prompt loads that exact pattern with one tap: the
+                // prompt is sent as a chat message, like the "Study <symbol>" button.
+                const tap = isStr(r.prompt) && typeof onAsk === 'function';
+                return (
+                  <li
+                    key={i}
+                    className={tap ? 'tara-fa-row-tap' : undefined}
+                    role={tap ? 'button' : undefined}
+                    tabIndex={tap ? 0 : undefined}
+                    aria-label={tap ? `Load ${r.symbol}` : undefined}
+                    onClick={tap ? () => { if (!isLoading) onAsk(r.prompt); } : undefined}
+                  >
+                    <b style={bold(c.factsBold)}>{r.symbol}</b>
+                    {r.avg ? <> {withBoldPercents(r.avg, bold(c.factsBold))}</> : null}
+                    {r.detail ? <span> - {r.detail}</span> : null}
+                  </li>
+                );
+              })}
             </ul>
           )}
           {hasMore && !expanded && (

@@ -143,3 +143,24 @@
 .tara-phone-sheet .tara-fa-rows li { margin-bottom: 4px; }
 .tara-inline-ideas-phone { scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .tara-inline-ideas-phone::-webkit-scrollbar { display: none; }
+
+/* Phone list rows (tara_phone_surface.phone_row_html): two short lines and a caption.
+   A row with data-tara-row loads its exact pattern with one tap. Colors come from the
+   --tara-analysis-* variables each message sets for the theme. */
+.tara-row {
+  display: flex; flex-direction: column; gap: 1px; margin: 5px 0; padding: 7px 10px;
+  border: 1px solid var(--tara-analysis-border); border-left: 3px solid var(--tara-analysis-accent);
+  border-radius: 8px; background: var(--tara-analysis-bg);
+}
+.tara-row-tap { position: relative; padding-right: 28px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.tara-row-tap::after {
+  content: '\203A'; position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+  font-size: 20px; line-height: 1; color: var(--tara-analysis-accent);
+}
+.tara-row-tap:active { opacity: 0.65; }
+.tara-row-stats { font-size: 0.93em; font-variant-numeric: tabular-nums; }
+.tara-row-market { font-size: 0.8em; color: var(--tara-analysis-muted); }
+.tara-row-hint { font-size: 0.82em; color: var(--tara-analysis-muted); margin: 2px 0 4px; }
+/* Format-A list rows that carry their own load prompt. */
+.tara-fa-row-tap { cursor: pointer; }
+.tara-fa-row-tap > b { text-decoration: underline; text-underline-offset: 2px; }

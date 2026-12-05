@@ -20,6 +20,7 @@ import AIScoresPopup from './AIScoresPopup';
 import TaraFormatA, { validateTaraParts } from './TaraFormatA';
 import TaraLoadingSteps from './TaraLoadingSteps';
 import { MOBILE_SLIDES_WITH_AI } from './bottomSlides';
+import { taraRowFromElement } from './taraListRows';
 import './styles/Chatbot.css';
 import {
   buildChatbotScreenContext,
@@ -644,6 +645,9 @@ function Chatbot(props) {
       // Phone sheet only: the server shapes and words the answer for a phone. Desktop
       // sends no surface, so its request and its answers are unchanged.
       ...(props.compact ? { surface: 'phone' } : {}),
+      // A tapped list row or "Load #1" card: the exact setup goes back as data. The
+      // server validates it and answers with the normal signed chart action.
+      ...(opts.rowLoad ? { row_load: opts.rowLoad } : {}),
     };
 
     setIsLoading(true);
@@ -807,9 +811,14 @@ function Chatbot(props) {
         }
 
         displayMessage('bot', reply, data.reply_parts);
-        setGuidedQuestions(nextGuidedQuestions.length
-          ? withStudyCard(nextGuidedQuestions, currentPatternContext?.symbol)
-          : []);
+        // A list or pick answer sends the complete set of cards for it (load the first
+        // row, compare the top): the "Study <loaded symbol>" card would point at the
+        // chart behind the answer, so it is not put in front of them.
+        setGuidedQuestions(data.suggestions_exact === true
+          ? nextGuidedQuestions
+          : (nextGuidedQuestions.length
+            ? withStudyCard(nextGuidedQuestions, currentPatternContext?.symbol)
+            : []));
         // Keep history in plain text (strip HTML tags for history context)
         const plainReply = reply.replace(/<[^>]*>/g, '');
         setHistory([...updatedHistory, { role: 'assistant', content: plainReply }]);
@@ -972,6 +981,15 @@ function Chatbot(props) {
     if (actionLink) {
       event.preventDefault();
       runViewerAction(actionLink.dataset.action, actionLink.dataset.cycle);
+      return;
+    }
+
+    // A row of a list Tara showed: send its exact setup back to the server, which
+    // validates it and loads it through the signed chart action. Never a direct load.
+    const listRow = taraRowFromElement(event.target);
+    if (listRow) {
+      event.preventDefault();
+      handleSend(listRow.prompt, { guided: true, rowLoad: listRow.row });
       return;
     }
 
@@ -1175,7 +1193,7 @@ function Chatbot(props) {
               <button
                 key={`${question.label}|${question.prompt}`}
                 type="button"
-                onClick={() => handleSend(question.prompt, { guided: true })}
+                onClick={() => handleSend(question.prompt, { guided: true, rowLoad: question.row })}
                 aria-label={question.label}
                 title={question.prompt}
                 style={{

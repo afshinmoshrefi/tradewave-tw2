@@ -130,3 +130,35 @@ describe('in Chatbot', () => {
     expect(screen.queryByTestId('tara-format-a')).not.toBeInTheDocument();
   });
 });
+
+// A screen row that carries its own load prompt is one tap to load that exact pattern.
+const SCREEN = {
+  format: 'A',
+  lead: '12 bullish S&P 500 stock patterns start between Dec 5 and Dec 11.',
+  rows: [
+    { symbol: 'CIEN', avg: '+13.40%', detail: '40-day window · gained in 10 of 10 years',
+      prompt: 'Analyze CIEN from Dec 6 to Jan 14 over the last 10 years' },
+    { symbol: 'RGLD', avg: '+13.80%', detail: '165-day window · gained in 10 of 10 years' },
+  ],
+  rows_shown: 2,
+  how: 'TradeWave kept patterns that gained in at least 9 of the last 10 years.',
+  disclaimer: 'Research ideas, not advice.',
+};
+
+test('a row with a prompt asks for that exact pattern when tapped; a row without one is plain text', () => {
+  const onAsk = jest.fn();
+  render(<TaraFormatA parts={SCREEN} theme="dark" onAsk={onAsk} />);
+  const row = screen.getByRole('button', { name: 'Load CIEN' });
+  fireEvent.click(row);
+  expect(onAsk).toHaveBeenCalledWith('Analyze CIEN from Dec 6 to Jan 14 over the last 10 years');
+  expect(screen.queryByRole('button', { name: 'Load RGLD' })).toBeNull();
+  expect(screen.getByText('RGLD')).toBeInTheDocument();
+});
+
+test('a tappable row does nothing while Tara is answering, and a non-text prompt is refused', () => {
+  const onAsk = jest.fn();
+  render(<TaraFormatA parts={SCREEN} theme="dark" onAsk={onAsk} isLoading />);
+  fireEvent.click(screen.getByRole('button', { name: 'Load CIEN' }));
+  expect(onAsk).not.toHaveBeenCalled();
+  expect(validateTaraParts({ ...SCREEN, rows: [{ ...SCREEN.rows[0], prompt: { a: 1 } }] })).toBeNull();
+});

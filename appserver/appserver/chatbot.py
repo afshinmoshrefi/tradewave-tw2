@@ -56,6 +56,8 @@ from tara_gateway import (
     verdict_floor_reply,
     ProviderNoAnswer,
     _market_label as market_label,
+    _plan_scope as plan_scope,
+    _date_lock_rejects_view as date_lock_rejects_view,
     repair_investor_contract,
     repair_view_contract,
     response_violates_investor_contract,
@@ -73,13 +75,20 @@ from tara_gateway import (
 )
 from tara_security_lists import build_security_list_command
 from tara_gateway import _loopback_json, _market_today
-from tara_research import build_research_command, build_window_study_command, screen_load_prompt
+from tara_research import (
+    build_research_command, build_window_study_command, exact_setup_prompt,
+    screen_load_prompt,
+)
 from tara_reply_parts import parts_matching_reply, reply_parts_of, reply_with_parts
 from tara_phone_surface import (
     PHONE as PHONE_SURFACE,
     PHONE_FINAL_CHECK,
     PHONE_RULES as _PHONE_RULES,
     phone_actions,
+    phone_card_suggestions,
+    phone_list_reply,
+    phone_list_suggestions,
+    phone_no_action_cleanup,
     phone_rules,
     phone_surface_reply,
     phone_tooltip_reply,
@@ -1618,6 +1627,36 @@ def _finalize_chat_response(user_id, turn_id, question, reply, wave_viewer,
     reply_parts = parts_matching_reply(reply_parts, reply) if reply_parts else None
     if isinstance(reply, str):
         reply = str(reply)
+    phone_chips = []
+    if _request_surface() == PHONE_SURFACE and not reply_parts and isinstance(reply, str):
+        # Phone lists: each engine row becomes a short row that loads its exact pattern
+        # with one tap (the tap comes back as row_load and is validated in chat()), and
+        # the cards under the answer fit the list instead of the chart behind the sheet.
+        setups = getattr(g, 'tara_setup_rows', None)
+        setups = setups if isinstance(setups, dict) else {}
+        today = _market_today()
+
+        def prompt_for(row):
+            return exact_setup_prompt(
+                row.get("symbol"), row.get("entry_date"), row.get("days_out"),
+                row.get("years"), today, pe_cycle=row.get("pe_cycle") or "cons")
+
+        try:
+            reply, listed = phone_list_reply(reply, setups.get("rows"), prompt_for)
+            if not actions:
+                # Nothing is loading in a turn with no view action.
+                reply = phone_no_action_cleanup(reply)
+            loads_symbol = any(
+                isinstance(action, dict) and isinstance(action.get("spec"), dict)
+                and action["spec"].get("symbol") for action in actions or [])
+            if listed:
+                phone_chips = phone_list_suggestions(listed)
+            elif not loads_symbol:
+                phone_chips = phone_card_suggestions(
+                    setups.get("cards"), reply, wave_viewer, prompt_for)
+        except Exception:
+            logging.exception("Tara phone list formatting failed; sending the reply as written")
+            phone_chips = []
     prepared_actions = _prepare_audited_actions(user_id, turn_id, actions or [])
     if _write_question_audit(
         user_id,
@@ -1631,16 +1670,26 @@ def _finalize_chat_response(user_id, turn_id, question, reply, wave_viewer,
     ) is False:
         raise RuntimeError('Tara question audit unavailable')
     _emit_turn_events(question, reply, provider, protocol_trace, open_study)
+    suggestions = _with_test_this_card(reply, guided_next_questions(
+        messages_or_text if messages_or_text is not None else question,
+        reply=reply,
+        actions=prepared_actions,
+        current_view=wave_viewer,
+        analysis_report=analysis_report,
+    ))
+    if phone_chips:
+        # The answer's own cards first; a remaining slot keeps one general card.
+        taken = {chip["prompt"].lower() for chip in phone_chips}
+        rest = [item for item in suggestions or []
+                if isinstance(item, dict) and str(item.get("prompt", "")).lower() not in taken]
+        suggestions = (phone_chips + rest)[:3]
     return jsonify({
         'reply': reply,
         'actions': prepared_actions,
-        'suggestions': _with_test_this_card(reply, guided_next_questions(
-            messages_or_text if messages_or_text is not None else question,
-            reply=reply,
-            actions=prepared_actions,
-            current_view=wave_viewer,
-            analysis_report=analysis_report,
-        )),
+        'suggestions': suggestions,
+        # Phone list/pick answers: these cards are the complete set, so the app does not
+        # put its "Study <loaded symbol>" card in front of them.
+        **({'suggestions_exact': True} if phone_chips else {}),
         'turn_id': turn_id,
         # Tara -> Ask a Question: the app opens the Study screen with this text.
         **({'open_study': open_study} if open_study else {}),
@@ -2644,6 +2693,95 @@ def _ensure_strength_answered(user_message, wave_viewer, reply):
         return reply
 
 
+def _clean_row_load(raw):
+    """Validate a tapped list row: an exact setup the browser sends back as data.
+
+    The row came from Tara's own list, but the browser is not trusted to say so. Every
+    field is checked against the ViewSpec vocabulary here, and the load itself is then
+    built by the engine study below, never from these values alone.
+    """
+
+    if not isinstance(raw, dict) or set(raw) - {
+            "symbol", "market", "entry_date", "days_out", "years", "pe_cycle"}:
+        return None
+    spec = _validate_view_spec({key: value for key, value in raw.items() if key != "pe_cycle"})
+    if not spec or not {"symbol", "market", "entry_date", "days_out"} <= set(spec):
+        return None
+    cycle = str(raw.get("pe_cycle") or "cons").strip().lower()
+    cycle = "cons" if cycle == "consecutive" else cycle
+    if cycle not in {"cons", "pe0", "pe1", "pe2", "pe3"}:
+        return None
+    if cycle == "cons" and "years" not in spec:
+        return None
+    spec["pe_cycle"] = cycle
+    return spec
+
+
+def _exact_setup_study(spec, user_token, current_view=None):
+    """The engine study + signed-path load for one exact setup, or a boundary, or None.
+
+    Used when the user taps a row of a list Tara showed. The security is pinned (symbol
+    AND market), the window/lookback/cycle go through the same deterministic study as a
+    typed "Analyze X from A to B", and the result is accepted only when the study's own
+    view spec is the setup that was asked for. Plan limits are applied before the engine
+    is called; the engine applies them again on the data request.
+    """
+
+    try:
+        if not user_token:
+            return None
+        market = str(spec["market"])
+        scope = plan_scope(user_token)
+        if scope.get("markets") is not None and market not in scope["markets"]:
+            return {"reply": (
+                "<b>%s is not included in your plan</b>, so I have not loaded this pattern. "
+                "Plans are at tradewave.ai/pricing." % html.escape(market_label(market))),
+                "actions": [], "boundary": "market_not_in_plan"}
+        locked = date_lock_rejects_view(
+            {"market": market, "entry_date": spec["entry_date"], "symbol": spec["symbol"],
+             "days_out": spec["days_out"]}, current_view, market, user_token)
+        if locked:
+            return {"reply": (
+                "Your plan's start date is locked to today, so I have not loaded a different "
+                "start date on the chart. Custom start dates are part of the paid plans: "
+                "tradewave.ai/pricing."), "actions": [], "boundary": "date_locked"}
+        try:
+            years_cap = config.num_years_allowed_by_level.get(
+                str((getattr(g, 'chatbot_jwt', None) or {}).get('user_level', '')), None)
+        except Exception:
+            years_cap = None
+        today = _market_today()
+        prompt = exact_setup_prompt(
+            spec["symbol"], spec["entry_date"], spec["days_out"], spec.get("years"), today,
+            pe_cycle=spec["pe_cycle"])
+        if not prompt:
+            return None
+        security = {"symbol": spec["symbol"], "market": market, "name": ""}
+        study = build_window_study_command(prompt, {}, user_token, today=today,
+                                           years_cap=years_cap, securities=[security])
+        if not study:
+            return None
+        loaded = None
+        for action in study.get("actions") or []:
+            loaded = _validate_view_spec(action.get("spec"))
+        if not loaded:
+            # The engine answered with a boundary of its own (no data, a plan limit).
+            return {"reply": study["reply"], "actions": [], "boundary": "engine",
+                    "reply_parts": study.get("reply_parts")}
+        asked_day = str(spec["entry_date"])[5:]
+        if (loaded.get("symbol") != spec["symbol"] or loaded.get("market") != market
+                or loaded.get("days_out") != spec["days_out"]
+                or str(loaded.get("entry_date"))[5:] != asked_day
+                or loaded.get("pe_cycle", "cons") != spec["pe_cycle"]):
+            logging.warning("Tara row load: the study did not return the tapped setup")
+            return None
+        return {"reply": study["reply"], "actions": [{"type": "set_view", "spec": loaded}],
+                "reply_parts": study.get("reply_parts")}
+    except Exception:
+        logging.exception("Tara row load failed; answering the request as typed text")
+        return None
+
+
 def _full_history_study(spec, user_token):
     """The format-A window study for a full-history load, or None."""
 
@@ -2978,6 +3116,29 @@ def chat():
             protocol_trace=[{'event': 'blank_message'}],
             provider='deterministic',
         )
+
+    # A tapped list row: the exact setup comes back as data. It is validated here and
+    # loaded through the same engine study and signed set_view as a typed
+    # "Analyze X from A to B"; when it cannot be, the message is answered as typed text.
+    row_spec = _clean_row_load(incoming_data.get("row_load")) if analysis_report is None else None
+    if row_spec:
+        row_study = _exact_setup_study(row_spec, user_token, wave_viewer)
+        if row_study:
+            row_actions = []
+            for row_action in row_study.get("actions") or []:
+                cleaned_row = _validate_view_spec(row_action.get("spec"))
+                if cleaned_row:
+                    row_actions.append({"type": "set_view", "spec": cleaned_row})
+            return _finalize_chat_response(
+                user_id, turn_id, user_message, row_study["reply"], wave_viewer,
+                actions=row_actions, messages_or_text=user_message,
+                protocol_trace=[{
+                    'event': 'row_load', 'symbol': row_spec["symbol"],
+                    'market': row_spec["market"], 'action_queued': bool(row_actions),
+                    **({'boundary': row_study["boundary"]} if row_study.get("boundary") else {}),
+                }],
+                provider='deterministic', reply_parts=row_study.get("reply_parts"),
+            )
 
     capability_reply = research_capability_reply(user_message)
     if capability_reply and (analysis_report is not None or not TARA_TOOLS_ENABLED):
