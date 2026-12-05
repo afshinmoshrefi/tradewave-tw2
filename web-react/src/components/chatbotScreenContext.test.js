@@ -287,12 +287,43 @@ describe('phone screen context', () => {
     expect(onPage(0).opportunity_table_visible).toBe(false);
   });
 
-  test('desktop snapshot is unchanged: no phone fields, the same panel mapping', () => {
-    const desktop = buildChatbotScreenContext({ ...baseProps, hasAIScores: true });
-    expect(desktop.active_bottom_slide).toBe('price_chart');
+  test('desktop without AI Scores keeps the three-panel mapping and gets no phone fields', () => {
+    const desktop = buildChatbotScreenContext(baseProps);
+    expect(desktop.active_bottom_slide).toBe('price_chart');        // index 2 of 3
     expect(desktop.opportunity_table_visible).toBe(true);
-    expect(desktop).not.toHaveProperty('phone_page');
     expect(desktop).not.toHaveProperty('ai_scores_available');
-    expect(desktop).toEqual(buildChatbotScreenContext(baseProps));
+    expect(desktop).not.toHaveProperty('phone_page');
+    expect(buildChatbotScreenContext({ ...baseProps, hasAIScores: false })).toEqual(desktop);
+  });
+});
+
+// Desktop on a scored market: AI Scores is the third of FOUR lower panels.
+describe('desktop screen context with the AI Scores panel', () => {
+  const onPanel = (activeIndex) => buildChatbotScreenContext({
+    ...baseProps, hasAIScores: true, swiper: { activeIndex },
+  });
+
+  test('says the AI Scores panel exists, so "show AI Scores" is not refused', () => {
+    expect(onPanel(0).ai_scores_available).toBe(true);
+    expect(onPanel(0)).not.toHaveProperty('phone_page');
+    expect(onPanel(0).opportunity_table_visible).toBe(true);
+  });
+
+  test('names all four panels from the live carousel index', () => {
+    expect(onPanel(0).active_bottom_slide).toBe('trend_chart');
+    expect(onPanel(1).active_bottom_slide).toBe('wave_stats');
+    expect(onPanel(2).active_bottom_slide).toBe('ai_scores');       // was reported as price_chart
+    expect(onPanel(3).active_bottom_slide).toBe('price_chart');     // was reported as trend_chart
+    expect(onPanel(9).active_bottom_slide).toBe('trend_chart');
+  });
+
+  test('projection lines are reported only while the Price Chart panel is showing', () => {
+    expect(onPanel(2).selected_projection_visible).toBe(false);
+    expect(onPanel(3).selected_projection_visible).toBe(true);
+  });
+
+  test('before the carousel reports in, the saved legacy panel number is used', () => {
+    const context = buildChatbotScreenContext({ ...baseProps, hasAIScores: true, swiper: null, initialWindowNum: 1 });
+    expect(context.active_bottom_slide).toBe('wave_stats');
   });
 });

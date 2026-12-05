@@ -110,8 +110,10 @@ test('desktop: the request carries no surface and no phone fields', async () => 
   const body = sentBody();
   expect(body).not.toHaveProperty('surface');
   expect(body.screen_context).not.toHaveProperty('phone_page');
-  expect(body.screen_context).not.toHaveProperty('ai_scores_available');
-  expect(body.screen_context.active_bottom_slide).toBe('price_chart');
+  // Desktop on a scored market: four lower panels, AI Scores is index 2.
+  expect(body.screen_context.ai_scores_available).toBe(true);
+  expect(body.screen_context.active_bottom_slide).toBe('ai_scores');
+  expect(body.screen_context.opportunity_table_visible).toBe(true);
 });
 
 test.each([

@@ -5442,6 +5442,19 @@ def _execute_tara_tool(name, inp, user_id, actions, cards, card_list, *,
                 inp["years"] = cohort_max
 
     if name == "update_view":                       # client-side UI action, not a gateway call
+        inp, direction_error = _view_direction_field(inp, card_list, current_view)
+        if direction_error:
+            return {"ok": False, "error": direction_error}
+        unknown_fields = sorted(set(inp) - _VS_FIELDS) if isinstance(inp, dict) else []
+        if unknown_fields:
+            # Name the cause: the generic "ungrounded" reply made the model retry blind.
+            return {
+                "ok": False,
+                "error": "unknown update_view field(s): %s. Call update_view again with only "
+                         "these fields: %s." % (
+                             ", ".join(str(field)[:40] for field in unknown_fields[:6]),
+                             ", ".join(sorted(_VS_FIELDS - {"published_list"}))),
+            }
         # A KNOB-ONLY change ("use 20 years and switch to PE+2") carries no symbol, so the
         # available-history clamp used to be skipped and the viewer was told to load more
         # years than the symbol has. It then requested 20, received 9, and sat on the
@@ -5665,6 +5678,79 @@ def _execute_tara_tool(name, inp, user_id, actions, cards, card_list, *,
     ):
         non_actionable_symbols.add(str(inp.get("symbol") or "").upper())
     return out
+
+
+def _view_direction_field(inp, card_list, current_view):
+    """Handle a ``direction`` the model added to an update_view call.
+
+    Direction is DETERMINED by TradeWave from the win/loss record; the viewer has no
+    control for it, so it is not a ViewSpec field. Models copy it from the card they
+    just read ("LUV short"), and the strict validator then refused the whole load with
+    an "ungrounded" message that named no cause, so the model retried blind until the
+    rounds ran out (2026-12-05 "what's best today?" turn).
+
+    Returns ``(inp, error)``. A direction that only restates the determined direction of
+    the setup being loaded is dropped. Any other direction is refused with the reason,
+    because loading the chart would show the determined side, not the one asked for.
+    """
+
+    if not isinstance(inp, dict) or "direction" not in inp:
+        return inp, None
+    wanted = str(inp.get("direction") or "").strip().lower()
+    rest = {key: value for key, value in inp.items() if key != "direction"}
+    determined = ""
+    symbol = str(rest.get("symbol") or "").strip().upper()
+    if symbol:
+        for card in card_list or []:
+            if not isinstance(card, dict) or str(card.get("symbol") or "").upper() != symbol:
+                continue
+            setup = card.get("setup") if isinstance(card.get("setup"), dict) else card
+            days = setup.get("hold_days") if setup.get("hold_days") is not None else setup.get("days_out")
+            try:
+                same_days = "days_out" not in rest or int(days) == rest.get("days_out")
+            except (TypeError, ValueError):
+                same_days = False
+            if same_days and ("entry_date" not in rest
+                              or setup.get("entry_date") == rest.get("entry_date")):
+                determined = str(card.get("direction") or "").strip().lower()
+                break
+    elif isinstance(current_view, dict):
+        determined = str(current_view.get("direction") or "").strip().lower()
+    if wanted in ("long", "short") and wanted == determined:
+        return rest, None
+    return inp, (
+        "direction is not an update_view field: TradeWave determines long or short from "
+        "the pattern's own record and the chart always shows that side. Call update_view "
+        "again without direction, or answer in words."
+    )
+
+
+def _actions_load_symbol(actions):
+    return any(
+        action.get("type") == "set_view" and isinstance(action.get("spec"), dict)
+        and action["spec"].get("symbol") for action in actions or []
+    )
+
+
+def _drop_orphan_panel_actions(actions, view_intent):
+    """Remove lower-panel moves left behind by a symbol load that was refused.
+
+    The model asks for a setup together with a panel ("load LUV and show Pattern Stats").
+    When the load is refused and only the panel move is queued, applying it would turn the
+    user's CURRENT chart to that panel while the answer talks about another symbol. The
+    user asked for no view change in such a turn, so nothing is lost by dropping it.
+    Returns True when actions were removed (the list is edited in place).
+    """
+
+    if view_intent in ("chart", "view") or not actions:
+        return False
+    for action in actions:
+        spec = action.get("spec") if isinstance(action, dict) else None
+        if (not isinstance(action, dict) or action.get("type") != "set_view"
+                or not isinstance(spec, dict) or set(spec) != {"bottom_slide"}):
+            return False
+    del actions[:]
+    return True
 
 
 _PANEL_LABELS = {"trend_chart": "Trend Chart", "wave_stats": "Pattern Stats",
@@ -6322,6 +6408,8 @@ def run_chat_with_tools(messages, system, user_id, model, cache_ttl="5m",
     view_action_nudged = False
     collapse_nudged = False
     words_answer = None       # last reply in clean words that only lacked a chart action
+    read_ok = False           # a read tool returned data this turn: there IS an answer to give
+    symbol_view_failed = False  # an update_view that named a symbol was refused
     for round_index in range(_MAX_TOOL_ROUNDS):
         resp = send_claude_messages(convo, model=model, system=system,
                                     cache_system=True, cache_ttl=cache_ttl,
@@ -6505,11 +6593,16 @@ def run_chat_with_tools(messages, system, user_id, model, cache_ttl="5m",
                 turn_notes=turn_notes,
                 rendered_lists=rendered_lists,
             )
+            tool_ok = not (isinstance(out, dict) and bool(out.get("error")))
+            if name == "update_view":
+                symbol_view_failed = symbol_view_failed or (not tool_ok and bool(inp.get("symbol")))
+            elif tool_ok:
+                read_ok = True
             trace(
                 "tool_result",
                 round=round_index + 1,
                 tool=str(name or ""),
-                ok=not (isinstance(out, dict) and bool(out.get("error"))),
+                ok=tool_ok,
                 queued=bool(name == "update_view" and isinstance(out, dict) and out.get("ok")),
             )
             results.append({
@@ -6518,12 +6611,18 @@ def run_chat_with_tools(messages, system, user_id, model, cache_ttl="5m",
                 "content": _bounded_json(out),
             })
         convo.append({"role": "user", "content": results})
+    if symbol_view_failed and _drop_orphan_panel_actions(actions, view_intent):
+        trace("orphan_panel_action_dropped")
     if final_text is None and words_answer and not actions:
         final_text = words_answer
-    if final_text is None and not actions:
+    if final_text is None and (not actions or (read_ok and not _actions_load_symbol(actions))):
         # The rounds ran out on tool calls or corrections. One last request with tools
         # switched off turns what was read into an answer in words; tool_choice does not
-        # touch the cached tools + system prefix.
+        # touch the cached tools + system prefix. A queued view change that loads no
+        # symbol (a panel, a knob, a market) must not stand in for the answer either:
+        # when a read tool returned data, "Showing Pattern Stats." is not a reply to
+        # "what's best today?" (2026-12-05). A symbol load keeps its evidence-card
+        # announcement, which the finish step writes from the engine's own record.
         closing = {
             "type": "text",
             "text": "[TradeWave] No more tool calls are available in this turn. Answer the "
@@ -6611,6 +6710,7 @@ def run_chat_with_openai_tools(messages, system, user_id, model,
     non_actionable_symbols = set()
     turn_notes = []
     rendered_lists = []
+    symbol_view_failed = False  # an update_view that named a symbol was refused
 
     def trace(event, **fields):
         if isinstance(protocol_trace, list) and len(protocol_trace) < 24:
@@ -6681,6 +6781,10 @@ def run_chat_with_openai_tools(messages, system, user_id, model,
                 # Feed a bounded, narration-safe error back to the model rather than executing
                 # malformed arguments. Provider/API failures still propagate for Haiku fallback.
                 out = {"ok": False, "error": "invalid tool arguments"}
+                inp = {}
+            if (call.get("name") == "update_view" and isinstance(out, dict)
+                    and out.get("error") and isinstance(inp, dict) and inp.get("symbol")):
+                symbol_view_failed = True
             trace(
                 "tool_result",
                 round=round_index + 1,
@@ -6701,6 +6805,8 @@ def run_chat_with_openai_tools(messages, system, user_id, model,
             )
         input_items.extend(results)
 
+    if symbol_view_failed and _drop_orphan_panel_actions(actions, view_intent):
+        trace("orphan_panel_action_dropped")
     if not final_text:
         response = send_openai_response(
             input_items,

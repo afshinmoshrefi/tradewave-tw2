@@ -2045,8 +2045,12 @@ and answers are unchanged (desktop sends no `surface`, no phone fields).
   `opportunity_table_visible:false` (the sheet covers the table) and
   `ai_scores_available` from the layout's `hasAIScores`. Before this the phone index was
   read as a desktop panel (Pattern Stats reported as the price chart).
-  GAP: desktop still never sends `ai_scores_available`, so a desktop "show AI Scores"
-  answers "not available in this view" (the server gate in chat() reads that flag).
+  Desktop (2026-12-05, `fix/tara-phone-best`): it now sends `ai_scores_available:true`
+  when its carousel has the AI Scores panel (same `hasAIScores` that renders the slide;
+  the key is omitted otherwise, so other markets send the snapshot they always did), and
+  names the live index through the four-panel contract. Before that no client sent the
+  flag, so "show AI Scores" always answered "not available in this view", and on scored
+  markets AI Scores was reported as price_chart and the Price Chart as trend_chart.
 - *Prompt.* `PHONE_RULES` (per-turn, uncached; the cached prefix stays byte-identical) gives
   the real layout: pages in swipe order, the down triangle in the top bar for
   date/ticker/days/years/cycle/Ask a Question, the table under the sheet, phone words only,
@@ -2054,6 +2058,10 @@ and answers are unchanged (desktop sends no `surface`, no phone fields).
   earnings markers, projection lines, draw level), at most 3 short lines, no tables, and
   the page showing now. `PHONE_FINAL_CHECK` repeats the core as the LAST prompt line
   (a live probe showed the model otherwise keeps the KB's desktop words).
+  INVARIANT (P0 2026-12-05): the phone rules change WORDING only. They say "ANSWER
+  FIRST" and that a phone is never a reason to call update_view or move the page. The
+  first version said "YOU STILL DRIVE" and listed the pages, and the model answered
+  "what's best today?" by trying to load the pick and show Pattern Stats.
 - *Engine replies.* `_finalize_chat_response` runs `phone_surface_reply` for phone turns:
   click -> tap, left panel -> the table below the chart, and one "The Analysis menu is on
   the desktop app." note. Format-A parts are reworded and RENDERED AGAIN so parts and HTML
@@ -2069,6 +2077,19 @@ and answers are unchanged (desktop sends no `surface`, no phone fields).
   Cumulative Return) have no panel name: a bare "show the bar chart" returns the unsigned
   response key `phone_page` (like `open_study`; it changes no analysis input) and
   `Chatbot.js` calls `chartTo(page)`. A page move never opens a help popup.
+- *The tool loop ends with the answer (both surfaces, `tara_gateway.run_chat_with_tools`).*
+  When the rounds run out with no text, one closing request (tools off) is made if no
+  action is queued OR a read tool returned data and no queued action loads a symbol. A
+  queued panel/knob/market move therefore never stands in for an answer;
+  `_describe_view_actions` ("Showing Pattern Stats.") is only the floor for a pure view
+  command. A symbol load keeps its evidence-card announcement. A panel-only action left
+  behind by a refused symbol load is dropped when the user asked for no view change
+  (`_drop_orphan_panel_actions`), so the user's chart is not turned to a panel under an
+  answer about another symbol. update_view refusals now name the cause: a `direction`
+  that restates the grounding card is dropped (direction is determined, never set), any
+  other `direction` or unknown field is refused by name instead of "ungrounded".
+  `is_direction_flip_request` ignores a duration/lookback change with no direction word
+  ("change it to 45 days" used to get the long-versus-short what-if).
 - *Carousel follows the chat.* After an accepted action the phone swipes to the bar chart
   only when the action redraws it (symbol, date, days, years, cycle, MFE/MAE;
   `taraActionsRedrawBarChart`), also after a cycle button. A market, list or tooltip

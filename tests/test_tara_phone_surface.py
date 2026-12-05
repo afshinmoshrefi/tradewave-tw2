@@ -97,7 +97,7 @@ def test_phone_prompt_carries_the_rules_the_page_and_a_last_word_outside_the_cac
     assert on_phone[0]["text"] == desktop[0]["text"]          # cached prefix is byte-identical
     text = _text(on_phone)
     assert "PHONE USER" in text
-    assert "The chart page showing right now: Pattern Stats." in text
+    assert "the chart page showing right now: Pattern Stats." in text
     # The reminder is the last thing the model reads.
     assert text.rstrip().endswith(phone.PHONE_FINAL_CHECK)
     desktop_text = _text(desktop)

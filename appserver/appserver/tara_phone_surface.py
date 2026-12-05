@@ -54,12 +54,17 @@ PHONE_RULES = (
     "controls: start date, ticker, days, years, cycle filter, and Ask a Question. "
     "The opportunity table is below the chart. Your chat sheet covers the table and the "
     "chart stays visible above it; the X in your header closes the chat and shows the table. "
-    "YOU STILL DRIVE: every update_view action works on the phone as it does on desktop. "
-    "A pattern load, a date, days, years or cycle change, and MFE or MAE show on the bar "
-    "chart page. bottom_slide moves the chart to that page: trend_chart is the trend "
-    "chart page, wave_stats is the Pattern Stats page, ai_scores is the AI Scores page, "
-    "price_chart is the price chart page. A market or list change updates the table under "
-    "the chat, so add 'Tap the X to see the table.' "
+    "ANSWER FIRST: the phone changes how you word an answer, never what you do. A question "
+    "(what is best today, today's pick, a scan, a comparison, how strong is this) is answered "
+    "in words with its numbers from the read tools, exactly as on desktop. Being on a phone is "
+    "never a reason to call update_view, to load a symbol, or to move the chart page. "
+    "update_view is for the same requests as on desktop only: the user asks to load, show, "
+    "open, pull up or change something. When you do use it: a pattern load, a date, days, "
+    "years or cycle change, and MFE or MAE show on the bar chart page; bottom_slide moves the "
+    "chart to that page (trend_chart is the trend chart page, wave_stats is the Pattern Stats "
+    "page, ai_scores is the AI Scores page, price_chart is the price chart page) and is sent "
+    "only when the user names that page; a market or list change updates the table under the "
+    "chat, so add 'Tap the X to see the table.' "
     "PHONE WORDS ONLY: say 'the chart above', 'the trend chart page', 'the Pattern Stats "
     "page', 'the table below the chart', 'the down triangle in the top bar'. Say 'tap', "
     "never 'click'. Never say toolbar, left panel, right panel, lower panel, bottom tabs, "
@@ -70,10 +75,11 @@ PHONE_RULES = (
     "markers, the projection lines, and drawing a level. The price chart page itself is on "
     "the phone; only those price-chart tools are not. "
     "SHAPE: at most 3 short lines unless the user asks for detail. One idea per line, each "
-    "line short enough to read at a glance. A list is at most 3 items, one per line: the "
-    "symbol, one number, a few words. Never write a table, columns, or a line with more "
-    "than 3 values. No long paragraphs. Every number comes from the tool result or the "
-    "loaded pattern, never from memory. "
+    "line short enough to read at a glance. A list is at most 3 items, one per line. For a "
+    "list a tool rendered, write its token with :3, for example [[TW_LIST_1:3]], on a line "
+    "of its own with one short lead line above it. Never write a table, columns, or your "
+    "own line with more than 3 values. No long paragraphs. Every number comes from the "
+    "tool result or the loaded pattern, never from memory. "
     "When you change the chart, say in a few words what changed and that it shows on the "
     "chart above, because the user may be looking at the chat."
 )
@@ -83,8 +89,10 @@ PHONE_RULES = (
 # written for desktop, and the most recent instruction is the one the model keeps.
 PHONE_FINAL_CHECK = (
     "PHONE FINAL CHECK (the user is on a phone; this overrides every layout and length rule "
-    "above): at most 3 short lines unless detail was asked for; no table; a list is at most "
-    "3 one-line items. Phone words only: 'the chart above', 'page', 'tap', 'the down triangle "
+    "above): answer the question itself in words with its numbers; a reply that only names "
+    "a page or a chart status is never an answer. Do not call update_view unless the user "
+    "asked to load, show or change something. At most 3 short lines unless detail was asked "
+    "for; no table; a list is at most 3 items ([[TW_LIST_1:3]]). Phone words only: 'the chart above', 'page', 'tap', 'the down triangle "
     "in the top bar', 'the table below the chart'. Never say toolbar, panel, slide, hover, "
     "click, dropdown, or 'top right'. Never send show_tooltips. Never point to a desktop-only "
     "control except to say once that it is on the desktop app."
@@ -119,7 +127,8 @@ def phone_rules(screen: Any = None) -> str:
     if page in PHONE_PAGES:
         return (
             PHONE_RULES
-            + " The chart page showing right now: %s." % PHONE_PAGE_LABELS[page]
+            + " For your information only (do not move it unless asked), the chart page "
+              "showing right now: %s." % PHONE_PAGE_LABELS[page]
         )
     return PHONE_RULES
 

@@ -1,7 +1,7 @@
 // Build the allowlisted UI snapshot Tara needs to explain what the user can actually see.
 // This intentionally carries metadata and derived directional summaries only - never raw price series.
 
-import { getMobileSlideName, MOBILE_SLIDE_TO_TARA_PANEL } from './bottomSlides';
+import { getBottomSlideName, getMobileSlideName, MOBILE_SLIDE_TO_TARA_PANEL } from './bottomSlides';
 
 export const BOTTOM_SLIDES = ['trend_chart', 'wave_stats', 'price_chart'];
 const BOTTOM_SLIDE_INDEX = Object.freeze(
@@ -141,6 +141,14 @@ export const buildChatbotScreenContext = (props = {}) => {
   const phonePage = phone
     ? (getMobileSlideName(props.swiper?.activeIndex, { hasAIScores: props.hasAIScores === true }) || 'bar_chart')
     : '';
+  // Desktop on a scored market: the lower carousel has FOUR panels (AI Scores sits before
+  // the Price Chart), so the live index is named through the same slide contract the
+  // carousel uses. The three-panel list above called AI Scores "price_chart" and the
+  // Price Chart "trend_chart". Without AI Scores the result is unchanged.
+  const desktopHasAI = !phone && props.hasAIScores === true;
+  const desktopSlide = desktopHasAI && Number.isInteger(props.swiper?.activeIndex)
+    ? getBottomSlideName(props.swiper.activeIndex, { hasAIScores: true, fallback: 'trend_chart' })
+    : BOTTOM_SLIDES[activeIndex];
 
   const bars = Array.isArray(props.seasonalBarChartData) ? props.seasonalBarChartData : [];
   const direction = props.rowIndexClicked === -1
@@ -158,7 +166,7 @@ export const buildChatbotScreenContext = (props = {}) => {
   const activeTradeChart = !currentPriceChart && props.tradeActive === true && sameYear;
   const derivedPriceChartMode = currentPriceChart ? 'current' : (activeTradeChart ? 'active_trade' : 'historical');
   const derivedProjectionCapable = currentPriceChart || activeTradeChart;
-  const priceChartIsActive = phone ? phonePage === 'price_chart' : activeIndex === 2;
+  const priceChartIsActive = phone ? phonePage === 'price_chart' : desktopSlide === 'price_chart';
 
   // Prefer the small contract published by StockLineChart itself. It reflects
   // what was actually rendered, including projection eligibility; the derived
@@ -200,7 +208,7 @@ export const buildChatbotScreenContext = (props = {}) => {
 
   const rowCount = Number(props.oppTableLength);
   const context = {
-    active_bottom_slide: BOTTOM_SLIDES[activeIndex],
+    active_bottom_slide: desktopSlide,
     price_chart_mode: priceChartMode,
     selected_projection_visible: selectedProjectionVisible,
     full_history_projection_visible: fullHistoryProjectionVisible,
@@ -232,10 +240,12 @@ export const buildChatbotScreenContext = (props = {}) => {
     context.phone_page = phonePage;
     // Tara's sheet covers the opportunity table while the user is chatting.
     context.opportunity_table_visible = false;
-    // The AI Scores page exists only on scored markets; without this the server
-    // answers every "show AI Scores" with "not available in this view".
-    context.ai_scores_available = props.hasAIScores === true;
   }
+  // Whether the AI Scores panel exists in this layout's carousel right now (both layouts
+  // render it only on the scored markets). The server refuses "show AI Scores" without
+  // it, and before 2026-12-05 no client sent it, so that command never worked. Desktop
+  // sends it only when true, which keeps its snapshot on other markets as it was.
+  if (phone || desktopHasAI) context.ai_scores_available = props.hasAIScores === true;
 
   // Keep the payload vocabulary closed even if a future refactor changes the helper.
   if (!WINDOW_PATH_STATES.includes(context.selected_window_path)) context.selected_window_path = 'unknown';

@@ -575,11 +575,38 @@ _DIR_NOT_FLIP_RE = re.compile(
 )
 
 
+# A knob change aimed at the loaded pattern: "change it to 45 days", "switch this to 20
+# years", "make the pattern 60 days long". The flip verbs above ("change ... it") match
+# these too, and the flip reply then answered a days request with a long-versus-short
+# what-if (2026-12-05). With a duration or lookback value and no direction word, the
+# turn is a view command, not a flip.
+_DIR_KNOB_VALUE_RE = re.compile(
+    r"\b\d{1,3}\s*-?\s*(?:calendar\s+|trading\s+)?(?:days?|weeks?|months?|years?|yrs?)\b"
+    r"|\b(?:days?|years?|weeks?|months?|lookback|duration|hold(?:ing)?\s+period)\s+"
+    r"(?:to|at|of|=)\s*\d{1,3}\b",
+    re.I,
+)
+# "45 days long" is a length, not the long side.
+_DIR_LENGTH_LONG_RE = re.compile(
+    r"\b\d{1,3}\s*-?\s*(?:calendar\s+|trading\s+)?(?:days?|weeks?|months?|years?)\s+long\b",
+    re.I,
+)
+_DIR_WORD_RE = re.compile(
+    r"\b(?:short|shorts|shorted|shorting|long|bearish|bullish|direction|side|opposite|"
+    r"other\s+way|bet(?:ting)?\s+against|buy(?:ing)?|bought|sell(?:ing)?|sold|"
+    r"revers\w*|invert\w*|flip\w*)\b",
+    re.I,
+)
+
+
 def is_direction_flip_request(message: Any) -> bool:
     """Whether the turn asks to see the LOADED pattern in the opposite direction."""
 
     text = str(message or "").strip()
     if not text:
+        return False
+    if _DIR_KNOB_VALUE_RE.search(text) and not _DIR_WORD_RE.search(
+            _DIR_LENGTH_LONG_RE.sub(" ", text)):
         return False
     if _DIR_NOT_FLIP_RE.search(text) and not _DIR_SWAP_RE.search(text):
         return False
