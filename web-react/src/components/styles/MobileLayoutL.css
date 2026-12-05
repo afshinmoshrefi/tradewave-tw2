@@ -1,18 +1,145 @@
+/* Phone landscape (MobileLayoutL.js): one slim bar, then the carousel. */
 .app-container-l {
-    /* display: flex; */
+    position: relative; /* anchors the Tara side panel */
     padding: 0px;
     margin: 0;
-    background-color: red;
+    background-color: rgb(30, 27, 42);
     height: 100%;
     width: 100%;
     overflow: hidden; /* somehow this fixed the issue with scrollbars when resizing the browser */
+    --l-bar-h: 30px;
+    --phone-page-indicator-h: var(--l-bar-h);
  }
 
  .l-content {
-     background-color: green;
-     height: 100%;
-     width:100%
+     position: relative;
+     background-color: rgb(30, 27, 42);
+     height: calc(100% - var(--l-bar-h));
+     width: 100%;
  }
+
+/* Company, pattern summary, page indicator, watchlist and Tara share ONE line: a phone
+   held sideways is 320 to 430px tall, so a title bar plus an indicator strip (the
+   portrait arrangement) would cost the chart twice as much. */
+.l-title-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: var(--l-bar-h);
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0 6px 0 10px;
+    padding-left: max(10px, env(safe-area-inset-left));
+    padding-right: max(6px, env(safe-area-inset-right));
+    background: rgb(30, 27, 42);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    color: cyan;
+    overflow: hidden;
+    -webkit-user-select: none;
+    user-select: none;
+}
+.l-title-text {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-align: left;
+}
+/* The company name gives way first; the summary keeps its numbers as long as it can. */
+.l-title-company {
+    flex: 0 100 auto;
+    min-width: 44px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 13px;
+    font-weight: bold;
+    line-height: 1.2;
+    text-transform: uppercase;
+}
+.l-title-bar .p-pattern-summary {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: none;
+    margin-top: 0;
+    font-size: 12px;
+}
+.l-title-bar .phone-page-indicator {
+    flex: none;
+    width: auto;
+    height: 100%;
+    gap: 6px;
+    background: transparent;
+    border-top: 0;
+}
+/* Portrait dots are 32x32 tap targets; seven of those do not fit beside the summary. */
+.l-title-bar .phone-page-dot { width: 24px; height: 100%; }
+.l-title-bar .phone-page-dot > span { width: 8px; height: 8px; }
+.l-title-bar .phone-page-dot.is-active > span { width: 16px; border-radius: 4px; }
+.l-title-bar .phone-page-label { width: 128px; min-width: 0; font-size: 12px; }
+/* Narrow phones: the dots stay, the page name goes (every page has its own heading). */
+@media (max-width: 639px) { .l-title-bar .phone-page-label { display: none; } }
+.l-bar-btn {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #fff;
+    cursor: pointer;
+}
+.l-title-bar .tara-phone-launcher {
+    width: 42px;
+    height: 24px;
+    margin: 0;
+    border-radius: 12px;
+}
+
+/* Tara on a sideways phone: a panel down the right side. The carousel stays mounted
+   under it, so the chart on the left keeps following the chat. */
+.tara-phone-sheet.tara-phone-sheet--side {
+    inset: 0 0 0 auto;
+    width: clamp(300px, 50%, 440px);
+    z-index: 60;
+    border-top: 0;
+    border-left: 2px solid #f5c842;
+    border-radius: 14px 0 0 14px;
+    box-shadow: -6px 0 18px rgba(0, 0, 0, 0.45);
+    padding-right: env(safe-area-inset-right);
+    box-sizing: border-box;
+    animation: taraSheetSide 200ms ease-out;
+}
+@keyframes taraSheetSide { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .tara-phone-sheet.tara-phone-sheet--side { animation: none; } }
+
+/* App.css gives the whole page a line-height of 2.4vh. That is about 20px on an upright
+   phone and about 9px on a sideways one, so one-line page titles that sit in a clipping
+   box were cut off top and bottom (Pattern Stats, Price Chart, AI Scores, Tara's hint). */
+.app-container-l .phone-stats-head-title,
+.app-container-l .linechart-desc,
+.app-container-l .ai-score-panel__toolbar-title,
+.app-container-l .tara-phone-sheet-head { line-height: 1.3; }
+
+/* The trend chart's drag handles belong to the trend page only (same rule as portrait). */
+.app-container-l .swiper-slide[data-phone-slide="seasonal_chart"] { overflow-x: clip; }
+
+/* AI Scores page: readable loading and "not available" notes (same rule as portrait). */
+.app-container-l .swiper-slide[data-phone-slide="ai_scores"] .ai-score-panel__state {
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 12px 14px;
+    font-size: 14px;
+    line-height: 1.4;
+}
+.app-container-l .swiper-slide[data-phone-slide="ai_scores"] .ai-score-panel__state > strong { font-size: 15px; }
+.app-container-l .swiper-slide[data-phone-slide="ai_scores"] .ai-score-panel__state > span { font-size: 14px; }
 
  .report-div-ml{
     width:100%;

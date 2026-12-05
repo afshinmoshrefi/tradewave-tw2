@@ -6,6 +6,7 @@ import React from 'react'
 
 // Short on-screen names, keyed by the semantic slide names in bottomSlides.js.
 export const PHONE_PAGE_NAMES = Object.freeze({
+    opp_table: 'Opportunity Table', // phone landscape only: the table is its first page
     bar_chart: 'Bar Chart',
     seasonal_chart: 'Trend Chart',
     trade_detail: 'Pattern Stats',

@@ -273,6 +273,20 @@ describe('phone screen context', () => {
     expect(buildChatbotScreenContext({ ...phoneProps, swiper: null }).phone_page).toBe('bar_chart');
   });
 
+  test('a sideways phone names its pages through the landscape order (table first)', () => {
+    const sideways = (activeIndex, extra = {}) => onPage(activeIndex, { sidePanel: true, ...extra });
+    // The table page is not a chart page: unknown, never the bar chart it would be by index.
+    expect(sideways(0)).toMatchObject({ phone_page: 'unknown', active_bottom_slide: 'unknown' });
+    expect(sideways(1).phone_page).toBe('bar_chart');
+    expect(sideways(2)).toMatchObject({ phone_page: 'seasonal_chart', active_bottom_slide: 'trend_chart' });
+    expect(sideways(3)).toMatchObject({ phone_page: 'trade_detail', active_bottom_slide: 'wave_stats' });
+    expect(sideways(4)).toMatchObject({ phone_page: 'ai_scores', active_bottom_slide: 'ai_scores' });
+    expect(sideways(5)).toMatchObject({ phone_page: 'price_chart', active_bottom_slide: 'price_chart' });
+    expect(sideways(6).phone_page).toBe('cumulative_return');
+    expect(sideways(4, { hasAIScores: false }).phone_page).toBe('price_chart');
+    expect(sideways(0).opportunity_table_visible).toBe(false);
+  });
+
   test('Pattern Stats (page 3) is no longer mistaken for the price chart', () => {
     // Index 2 is the desktop price chart, so the projection lines were reported as
     // visible while the phone user was reading Pattern Stats.

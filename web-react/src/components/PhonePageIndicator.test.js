@@ -1,7 +1,7 @@
 import React from 'react'
 import { render, screen, fireEvent } from '@testing-library/react'
 import PhonePageIndicator, { PHONE_PAGE_NAMES, phonePageLabel } from './PhonePageIndicator'
-import { MOBILE_SLIDES, MOBILE_SLIDES_WITH_AI } from './bottomSlides'
+import { MOBILE_SLIDES, MOBILE_SLIDES_WITH_AI, LANDSCAPE_SLIDES_WITH_AI } from './bottomSlides'
 import { PHONE_HELP } from './phoneHelpContent'
 
 test('every phone page has a short name', () => {
@@ -46,3 +46,13 @@ test('hidden while no pattern is loaded, without changing its height', () => {
   nav.querySelectorAll('button').forEach(button => expect(button).toHaveAttribute('tabindex', '-1'))
   expect(nav).toHaveAttribute('aria-hidden', 'true')
 })
+
+test('phone landscape adds the table as page 1 and names it', () => {
+  for (const slide of LANDSCAPE_SLIDES_WITH_AI) {
+    expect(PHONE_PAGE_NAMES[slide]).toMatch(/\S/)
+    expect(PHONE_HELP[slide].title.endsWith(PHONE_PAGE_NAMES[slide])).toBe(true)
+  }
+  expect(phonePageLabel(LANDSCAPE_SLIDES_WITH_AI, 0)).toBe('1/7 Opportunity Table')
+  expect(phonePageLabel(LANDSCAPE_SLIDES_WITH_AI, 2)).toBe('3/7 Trend Chart')
+})
+

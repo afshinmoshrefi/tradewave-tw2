@@ -1,4 +1,5 @@
-// Phone help, one entry per swipe page (keys = bottomSlides.js MOBILE_SLIDES).
+// Phone help, one entry per swipe page (keys = bottomSlides.js MOBILE_SLIDES, plus
+// 'opp_table' for the table page a sideways phone has).
 // Plain language for a phone screen: what you are looking at, why it helps, how to use it.
 // Historical data only - never advice, never a forecast. No em-dashes.
 // Titles and terms use the SAME words as the page on screen: the bar chart is the
@@ -6,6 +7,26 @@
 // labels of the two lists (patternStatsRows.js). PhoneChartHelp.test.js enforces the latter.
 
 export const PHONE_HELP = Object.freeze({
+  // Phone landscape only: there the table is the first swipe page (LANDSCAPE_SLIDES).
+  opp_table: {
+    title: 'Opportunity Table',
+    what: [
+      'Each row is one seasonal pattern: a symbol, a start date and a number of days. The rows come from scanning the chosen market for the month and day shown at the top.',
+      'A row is listed when the pattern finished in its direction in at least the chosen number of past years, for example 9 of 10 years.',
+    ],
+    terms: [
+      ['DIR', 'Long means the pattern is measured as a rise over the window. Short means it is measured as a fall.'],
+      ['SR', 'Sharpe Ratio: the average result compared with how bumpy the results were. Higher is smoother.'],
+      ['AvgP', 'The average result of the pattern over the years in the sample.'],
+    ],
+    why: 'It is the fast way to find patterns worth a closer look. A high rank is a starting point, not a verdict: open the row and check it on the chart pages.',
+    how: [
+      'Tap a row to load that pattern. Its Gain-Loss Bar Chart opens.',
+      'Swipe left and right, or tap a dot at the top, to move between the table and the chart pages.',
+      'Tap a column heading to sort by it. Use the selectors at the top to change the market, date and years.',
+    ],
+    note: 'Past results, not a forecast.',
+  },
   bar_chart: {
     title: 'Gain-Loss Bar Chart',
     what: [
@@ -113,4 +134,47 @@ export const PHONE_HELP = Object.freeze({
   },
 });
 
-export const phoneHelpFor = (slide) => PHONE_HELP[slide] || null;
+// A phone held sideways has the same pages, laid out differently: the controls sit in
+// the bar chart's own top bar (no down triangle), the dots are at the top, and the two
+// Pattern Stats lists are side by side. Only the lines that name those things differ.
+export const PHONE_HELP_LANDSCAPE = Object.freeze({
+  bar_chart: {
+    how: [
+      'Use the boxes at the top of the chart to change the start date, ticker, days, years or cycle.',
+      'Swipe left for the Trend Chart, Pattern Stats and more. Swipe right for the Opportunity Table.',
+      'The dots at the top show which page you are on. Tap a dot to jump to that page.',
+    ],
+  },
+  trade_detail: {
+    what: [
+      'The numbers behind the pattern for the years you chose, in two lists side by side: Pattern Stats and Pattern Details.',
+    ],
+  },
+  cumulative_return: {
+    how: [
+      'Tap S&P Buy & Hold above the chart to hide that line and see the pattern line in detail. Tap again to bring it back.',
+      'Change the years on the Bar Chart page to test a longer or shorter history.',
+    ],
+  },
+});
+
+// Places that differ on a sideways phone, wherever a page mentions them: the summary
+// line sits beside the company name there, not under it.
+export const PHONE_HELP_LANDSCAPE_WORDS = Object.freeze([
+  ['The line under the name', 'The line beside the name'],
+]);
+
+const landscapeWords = (value) => {
+  if (typeof value === 'string') {
+    return PHONE_HELP_LANDSCAPE_WORDS.reduce((text, [from, to]) => text.split(from).join(to), value);
+  }
+  return Array.isArray(value) ? value.map(landscapeWords) : value;
+};
+
+export const phoneHelpFor = (slide, { landscape = false } = {}) => {
+  const help = PHONE_HELP[slide];
+  if (!help) return null;
+  if (!landscape) return help;
+  const merged = { ...help, ...(PHONE_HELP_LANDSCAPE[slide] || {}) };
+  return Object.keys(merged).reduce((out, key) => ({ ...out, [key]: landscapeWords(merged[key]) }), {});
+};

@@ -17,13 +17,15 @@ export const taraPanelRequestIsPending = (request, actionState) => Boolean(
   && actionState.turn_id === request.turn_id
 );
 
-export const useTaraPhonePanelRequest = ({ request, pending, swiper, hasAIScores, onApplied }) => {
+// `resolveIndex` maps Tara's panel name to a carousel index; it defaults to the portrait
+// page order, and the landscape layout passes its own (the table is its first page).
+export const useTaraPhonePanelRequest = ({ request, pending, swiper, hasAIScores, onApplied, resolveIndex = resolveTaraMobileSlideIndex }) => {
   const appliedTurn = useRef('');
   const phoneSwiper = liveSwiper(swiper);
   useEffect(() => {
     if (!request || typeof request.turn_id !== 'string' || typeof request.slide !== 'string') return;
     if (!pending || appliedTurn.current === request.turn_id) return;
-    const index = resolveTaraMobileSlideIndex(request.slide, { hasAIScores });
+    const index = resolveIndex(request.slide, { hasAIScores });
     if (index < 0 || !phoneSwiper) return;
     appliedTurn.current = request.turn_id;
     phoneSwiper.slideTo(index);

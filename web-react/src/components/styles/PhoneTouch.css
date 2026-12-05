@@ -96,3 +96,12 @@ html.tw-phone .tw-wl-field select {
 }
 html.tw-phone .tw-wl-check { min-height: 36px; }
 html.tw-phone .tw-wl-check input[type="checkbox"] { width: 22px; height: 22px; margin: 0; }
+
+
+/* 8. Phone held sideways. The site header hides itself at 768px and under, so a phone
+      wider than that on its side (most current phones) kept it above the app and the
+      page scrolled by its height. The app owns the whole screen there, as in portrait. */
+html.tw-phone-landscape body #main-header.tw-header { display: none !important; }
+
+/* 9. Phone help on a sideways phone: use the width, and nearly all of the short height. */
+html.tw-phone-landscape .phone-help-sheet { max-width: 720px; max-height: 94vh; }

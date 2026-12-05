@@ -2004,7 +2004,7 @@ Truthiness of the parent-held Swiper object does not establish instance liveness
 Fixed 2026-09-15 (main `99bce08d`): swiper/react `destroy(true, false)` deletes the
 instance's params, and App still hands that destroyed object to the next layout until
 its own Swiper registers. INVARIANT: a layout calls into `props.swiper` only through
-`liveSwiper` (`swiperInstance.js`); `MobileLayoutL`'s reset effect depends on
+`liveSwiper` (`swiperInstance.js`); `MobileLayoutL`'s first-page effect depends on
 `props.swiper` so it applies once the new Swiper registers. `DesktopLayout` uses its own
 `swiperRef`.
 
@@ -2031,17 +2031,60 @@ click-triggered or controlled); the footer back handler is on the arrow button o
 (`.opp-footer-back`); the floating Getting Started video button renders for portrait tablets
 only. Guards: `phoneLayout.test.js`.
 
-**Portrait vs landscape are NOT equivalent mobile experiences.** In `MobileLayoutP`,
-`OppTable` is docked permanently below the chart swiper (:203-205, both always visible
-together). In `MobileLayoutL`, `OppTable` is just slide 1 of a 6-slide swiper shared with
-the charts (:191-193) - reaching the table means swiping away from whatever chart is
-open. `InfoPopupHelpMobileP.js`/`InfoPopupHelpMobileL.js` (per-slide mobile coach-mark
-overlays) are DEAD CODE in both layouts - imported once each but their only render site is
-commented out (`MobileLayoutP.js:142`, `MobileLayoutL.js:163`), no other reference anywhere
-in `src`. **Tara on phones (2026-12-04, branch `feat/tara-mobile`):** `<Chatbot/>` mounts in
+**Phone landscape = phone portrait with the table as page 1 (2026-12-05, branch
+`fix/phone-landscape`; not yet on dev).** In `MobileLayoutP`, `OppTable` is docked below
+the chart carousel. A sideways phone has no room for that, so in `MobileLayoutL` the table
+is the FIRST carousel page (`opp_table`) and the portrait pages follow in the portrait
+order. Contract in `bottomSlides.js`: `LANDSCAPE_SLIDES` = `['opp_table', ...MOBILE_SLIDES]`
+(derived, so the two cannot drift), and `LANDSCAPE_LEGACY_SLIDES` = the pre-reorder raw
+index order (0 table, 1 bar, 2 price, 3 stats, 4 cumulative, 5 trend). INVARIANT: shared
+chart components still call `chartTo(n)` with those numbers on a landscape phone
+(`SeasonalBarChart` 0/2/5, `OppTable`/`ReportsDashboard` 1, `StockLineChart` 1,
+`SeasonalChart`/`GenericLineChart` 0); `MobileLayoutL.chartTo`
+resolves every destination through `resolveLandscapeSlideIndex`, never a raw index. One
+30px bar (`.l-title-bar`) carries the company, the pattern summary, `PhonePageIndicator`,
+the watchlist button and the Tara launcher - portrait spreads those over a title bar and a
+strip under the chart, which a 320-430px-tall screen cannot afford. Landscape keeps the bar
+chart's own controls in its top bar (no title-bar triangle / controls host); the desktop
+"Analysis" and "Months & Qtrs" menus are hidden there (`displayElement[11]`). Every "?"
+opens `PhoneChartHelp` with `landscape` wording (`PHONE_HELP_LANDSCAPE` overrides, plus an
+`opp_table` entry). Page rules: nothing loaded -> the table; a row tap
+(`OppTable` `onOpportunityRowTap`, fired even for the row already loaded) or a new pattern
+arriving while the table is on screen -> the bar chart; a pattern change on any chart page
+stays on that page (the old effect threw every change back to the bar chart). The site
+header (`#main-header`) hides itself only at <=768px, so wider phones on their side kept
+it and the page scrolled by its height; `html.tw-phone-landscape` now hides it
+(`styles/PhoneTouch.css`). **Rotation keeps the page:** GOTCHA - on a real phone a rotation is a full page
+RELOAD, not only a layout swap: `App.js` `refreshPage` reloads on `orientationchange`
+(legacy, kept; the pattern comes back from the `?o=` URL a moment after the first
+render). That reload, not the Swiper remount, is why a rotation always landed on page 1.
+`phonePageMemory.js` (owned by `App.js`, wrapped around `setSwiper`) records the
+`data-phone-slide` name of the page on screen, hands it across the reload in
+sessionStorage (`tw_phone_page_rotation`, one-shot, ignored after 60s) and, when the
+other layout's Swiper registers, slides it to the page with the same name; `setSwiper`
+returns true when it did, and `MobileLayoutL` then skips its own first-page default. It
+also keeps the user on the same PAGE when the AI Scores page comes or goes (the market
+arrives after the first render and renumbers the later pages). INVARIANT: every phone
+carousel slide carries `data-phone-slide`; a carousel with no named slides (desktop /
+landscape tablet) is ignored and the remembered page is kept. Not carried across the
+reload: Tara's open panel and chat. Test rotation with CDP
+`Emulation.setDeviceMetricsOverride` or Puppeteer `setViewport`: both fire
+`orientationchange`, so both reload.
+**Tara in landscape:** the same `<Chatbot compact>` in a right-hand side panel
+(`.tara-phone-sheet.tara-phone-sheet--side`, launcher `.tara-phone-launcher` in the bar),
+with `sidePanel` so her confirmations do not say "above"/"under", `chatbotScreenContext`
+names the page through the landscape list (the table page is sent as `unknown`), and
+"Show the table" also slides to the table page. OPEN: the server's phone wording
+(`tara_answer_planner.PHONE_TABLE_HINT`, "the table is under this chat") still assumes
+portrait. `tools/ui_capture` `phoneSlide` / `phoneHelp` / `tara` work on a
+`"... landscape"` device. Guards: `MobileLayoutL.test.js`, `phonePageMemory.test.js`,
+`bottomSlides.test.js`.
+`InfoPopupHelpMobileP.js`/`InfoPopupHelpMobileL.js` (per-slide mobile coach-mark
+overlays) are DEAD CODE - `MobileLayoutP` imports one but never renders it, and
+`MobileLayoutL` no longer imports the other; no other reference anywhere in `src`. **Tara on phones (2026-12-04, branch `feat/tara-mobile`):** `<Chatbot/>` mounts in
 `DesktopLayout.js` AND in `MobileLayoutP.js` (phone + tablet portrait). Tablet-landscape
-routes to DesktopLayout. Phone LANDSCAPE (`MobileLayoutL`) has no Tara; a home-page
-`?ask=` there shows "Turn your phone upright to chat with Tara." Phone design: a gold
+routes to DesktopLayout. Phone LANDSCAPE (`MobileLayoutL`) has Tara as a side panel (see
+above); a home-page `?ask=` opens it there too. Portrait design: a gold
 chat button in the opp-table footer, beside the back arrow (the same slot as the desktop
 Tara icon; `.tara-phone-launcher`, OppTable.js). It sets App state `taraSheetOpen`
 (separate from `showChatbot`, so a phone never opens Tara on load or overwrites the

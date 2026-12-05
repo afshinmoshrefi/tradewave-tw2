@@ -1,8 +1,8 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import PhoneChartHelp from './PhoneChartHelp';
-import { PHONE_HELP } from './phoneHelpContent';
-import { MOBILE_SLIDES_WITH_AI } from './bottomSlides';
+import { PHONE_HELP, PHONE_HELP_LANDSCAPE, PHONE_HELP_LANDSCAPE_WORDS, phoneHelpFor } from './phoneHelpContent';
+import { MOBILE_SLIDES_WITH_AI, LANDSCAPE_SLIDES_WITH_AI } from './bottomSlides';
 import { phonePatternSections } from './phonePatternStats';
 
 test('every phone swipe page has help with what, why and a title', () => {
@@ -15,8 +15,41 @@ test('every phone swipe page has help with what, why and a title', () => {
   }
 });
 
+test('every phone landscape page has help, the table page included', () => {
+  for (const slide of LANDSCAPE_SLIDES_WITH_AI) {
+    const h = phoneHelpFor(slide, { landscape: true });
+    expect(h).toBeTruthy();
+    expect(h.title).toBe(PHONE_HELP[slide].title);
+    expect(h.what.length).toBeGreaterThan(0);
+    expect(h.why).toMatch(/\S/);
+  }
+  expect(PHONE_HELP.opp_table.title).toBe('Opportunity Table');
+});
+
+test('landscape help never points at things only portrait has', () => {
+  // Portrait: a down triangle in the title bar, dots under the chart, stacked stats lists.
+  for (const slide of LANDSCAPE_SLIDES_WITH_AI) {
+    const text = JSON.stringify(phoneHelpFor(slide, { landscape: true }));
+    expect(text).not.toMatch(/down triangle|dots under|Scroll down to see the second list|table below|under the name/i);
+  }
+  // Portrait wording is untouched by the landscape overrides.
+  expect(phoneHelpFor('bar_chart')).toBe(PHONE_HELP.bar_chart);
+  expect(phoneHelpFor('bar_chart', { landscape: false }).how[0]).toMatch(/down triangle/);
+  // The summary line is beside the name on a sideways phone, under it on an upright one.
+  expect(JSON.stringify(phoneHelpFor('bar_chart'))).toMatch(/The line under the name/);
+  expect(JSON.stringify(phoneHelpFor('bar_chart', { landscape: true }))).toMatch(/The line beside the name/);
+  expect(JSON.stringify(phoneHelpFor('trade_detail', { landscape: true }))).toMatch(/The line beside the name uses the same count/);
+  expect(Object.keys(PHONE_HELP_LANDSCAPE).every(slide => PHONE_HELP[slide])).toBe(true);
+});
+
+test('the sheet shows the landscape wording when asked', () => {
+  render(<PhoneChartHelp slide="bar_chart" landscape onClose={() => {}} />);
+  expect(screen.getByText(/dots at the top/)).toBeInTheDocument();
+  expect(screen.queryByText(/down triangle/)).toBeNull();
+});
+
 test('help copy has no em-dashes and no advice words', () => {
-  const text = JSON.stringify(PHONE_HELP);
+  const text = JSON.stringify(PHONE_HELP) + JSON.stringify(PHONE_HELP_LANDSCAPE) + JSON.stringify(PHONE_HELP_LANDSCAPE_WORDS);
   expect(text).not.toMatch(/—/);
   expect(text).not.toMatch(/\b(you should buy|you should sell|we recommend|guaranteed)\b/i);
 });

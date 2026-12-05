@@ -52,7 +52,7 @@ const TradeDetailMobile = (props) => {
         <div className="stock-detail-parent-m" style={{ backgroundColor: 'rgb(30, 27, 42)' }}>
 
             <div className="trade-detail-controls-m" style={{ height: '12%', minHeight: '30px', display: 'flex', backgroundColor: tc.controlBar }}>
-                <button type="button" className="phone-stats-head-btn" aria-label="Back to the bar chart" onClick={() => props.chartTo(0)}>
+                <button type="button" className="phone-stats-head-btn" aria-label="Back to the bar chart" onClick={() => props.chartTo('bar_chart')}>
                     <FaAngleDoubleLeft size={caretSize} style={{ fill: "white" }} aria-hidden="true" />
                 </button>
                 <div className="phone-stats-head-title" style={{ fontSize: infoTextSize }}>
@@ -69,7 +69,7 @@ const TradeDetailMobile = (props) => {
                 {symbol === ''
                     ? <div className="phone-stats-message" data-testid="phone-stats-empty">
                         <strong>No Pattern Loaded</strong>
-                        <span>{PHONE_EMPTY_PROMPT}.</span>
+                        <span>{props.emptyPrompt || PHONE_EMPTY_PROMPT}.</span>
                     </div>
                     : sections.length === 0
                         ? <div className="phone-stats-message" role="status" aria-live="polite">

@@ -4,6 +4,13 @@ import {
   getBottomSlideIndex,
   getBottomSlideName,
   getBottomSlides,
+  getLandscapeSlideName,
+  getLandscapeSlides,
+  LANDSCAPE_LEGACY_SLIDES,
+  MOBILE_SLIDES,
+  MOBILE_SLIDES_WITH_AI,
+  resolveLandscapeSlideIndex,
+  resolveTaraLandscapeSlideIndex,
   getMobileSlideName,
   getMobileSlides,
   MOBILE_SLIDE_TO_TARA_PANEL,
@@ -163,3 +170,63 @@ test('names the phone page at a carousel index', () => {
   expect(getMobileSlideName(5, { hasAIScores: false })).toBe('')
   expect(getMobileSlideName(undefined)).toBe('')
 })
+
+// ---- Phone landscape -------------------------------------------------------------
+
+test('landscape is the table, then the portrait pages in the portrait order', () => {
+  expect(getLandscapeSlides({ hasAIScores: true })).toEqual(['opp_table', ...MOBILE_SLIDES_WITH_AI])
+  expect(getLandscapeSlides({ hasAIScores: false })).toEqual(['opp_table', ...MOBILE_SLIDES])
+  expect(getLandscapeSlides({ hasAIScores: true })).toEqual([
+    'opp_table', 'bar_chart', 'seasonal_chart', 'trade_detail', 'ai_scores', 'price_chart', 'cumulative_return',
+  ])
+  expect(getLandscapeSlides()).not.toContain('ai_scores')
+})
+
+test('landscape legacy chartTo numbers keep the pages they meant before the reorder', () => {
+  // The old raw-index order: 0 table, 1 bar, 2 price, 3 stats, 4 cumulative, 5 trend.
+  expect(LANDSCAPE_LEGACY_SLIDES).toEqual([
+    'opp_table', 'bar_chart', 'price_chart', 'trade_detail', 'cumulative_return', 'seasonal_chart',
+  ])
+  for (const hasAIScores of [true, false]) {
+    const pages = getLandscapeSlides({ hasAIScores })
+    LANDSCAPE_LEGACY_SLIDES.forEach((page, number) => {
+      expect(pages[resolveLandscapeSlideIndex(number, { hasAIScores })]).toBe(page)
+    })
+    // No seventh legacy number, and never a raw index that the AI page would shift.
+    expect(resolveLandscapeSlideIndex(6, { hasAIScores })).toBe(-1)
+    expect(resolveLandscapeSlideIndex(-1, { hasAIScores })).toBe(-1)
+  }
+  // The callers that exist today: OppTable/ReportsDashboard 1, bar chart 0/2/5, trend 0.
+  const withAI = { hasAIScores: true }
+  expect(resolveLandscapeSlideIndex(0, withAI)).toBe(0)   // table
+  expect(resolveLandscapeSlideIndex(1, withAI)).toBe(1)   // bar chart
+  expect(resolveLandscapeSlideIndex(2, withAI)).toBe(5)   // price chart
+  expect(resolveLandscapeSlideIndex(5, withAI)).toBe(2)   // trend chart
+  expect(resolveLandscapeSlideIndex(2, { hasAIScores: false })).toBe(4)
+})
+
+test('landscape semantic destinations resolve; ai_scores is unreachable off AI markets', () => {
+  expect(resolveLandscapeSlideIndex('opp_table', { hasAIScores: true })).toBe(0)
+  expect(resolveLandscapeSlideIndex('bar_chart', { hasAIScores: false })).toBe(1)
+  expect(resolveLandscapeSlideIndex('ai_scores', { hasAIScores: true })).toBe(4)
+  expect(resolveLandscapeSlideIndex('ai_scores', { hasAIScores: false })).toBe(-1)
+  expect(resolveLandscapeSlideIndex('cumulative_return', { hasAIScores: true })).toBe(6)
+  expect(resolveLandscapeSlideIndex(undefined, { hasAIScores: true })).toBe(-1)
+  expect(getLandscapeSlideName(0)).toBe('opp_table')
+  expect(getLandscapeSlideName(4, { hasAIScores: true })).toBe('ai_scores')
+  expect(getLandscapeSlideName(4, { hasAIScores: false })).toBe('price_chart')
+  expect(getLandscapeSlideName(7, { hasAIScores: true })).toBe('')
+})
+
+test('every Tara panel has a landscape page, one further along than in portrait', () => {
+  for (const hasAIScores of [true, false]) {
+    for (const panel of Object.keys(TARA_PANEL_TO_MOBILE_SLIDE)) {
+      const portrait = resolveTaraMobileSlideIndex(panel, { hasAIScores })
+      expect(resolveTaraLandscapeSlideIndex(panel, { hasAIScores })).toBe(portrait < 0 ? -1 : portrait + 1)
+    }
+  }
+  for (const value of ['opp_table', 'bar_chart', 'toString', '', undefined]) {
+    expect(resolveTaraLandscapeSlideIndex(value, { hasAIScores: true })).toBe(-1)
+  }
+})
+

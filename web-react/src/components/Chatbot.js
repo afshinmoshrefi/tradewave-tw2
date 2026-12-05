@@ -78,9 +78,17 @@ export const taraActionsRedrawBarChart = (actions) => Array.isArray(actions) && 
 
 // What Tara says after the viewer confirms her action. The phone has one chart above the
 // chat and the table under it, so its words differ; desktop text is unchanged.
-export const taraActionConfirmation = (state, compact) => {
+// A phone held sideways shows the chat in a side panel: the chart is beside it and the
+// table is a page of its own, so "above" and "under" would be wrong there.
+export const taraActionConfirmation = (state, compact, sidePanel = false) => {
   const requested = state?.requested_spec || {};
   const symbol = state?.target?.symbol;
+  if (compact && sidePanel) {
+    if (state?.requires_chart_data) return symbol ? `<b>${symbol}</b> is on the chart.` : 'It is on the chart.';
+    if (requested.published_list) return 'List selected in the table.';
+    if (requested.market) return 'Market switched in the table.';
+    return 'The chart is updated.';
+  }
   if (!compact) {
     return state?.requires_chart_data
       ? `${symbol ? `<b>${symbol}</b> ` : ''}pattern and seasonal graph loaded in the Wave Viewer.`
@@ -403,7 +411,7 @@ function Chatbot(props) {
     if (state.status === 'succeeded') {
       const requested = state.requested_spec || {};
       const symbol = state.target?.symbol;
-      const confirmation = taraActionConfirmation(state, props.compact === true);
+      const confirmation = taraActionConfirmation(state, props.compact === true, props.sidePanel === true);
       // Phone: a market or list change shows in the table, which Tara's sheet covers.
       showTableLink = props.compact === true && !state.requires_chart_data
         && Boolean(requested.published_list || requested.market)

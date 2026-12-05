@@ -5,8 +5,9 @@ import './styles/PhoneChartHelp.css';
 
 // Bottom sheet that explains the phone swipe page the user is on.
 // Replaces the desktop help panel on phones; the video guides stay one tap away.
-const PhoneChartHelp = ({ slide, theme, onClose, onOpenVideos }) => {
-  const help = phoneHelpFor(slide);
+// `landscape` picks the wording for a phone held sideways (phoneHelpContent.js).
+const PhoneChartHelp = ({ slide, theme, onClose, onOpenVideos, landscape = false }) => {
+  const help = phoneHelpFor(slide, { landscape });
   const closeRef = useRef(null);
 
   useEffect(() => {

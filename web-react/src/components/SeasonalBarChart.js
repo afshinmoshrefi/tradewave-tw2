@@ -2522,6 +2522,7 @@ const SeasonalBarChart = (props) => {
     displayElement[2] = "none";
     questionDivWidth = '5%';
     displayElement[14] = "flex"; // this is for seasonal chart icon for mobile portrait
+    displayElement[11] = "none"; // Analysis and Months & Qtrs are desktop menus; phones have neither
   }
   else if (rdd.isMobile && rdd.isTablet && browserH > browserW) { // tablet portrait
     displayElement[3] = "flex";

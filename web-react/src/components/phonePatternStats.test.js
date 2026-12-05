@@ -158,7 +158,8 @@ describe('TradeDetailMobile (phone Pattern Stats page)', () => {
     expect(screen.getAllByText('Pattern Stats').length).toBeGreaterThan(0)
     expect(screen.getByText('Active')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Back to the bar chart' }))
-    expect(chartTo).toHaveBeenCalledWith(0)
+    // By name, so the button means the bar chart in landscape too (there 0 is the table).
+    expect(chartTo).toHaveBeenCalledWith('bar_chart')
     fireEvent.click(screen.getByRole('button', { name: 'What is this page?' }))
     expect(SetVideosBoxVisible).toHaveBeenCalledWith(true)
   })

@@ -1566,6 +1566,9 @@ const OppTable = (props) => {
         currentProps.SetRowIndexClicked(rowIndex);
       }
     })
+    // Phone landscape: the table is a carousel page of its own, so a tap on a row (even
+    // the row that is already loaded) asks the layout to show that pattern's chart.
+    if (typeof currentProps.onOpportunityRowTap === 'function') currentProps.onOpportunityRowTap(rowIndex)
   }, [])
 
   // The Day-3 lesson can ask us to load the first opportunity when nothing is on the

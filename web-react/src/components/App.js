@@ -28,6 +28,7 @@ import { UserContext } from './UserContext'
 import 'tippy.js/dist/tippy.css';
 import tippy from 'tippy.js';
 import './styles/PhoneTouch.css';
+import { createPhonePageMemory, savePhonePageForReload, takePhonePageAfterReload } from './phonePageMemory';
 import { MdOndemandVideo } from 'react-icons/md';
 
 // import { flaskServerIP } from './Common'   // for login
@@ -120,7 +121,16 @@ const App = () => {
 
   const [dialogType, SetDialogType] = useState('terms-conditions');
   const [dialogProp, SetDialogProp] = useState({ title: 'init', contentText: 'none', button1Text: '', button2Text: 'Close', coverDivColor: 'rgb(222,222,222,0)' }) // this is used to pass properties for info-box dialog
-  const [swiper, setSwiper] = useState(null);
+  const [swiper, setSwiperInstance] = useState(null);
+  // Phones: remember which carousel page is on screen so turning the phone (which swaps
+  // the portrait and landscape layouts, each with its own Swiper) reopens the same page.
+  const phonePageMemoryRef = useRef(null);
+  if (!phonePageMemoryRef.current) phonePageMemoryRef.current = createPhonePageMemory(takePhonePageAfterReload());
+  // Returns true when the page that was on screen before the rotation is back on screen.
+  const setSwiper = useCallback((instance) => {
+    setSwiperInstance(instance);
+    return phonePageMemoryRef.current.attach(instance);
+  }, []);
 
   const [browserH, SetBrowserH] = useState(window.innerHeight)
   const [browserW, SetBrowserW] = useState(window.innerWidth)
@@ -643,9 +653,9 @@ const App = () => {
   const [studyRequest, SetStudyRequest] = useState(null); // Tara -> Ask a Question handoff: { text, id }
   const [activeAnalysisReport, SetActiveAnalysisReport] = useState(null);
   const [taraReportExplainRequest, SetTaraReportExplainRequest] = useState(null);
-  const [askMobileNote, SetAskMobileNote] = useState(false);  // phone held sideways: Tara needs the phone upright
-  // Phone portrait: Tara opens as a sheet over the opportunity table. Separate from
-  // showChatbot so a phone never opens Tara on load or overwrites the desktop choice.
+  // Phones: Tara opens as a sheet over the opportunity table (portrait) or as a side
+  // panel (landscape). Separate from showChatbot so a phone never opens Tara on load or
+  // overwrites the desktop choice.
   const [taraSheetOpen, SetTaraSheetOpen] = useState(false);
   // Tara actions are transactions, not setter calls. SeasonalBarChart is the
   // authority that marks chart-backed actions successful after ChartData4
@@ -3203,13 +3213,11 @@ const App = () => {
           // desktop: open Tara and hand the question to the Chatbot to auto-send
           SetShowChatbot(true);
           SetChatbotPrefill(ask.trim());
-        } else if (rdd.isTablet || window.innerHeight > window.innerWidth) {
-          // phone or tablet held upright: open the Tara sheet and auto-send the question
+        } else {
+          // phone or tablet: open the Tara sheet (a side panel on a phone held sideways)
+          // and auto-send the question
           SetTaraSheetOpen(true);
           SetChatbotPrefill(ask.trim());
-        } else {
-          // phone held sideways has no Tara sheet - ask the user to turn it
-          SetAskMobileNote(true);
         }
       }
     }
@@ -3490,6 +3498,9 @@ const App = () => {
   // refresh when mobile orientation changes
   //------------------------------------------------------------------------------------------------------------------------------------------------------
   const refreshPage = () => {
+    // The reload drops React state; hand the phone page on screen across it so the
+    // other layout reopens the same page (phonePageMemory.js).
+    savePhonePageForReload(phonePageMemoryRef.current ? phonePageMemoryRef.current.get() : '');
     window.location.reload();
   };
   //------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -3645,24 +3656,6 @@ const App = () => {
           </>
         );
       })()}
-      {askMobileNote && (
-        <div style={{
-          position: 'fixed', top: 0, left: 0, right: 0, zIndex: 100000,
-          backgroundColor: '#1e1e2e', color: '#e0e0e0',
-          borderBottom: '1px solid rgba(255,255,255,0.12)',
-          fontFamily: 'system-ui, sans-serif', fontSize: '14px',
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-          padding: '12px 16px', gap: '12px', lineHeight: 1.4,
-        }}>
-          <span>Turn your phone upright to chat with Tara.</span>
-          <button onClick={() => SetAskMobileNote(false)} aria-label="Dismiss" style={{
-            backgroundColor: 'transparent', color: '#93b5f6', border: 'none',
-            fontSize: '20px', lineHeight: 1, cursor: 'pointer', padding: '0 4px', flexShrink: 0,
-          }}>
-            &times;
-          </button>
-        </div>
-      )}
       {sessionExpired && (
         <div style={{
           position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 99999,

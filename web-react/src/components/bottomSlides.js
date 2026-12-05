@@ -109,6 +109,60 @@ export const getMobileSlideName = (index, options = {}) => {
   return Number.isInteger(index) && slides[index] ? slides[index] : '';
 };
 
+// Phone landscape has no room for the table under the chart, so the opportunity table
+// is the first carousel page ('opp_table') and the chart pages follow in the SAME order
+// as phone portrait. Derived from MOBILE_SLIDES so the two can never drift apart.
+export const LANDSCAPE_SLIDES = Object.freeze(['opp_table', ...MOBILE_SLIDES]);
+
+export const LANDSCAPE_SLIDES_WITH_AI = Object.freeze(['opp_table', ...MOBILE_SLIDES_WITH_AI]);
+
+// Before 2026-12-05 the landscape carousel was addressed by raw index, in this order.
+// Shared chart components still call chartTo(n) with those numbers on a landscape
+// phone (OppTable and ReportsDashboard: 1 = bar chart; SeasonalBarChart: 0 = back to
+// the table, 2 = price chart, 5 = trend chart; SeasonalChart and GenericLineChart:
+// 0 = table; StockLineChart: 1 = bar chart). Each number keeps the page it always
+// meant, whatever the on-screen order is now.
+export const LANDSCAPE_LEGACY_SLIDES = Object.freeze([
+  'opp_table',
+  'bar_chart',
+  'price_chart',
+  'trade_detail',
+  'cumulative_return',
+  'seasonal_chart',
+]);
+
+export const getLandscapeSlides = ({ hasAIScores = false } = {}) => (
+  hasAIScores === true ? LANDSCAPE_SLIDES_WITH_AI : LANDSCAPE_SLIDES
+);
+
+export const getLandscapeSlideIndex = (slide, options = {}) => (
+  getLandscapeSlides(options).indexOf(slide)
+);
+
+// Accepts a legacy number or a semantic name and returns the landscape index to slide
+// to, or -1 when the destination is not present (ai_scores on a market that is not scored).
+export const resolveLandscapeSlideIndex = (destination, { hasAIScores = false } = {}) => {
+  const semantic = typeof destination === 'number'
+    ? LANDSCAPE_LEGACY_SLIDES[destination]
+    : destination;
+  if (!semantic) return -1;
+  return getLandscapeSlideIndex(semantic, { hasAIScores });
+};
+
+// Landscape index of the page that shows one of Tara's panel names, or -1.
+export const resolveTaraLandscapeSlideIndex = (panel, options = {}) => {
+  const slide = Object.prototype.hasOwnProperty.call(TARA_PANEL_TO_MOBILE_SLIDE, panel)
+    ? TARA_PANEL_TO_MOBILE_SLIDE[panel]
+    : '';
+  return slide ? getLandscapeSlideIndex(slide, options) : -1;
+};
+
+// The semantic name of the landscape page at a carousel index ('' when out of range).
+export const getLandscapeSlideName = (index, options = {}) => {
+  const slides = getLandscapeSlides(options);
+  return Number.isInteger(index) && slides[index] ? slides[index] : '';
+};
+
 export const getBottomSlides = ({ hasAIScores = false } = {}) => (
   hasAIScores === true ? BOTTOM_SLIDES_WITH_AI : BOTTOM_SLIDES
 );

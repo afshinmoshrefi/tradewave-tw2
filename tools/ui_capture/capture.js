@@ -1152,11 +1152,12 @@ async function main() {
           .catch(() => fail(`AI Scores guide did not open. Console errors: ` + JSON.stringify(consoleErrors)));
       }
     } else if (emulatedDevice) {
-      // Phone portrait: the readiness flags above belong to desktop panels.
-      // Wait for the phone chart carousel to paint its active slide instead.
+      // Phones: the readiness flags above belong to desktop panels. Wait for the
+      // phone chart carousel to paint instead (portrait: its active slide; landscape,
+      // ".l-content": any chart page, because the table can be the page on screen).
       log('waiting for the phone chart to paint...');
       await page.waitForFunction(
-        () => Boolean(document.querySelector('.p-top-content .swiper-slide-active canvas')),
+        () => Boolean(document.querySelector('.p-top-content .swiper-slide-active canvas, .l-content canvas')),
         { timeout: 60000 }
       ).catch(() => warnings.push('phone chart canvas did not appear within 60s; capturing anyway'));
     } else {
@@ -1215,15 +1216,16 @@ async function main() {
       warnings.push(`${canvasPaint.stillBlank.length} canvas(es) still blank after paint-gate retries (resize nudge did not help): ${canvasPaint.stillBlank.join(', ')} - crops covering this region may capture an empty chart`);
     }
 
-    // ---- Step 7a (optional): show one phone-portrait carousel page ----
+    // ---- Step 7a (optional): show one phone carousel page (portrait or landscape) ----
     // spec.phoneSlide = a semantic name ("seasonal_chart", "trade_detail", ...) matched
-    // against MobileLayoutP's data-phone-slide attributes, or a 0-based slide number.
+    // against the layout's data-phone-slide attributes (MobileLayoutP, or MobileLayoutL
+    // for a "... landscape" device, which also has "opp_table"), or a 0-based slide number.
     // spec.phoneControlsOpen = true also taps the visible down triangle (date/days/years).
     if (spec.phoneSlide !== undefined) {
-      if (!emulatedDevice) fail('spec.phoneSlide needs spec.device (phone portrait only)');
+      if (!emulatedDevice) fail('spec.phoneSlide needs spec.device (a phone, portrait or landscape)');
       log(`showing phone slide ${spec.phoneSlide}...`);
       const shown = await page.evaluate((want) => {
-        const root = document.querySelector('.p-top-content .swiper-container');
+        const root = document.querySelector('.p-top-content .swiper-container, .l-content .swiper-container');
         if (!root || !root.swiper) return 'no phone carousel';
         const slides = Array.from(root.querySelectorAll('.swiper-slide'));
         const idx = typeof want === 'number' ? want : slides.findIndex((el) => el.getAttribute('data-phone-slide') === want);
@@ -1247,7 +1249,7 @@ async function main() {
       // spec.phoneHelp = true taps the "?" of the page on screen (phone help sheet).
       if (spec.phoneHelp) {
         const tapped = await page.evaluate(() => {
-          const slide = document.querySelector('.p-top-content .swiper-slide-active');
+          const slide = document.querySelector('.p-top-content .swiper-slide-active, .l-content .swiper-slide-active');
           if (!slide) return false;
           let target = slide.querySelector('.phone-page-help');
           if (!target) {
@@ -1269,8 +1271,9 @@ async function main() {
     }
 
     // ---- Step 7b (optional): open Tara on a phone and ask one question ----
-    // spec.tara = { open: true, ask?: "question", waitMs?: 60000 }. Phone portrait
-    // only: Tara opens from the opp-table footer button as a sheet over the table.
+    // spec.tara = { open: true, ask?: "question", waitMs?: 60000 }. Phones only: Tara
+    // opens from the opp-table footer button as a sheet over the table (portrait), or
+    // from the top bar as a side panel (a "... landscape" device). Same class names.
     if (spec.tara && spec.tara.open) {
       log('opening Tara (phone sheet)...');
       const launcher = await page.waitForSelector('.tara-phone-launcher', { timeout: 30000 })

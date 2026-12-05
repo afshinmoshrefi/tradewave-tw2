@@ -1,7 +1,7 @@
 // Build the allowlisted UI snapshot Tara needs to explain what the user can actually see.
 // This intentionally carries metadata and derived directional summaries only - never raw price series.
 
-import { getBottomSlideName, getMobileSlideName, MOBILE_SLIDE_TO_TARA_PANEL } from './bottomSlides';
+import { getBottomSlideName, getLandscapeSlideName, getMobileSlideName, MOBILE_SLIDE_TO_TARA_PANEL } from './bottomSlides';
 
 export const BOTTOM_SLIDES = ['trend_chart', 'wave_stats', 'price_chart'];
 const BOTTOM_SLIDE_INDEX = Object.freeze(
@@ -138,8 +138,16 @@ export const buildChatbotScreenContext = (props = {}) => {
   // pages are bottomSlides.js MOBILE_SLIDES - not the desktop lower panels. Reading its
   // index as a desktop panel told Tara the user was on the wrong chart.
   const phone = props.compact === true;
+  // A phone held sideways (Chatbot `sidePanel`) has the opportunity table as the first
+  // page of that carousel (LANDSCAPE_SLIDES), so its index is named through that list;
+  // read through the portrait list every page would be reported one too early. The table
+  // is not a chart page: Tara is told 'unknown' for it (her list is the chart pages).
+  const phoneSlideName = props.sidePanel === true ? getLandscapeSlideName : getMobileSlideName;
+  const namedPhonePage = phone
+    ? phoneSlideName(props.swiper?.activeIndex, { hasAIScores: props.hasAIScores === true })
+    : '';
   const phonePage = phone
-    ? (getMobileSlideName(props.swiper?.activeIndex, { hasAIScores: props.hasAIScores === true }) || 'bar_chart')
+    ? (namedPhonePage === 'opp_table' ? 'unknown' : (namedPhonePage || 'bar_chart'))
     : '';
   // Desktop on a scored market: the lower carousel has FOUR panels (AI Scores sits before
   // the Price Chart), so the live index is named through the same slide contract the

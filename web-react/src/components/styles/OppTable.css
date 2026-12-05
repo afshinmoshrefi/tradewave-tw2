@@ -327,12 +327,38 @@ html.tw-phone-landscape .opp-table-controls > div:first-child > div > div > div:
 html.tw-phone-landscape .opp-table-controls select { min-height: 36px; }
 /* The "?" slot was a fixed tenth of the row; sized to its icon it stays on the first line. */
 html.tw-phone-landscape .opp-table-controls > div:last-child { width: auto !important; margin-left: auto; padding: 0 10px; min-height: 36px; }
+/* The market slot takes the room that is left instead of its natural width, and its
+   select shrinks with it. A long market or month name used to push the "?" onto a line
+   of its own: 40px of an already short screen, with the "?" half hidden. */
+html.tw-phone-landscape .opp-table-controls > div:first-child { flex: 1 1 0%; min-width: 150px; }
+/* Its inline 100% height made the first line as tall as the whole strip, so when the row
+   does wrap (a 568px phone) the second line overflowed under the search strip. */
+html.tw-phone-landscape .opp-table-controls > div:first-child,
+html.tw-phone-landscape .opp-table-controls > div:first-child > div,
+html.tw-phone-landscape .opp-table-controls > div:first-child > div > div,
+html.tw-phone-landscape .opp-table-controls > div:first-child > div > div > div:last-child { height: auto !important; }
+html.tw-phone-landscape .opp-table-controls > div:first-child > div,
+html.tw-phone-landscape .opp-table-controls > div:first-child > div > div { width: 100% !important; min-width: 0; }
+html.tw-phone-landscape .opp-table-controls > div:first-child > div > div > div:last-child { flex: 1 1 0%; min-width: 0; margin-left: 6px !important; }
+html.tw-phone-landscape .opp-table-controls > div:first-child > div > div > div:last-child > div { width: 100%; min-width: 0; }
+html.tw-phone-landscape .opp-table-controls > div:first-child select { width: 100% !important; max-width: 280px; min-width: 0; text-overflow: ellipsis; }
+html.tw-phone-landscape .opp-table-controls > .opp-table-controls-items { margin-right: 0 !important; }
 html.tw-phone-landscape .opp-table-search { min-height: 44px; }
 html.tw-phone-landscape .opp-table-search input[type="text"] { height: 36px !important; box-sizing: border-box; }
 html.tw-phone-landscape .opp-sort-control { flex-basis: 290px; max-width: 290px; }
 html.tw-phone-landscape .opp-sort-control select { height: 36px; }
 html.tw-phone-landscape .opp-filter { min-height: 44px; }
 html.tw-phone-landscape .opp-filter select { min-height: 36px; }
+/* Landscape footer: counts | filter | expand. The slots were fixed shares of the row and
+   the filter select was wider than its share, so it covered the counts ("296 oppor").
+   The counts keep their own width and the select takes what is left. */
+html.tw-phone-landscape .opp-filter { justify-content: flex-start; gap: 8px; padding: 0 6px; box-sizing: border-box; }
+html.tw-phone-landscape .opp-filter-left-space { width: auto !important; flex: 0 0 auto; padding-left: 0; }
+html.tw-phone-landscape .opp-filter-span { width: auto !important; flex: 0 0 auto; white-space: nowrap; }
+html.tw-phone-landscape .opp-filter-select { width: auto !important; flex: 1 1 120px; min-width: 120px; padding-right: 0; }
+html.tw-phone-landscape .opp-filter-select > div { flex: 1 1 auto; min-width: 0; }
+html.tw-phone-landscape .opp-filter-select select { width: 100% !important; }
+html.tw-phone-landscape .opp-filter-expand { width: 44px !important; flex: 0 0 44px; padding-right: 0; }
 
 /* --- Portrait search strip: market select | Active | filter box. --- */
 html.tw-phone-portrait .opp-table-search {

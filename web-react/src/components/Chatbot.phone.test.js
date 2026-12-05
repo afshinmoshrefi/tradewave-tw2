@@ -224,6 +224,17 @@ test('desktop: a market switch keeps its text and gets no table button', async (
   expect(screen.queryByRole('button', { name: 'Show the table' })).toBeNull();
 });
 
+test('confirmation words on a sideways phone never say above or under (side panel)', () => {
+  const loaded = { requires_chart_data: true, target: { symbol: 'AAPL' }, requested_spec: { symbol: 'AAPL' } };
+  expect(taraActionConfirmation(loaded, true, true)).toBe('<b>AAPL</b> is on the chart.');
+  expect(taraActionConfirmation({ requires_chart_data: true }, true, true)).toBe('It is on the chart.');
+  expect(taraActionConfirmation({ requires_chart_data: false, requested_spec: { bottom_slide: 'price_chart' } }, true, true)).toBe('The chart is updated.');
+  expect(taraActionConfirmation({ requires_chart_data: false, requested_spec: { market: '2', published_list: 'Mag 7' } }, true, true)).toBe('List selected in the table.');
+  expect(taraActionConfirmation({ requires_chart_data: false, requested_spec: { market: '1' } }, true, true)).toBe('Market switched in the table.');
+  // The side-panel flag means nothing on desktop.
+  expect(taraActionConfirmation(loaded, false, true)).toBe('<b>AAPL</b> pattern and seasonal graph loaded in the Wave Viewer.');
+});
+
 test('confirmation words: phone points at the chart above, desktop text is unchanged', () => {
   const loaded = { requires_chart_data: true, target: { symbol: 'AAPL' }, requested_spec: { symbol: 'AAPL' } };
   expect(taraActionConfirmation(loaded, true)).toBe('<b>AAPL</b> is on the chart above.');

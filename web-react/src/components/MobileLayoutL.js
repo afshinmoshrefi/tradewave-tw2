@@ -1,9 +1,8 @@
-import React, { useState, useContext, useEffect } from "react"
+import React, { useState, useContext, useEffect, useMemo, useRef } from "react"
 import SeasonalBarChart from './SeasonalBarChart'
 import StockLineChart from './StockLineChart'
 import TradeDetailMobile from "./TradeDetailMobile"
 import OppTable from './OppTable'
-import { cumulativeReturn } from './Common'
 import './styles/MobileLayoutL.css'
 import AddGC from './AddGC'
 import { UserContext } from './UserContext'
@@ -12,7 +11,6 @@ import SeasonalChart from './SeasonalChart'
 import { Swiper, SwiperSlide } from "swiper/react";
 import HelpPanelPopup from './HelpPanelPopup'
 import InfoPopup from './InfoPopup'
-import InfoPopupHelp from './InfoPopupHelpMobileL';
 import ReportsDashboard from './ReportsDashboard';
 import PortfolioSettings from './PortfolioSettings';
 import WatchlistSettings from './WatchlistSettings';
@@ -23,8 +21,18 @@ import TradeInstrument from "./TradeInstrument"
 import PublishArticle from "./PublishArticle";
 import AutoTrade from "./AutoTrade"
 import TradeReport from "./PortfolioTradeReport"
-import { BsListUl } from "react-icons/bs"
+import AIScorePanel from './AIScorePanel'
+import PhoneChartHelp from './PhoneChartHelp'
+import PhonePageIndicator from './PhonePageIndicator'
+import { BsListUl, BsQuestionCircle, BsChatDots, BsXLg } from "react-icons/bs"
 import { liveSwiper } from './swiperInstance'
+import { supportsAIScoreSlide, getLandscapeSlides, resolveLandscapeSlideIndex, resolveTaraLandscapeSlideIndex } from './bottomSlides'
+import { FEATURES } from './featureFlags'
+import { patternSummary } from './patternSummary'
+import { useTaraPhonePanelRequest, taraPanelRequestIsPending } from './taraPhonePanel'
+import { cumulativeSeries, loadedPatternRecord } from './phonePatternStats'
+import { activePhoneSlideName, phoneSlideNames } from './phonePageMemory'
+import { useFitLevel } from './useFitLevel'
 
 
 // Import Swiper styles
@@ -33,64 +41,132 @@ import "swiper/components/pagination/pagination.min.css"
 import "swiper/components/navigation/navigation.min.css"
 
 // import Swiper core and required modules
-// import SwiperCore, { Pagination, Navigation, Virtual } from 'swiper/core';
-
-// install Swiper modules
-// SwiperCore.use([Pagination, Navigation, Virtual]);
-
-// import Swiper core and required modules
 import SwiperCore, { Pagination, Navigation, Virtual } from 'swiper/core';
 
 // install Swiper modules
 SwiperCore.use([Pagination, Navigation, Virtual]);
 
+// Loaded on first open only, like the desktop panel and the portrait sheet.
+const Chatbot = React.lazy(() => import('./Chatbot'))
 
+// The stats page's "nothing loaded" line. Portrait says "the table below"; here the
+// table is the first carousel page.
+export const LANDSCAPE_EMPTY_PROMPT = 'Tap a row in the table on page 1 to load a pattern'
+
+
+// Phone held sideways. Same pages, order, help, page indicator, pattern summary and Tara
+// as phone portrait (MobileLayoutP). The one difference is the opportunity table: there
+// is no room for it under the chart, so it is the first carousel page.
 const MobileLayoutL = (props) => {
 
 
-    const { browserH, browserW, rdd, seasonalAppDivH2, debug, loggedinUser } = useContext(UserContext)
+    const { seasonalAppDivH2, debug, loggedinUser, browserW } = useContext(UserContext)
 
-    const [tradeReportData, SetTradeReportData] = useState({ 'heading': 'heading value' })
-    // const [tradeReportDataColor, SetTradeReportDataColor] = useState({ 'color': 'black' })
-    const [vtTradeDetail, SetVtTradeDetail] = useState({ 'Symbol': props.symbol, 'Trade Direction': 'long', 'Entry Date': props.startDate, 'Calendar Days Hold': props.daysOut })
+    // Cumulative Return page: the pattern line and the S&P benchmark line. Each is derived
+    // from the data it is drawn from, so it redraws whenever THAT data arrives (same as
+    // portrait). The benchmark arrives after the pattern; computing both in one effect
+    // that did not list it is why this page used to show one line.
+    const cumulativePattern = useMemo(
+        () => cumulativeSeries(props.seasonalBarChartData, props.barChartLongOrShort),
+        [props.seasonalBarChartData, props.barChartLongOrShort])
+    const cumulativeBenchmark = useMemo(
+        () => cumulativeSeries(props.compareSecurityBarChartData, props.compareSecurityLongOrShort),
+        [props.compareSecurityBarChartData, props.compareSecurityLongOrShort])
 
-    const [cumulativeGrowth, SetCumulativeGrowth] = useState([121.02, 117.92, 34.73, 31.65, 14.13, 21.36, 23.56, 25.02, 21.85, 1.17, 6.29, 24.07])
-    const [cumulativeGrowthCompare, SetCumulativeGrowthCompare] = useState([121.02, 117.92, 34.73, 31.65, 14.13, 21.36, 23.56, 25.02, 21.85, 1.17, 6.29, 24.07])
-    const [cumulativeGrowthL, SetCumulativeGrowthL] = useState(['2009', '2010', '2011', '2000', '2013', '2014', '2015', '2016', '2017', '2018', '2019', '2020'])
+    // AI Scores page ONLY on the markets that are actually scored (US stocks + ETFs).
+    const hasAIScores = supportsAIScoreSlide(props.selectedSecurity)
+    const landscapeSlides = getLandscapeSlides({ hasAIScores })
 
-
-
-
-    // console.log(browserH,browserW,rdd.isTablet,seasonalAppDivH2,browserH)
-
-
-    // const [touchStart, setTouchStart] = useState(0);
-    // const [touchEnd, setTouchEnd] = useState(0);
-
-    // const swiperRef = useRef(null);
-    // const [swiper, setSwiper] = useState(null);
-
-    // auto switch displayed chart by an event not swipe
-    const chartTo = (idx) => {
-        // idx=0 is barchart idx=1 is linechart
-        liveSwiper(props.swiper)?.slideTo(idx)
+    // auto switch displayed chart by an event not swipe.
+    // Accepts a semantic page name ('opp_table', 'bar_chart', 'ai_scores', ...) or one of
+    // the numbers shared chart headers still pass on a landscape phone (0 table, 1 bar
+    // chart, 2 price chart, 5 trend chart). bottomSlides.js keeps each number on the
+    // page it always meant, whatever the on-screen order is.
+    const chartTo = (destination) => {
+        const idx = resolveLandscapeSlideIndex(destination, { hasAIScores })
+        const swiper = liveSwiper(props.swiper)
+        if (idx >= 0 && swiper) swiper.slideTo(idx)
     }
 
+    // Tara asked for a chart panel: move to the landscape page that shows it.
+    useTaraPhonePanelRequest({
+        request: props.taraBottomSlideRequest,
+        pending: taraPanelRequestIsPending(props.taraBottomSlideRequest, props.taraActionState),
+        swiper: props.swiper,
+        hasAIScores,
+        onApplied: props.ReportTaraBottomSlideApplied,
+        resolveIndex: resolveTaraLandscapeSlideIndex,
+    })
 
+    // Page indicator: which page is on screen. pageOnScreen is its semantic name, kept
+    // from real page changes only, so it can put the user back on the same page when
+    // the AI Scores page comes or goes and renumbers the pages after it.
+    const [activeSlideIndex, SetActiveSlideIndex] = useState(0)
+    const pageOnScreen = useRef('')
+    const syncActiveSlide = (swiper) => {
+        const live = liveSwiper(swiper)
+        if (live && Number.isInteger(live.activeIndex)) SetActiveSlideIndex(live.activeIndex)
+    }
+    const pageChanged = (swiper) => {
+        const live = liveSwiper(swiper)
+        if (!live) return
+        pageOnScreen.current = activePhoneSlideName(live) || pageOnScreen.current
+        syncActiveSlide(live)
+    }
+    useEffect(() => {
+        const wanted = pageOnScreen.current
+        const t = setTimeout(() => {
+            const live = liveSwiper(props.swiper)
+            if (!live) return
+            const idx = wanted ? phoneSlideNames(live).indexOf(wanted) : -1
+            if (idx >= 0 && idx !== live.activeIndex) live.slideTo(idx, 0)
+            pageChanged(live)
+        }, 0)
+        return () => clearTimeout(t)
+    }, [hasAIScores]) // eslint-disable-line react-hooks/exhaustive-deps
 
+    // Every "?" opens phone help for the page on screen, not the desktop help panel.
+    // The chart components still call SetVideosBoxVisible(true); they get a wrapper.
+    const [phoneHelpSlide, SetPhoneHelpSlide] = useState(null)
+    const activeSlideName = () => {
+        const swiper = liveSwiper(props.swiper)
+        return landscapeSlides[swiper ? swiper.activeIndex : 0] || 'opp_table'
+    }
+    const openPhoneHelp = (slide) => SetPhoneHelpSlide(slide || activeSlideName())
 
-    // let resizeWindow = () => {
+    const noPattern = !props.symbol
+    const summary = FEATURES.phonePatternSummary
+        ? patternSummary({ symbol: props.symbol, startDate: props.startDate, daysOut: props.daysOut, stats: props.tradeDetailData })
+        : null
 
-    //     var headerDiv = document.getElementById('main-header');
-    //     var pageContainerDiv = document.getElementById('page-container');
+    // The summary must never lose its median to an ellipsis: when the full line does not
+    // fit beside the name, step to the next shorter wording of the SAME numbers (portrait
+    // does the same, useFitLevel.js).
+    const summaryRef = useRef(null)
+    const summaryLevel = useFitLevel(summaryRef, summary ? `${summary.text}|${props.company}|${browserW}` : '', summary ? summary.variants.length - 1 : 0)
+    const summaryText = summary ? summary.variants[summaryLevel] : ''
 
+    const carouselProps = {
+        ...props,
+        SetVideosBoxVisible: (visible) => (visible ? openPhoneHelp() : props.SetVideosBoxVisible(visible)),
+    }
+    // A row tap loads the pattern; the table fills this whole page, so show its chart.
+    const tableProps = {
+        ...carouselProps,
+        onOpportunityRowTap: () => chartTo('bar_chart'),
+    }
 
-    //     headerDiv.style.cssText = "display:none !important"
-    //     pageContainerDiv.style.paddingTop = "0px"
-
-    //     window.scrollTo(0, 1);
-
-    // };
+    // Tara: a side panel over the right of the screen; the chart stays on the left.
+    const taraOpen = !!(props.chatbotEnabled && props.taraSheetOpen)
+    // After the first open, keep Tara mounted while hidden so the chat history and
+    // any chart change in progress survive closing the panel (same as portrait).
+    const [taraHasOpened, SetTaraHasOpened] = useState(false)
+    useEffect(() => { if (taraOpen) SetTaraHasOpened(true) }, [taraOpen])
+    // Tara's "Show the table" link closes her panel; here the table is a page of its own.
+    const closeTaraToTable = (open) => {
+        props.SetTaraSheetOpen(open)
+        if (!open) chartTo('opp_table')
+    }
 
     let resizeWindow = () => {
         if (!debug) {
@@ -111,42 +187,49 @@ const MobileLayoutL = (props) => {
 
 
 
-    useEffect(() => { //reset the chart to barchart in mobile
-
-        if (rdd.isTablet && browserW > browserH) return // can't call swiper when ipad landscape - get memory leak warning
-
-        // On rotation this first runs while props.swiper is still the portrait layout's
-        // destroyed instance (TW-BUG-0001); it runs again once this layout's Swiper
-        // registers, which is when the reset can actually apply.
-        const swiper = liveSwiper(props.swiper)
-        if (!swiper) return
-        if (props.rowIndexClicked == null) swiper.slideTo(0) // first time
-        else swiper.slideTo(1) // after selection made
-
-    }, [props.swiper, props.startDate, props.symbol, props.daysOut, props.seasonalYears, props.showMAE, props.showMFE, props.tradeDetailData, props.barChartLongOrShort])
-
+    // First page when this layout's Swiper comes up. App has already put back the page
+    // that was on screen before a rotation, if this carousel has it (pageRestored).
+    // Otherwise: nothing loaded and nothing on its way -> the table, the only page with
+    // something on it; a pattern is loaded -> its bar chart. A pattern named in the URL
+    // (a link, or the reload a rotation causes) arrives a moment after the first render.
+    const pageRestored = useRef(false)
+    const holdTableOnce = useRef(false)
+    const startedSwiper = useRef(null)
     useEffect(() => {
-        var cret = cumulativeReturn(props.seasonalBarChartData, props.barChartLongOrShort) //func moved to common.js
-        var cretCompare = cumulativeReturn(props.compareSecurityBarChartData, props.barChartLongOrShort)
+        const swiper = liveSwiper(props.swiper)
+        if (!swiper || startedSwiper.current === swiper) return
+        startedSwiper.current = swiper
+        const tableIdx = resolveLandscapeSlideIndex('opp_table', { hasAIScores })
+        const patternOnItsWay = !props.symbol && /[?&]o=/.test(window.location.search)
+        if (!props.symbol && !patternOnItsWay) {
+            if (swiper.activeIndex !== tableIdx) swiper.slideTo(tableIdx, 0)
+        } else if (!pageRestored.current && props.symbol && swiper.activeIndex === tableIdx) {
+            swiper.slideTo(resolveLandscapeSlideIndex('bar_chart', { hasAIScores }), 0)
+        }
+        // The table was the page before the rotation: its pattern coming back from the
+        // URL is not a reason to leave it.
+        holdTableOnce.current = pageRestored.current && patternOnItsWay && swiper.activeIndex === tableIdx
+        pageChanged(swiper)
+    }, [props.swiper]) // eslint-disable-line react-hooks/exhaustive-deps
 
-        SetCumulativeGrowth(cret['cdata'])
-        SetCumulativeGrowthL(cret['cdataL'])
-        SetTradeReportData(JSON.parse(JSON.stringify(props.tradeDetailData)))
-        SetVtTradeDetail({ 'Symbol': props.symbol, 'Trade Direction': props.barChartLongOrShort, 'Entry Date': props.startDate, 'Calendar Days Hold': props.daysOut })
-
-        SetCumulativeGrowthCompare(cretCompare['cdata'])
-
-        // console.log('useEffect in mobile L 2 called')
-
-    }, [props.startDate, props.symbol, props.daysOut, props.seasonalYears, props.showMAE, props.showMFE, props.tradeDetailData, props.barChartLongOrShort])
-
-
+    // A new pattern arrived while the table is on screen (a row tap, a link, the watchlist,
+    // a saved report): show its bar chart. On any chart page the user stays where they
+    // are; this used to throw every change, including a drag on the trend chart, back to
+    // the bar chart.
+    const patternKey = [props.symbol, props.startDate, props.daysOut, props.seasonalYears].join('|')
+    const lastPatternKey = useRef(patternKey)
+    useEffect(() => {
+        if (lastPatternKey.current === patternKey) return
+        lastPatternKey.current = patternKey
+        const swiper = liveSwiper(props.swiper)
+        if (!swiper || !props.symbol) return
+        if (holdTableOnce.current) { holdTableOnce.current = false; return }
+        if (landscapeSlides[swiper.activeIndex] === 'opp_table') chartTo('bar_chart')
+    }, [patternKey, props.swiper]) // eslint-disable-line react-hooks/exhaustive-deps
 
 
 
     const appContainerL = {
-        // height:"100vh",
-        // height: window.innerHeight,
         height: seasonalAppDivH2
     }
 
@@ -157,10 +240,17 @@ const MobileLayoutL = (props) => {
 
 
             {props.infoBoxVisible && <InfoPopup {...props} />}
-            {/* {props.helpBoxVisible && <InfoPopupHelp {...props} />} */}
             {props.videosBoxVisible && <HelpPanelPopup onClose={() => props.SetVideosBoxVisible(false)} />}
-            {props.reportsDashVisible && <ReportsDashboard {...props} />}
-            {/* {props.addGCVisible && <AddGC {...props} />} */}
+            {phoneHelpSlide && (
+                <PhoneChartHelp
+                    slide={phoneHelpSlide}
+                    landscape
+                    theme={props.UITheme}
+                    onClose={() => SetPhoneHelpSlide(null)}
+                    onOpenVideos={() => { SetPhoneHelpSlide(null); window.dispatchEvent(new Event('tw-getting-started-video-open')) }}
+                />
+            )}
+            {props.reportsDashVisible && <ReportsDashboard {...props} chartTo={chartTo} />}
             {/* forceGC: the Remind me bell's Edit link always means the calendar dialog */}
             {props.addGCVisible && props.selectedPortfolio[0] === '&' && !props.googleCalendarDict['forceGC'] && <TradeInstrument {...props} />}
             {props.addGCVisible && (props.selectedPortfolio[0] !== '&' || props.googleCalendarDict['forceGC']) && <AddGC {...props} />}
@@ -176,61 +266,108 @@ const MobileLayoutL = (props) => {
 
             {props.showArticlePublish && <PublishArticle {...props} />}
 
-            {loggedinUser !== '0' &&
-                <div style={{ position: 'absolute', top: '2px', right: '6px', zIndex: 100, cursor: 'pointer' }} onClick={() => props.SetShowWatchlistSettings(true)}>
-                    <BsListUl size={14} style={{ fill: props.showWatchlistSettings ? 'cyan' : 'white' }} />
+            {/* One slim bar for everything portrait spreads over a title bar and a strip
+                under the chart: a sideways phone has no height to spare. */}
+            <div className="l-title-bar" data-phone-landscape-bar>
+                <div className="l-title-text">
+                    <span className="l-title-company">{noPattern ? 'Choose a Pattern' : props.company}</span>
+                    {summary && <span ref={summaryRef} className="p-pattern-summary" aria-label={summary.spoken}>{summaryText}</span>}
                 </div>
-            }
+                <PhonePageIndicator slides={landscapeSlides} activeIndex={activeSlideIndex} onJump={chartTo} />
+                {loggedinUser !== '0' &&
+                    <button type="button" className="l-bar-btn" aria-label="Watchlist settings" onClick={() => props.SetShowWatchlistSettings(true)}>
+                        <BsListUl size={16} aria-hidden="true" style={{ fill: props.showWatchlistSettings ? 'cyan' : 'white' }} />
+                    </button>
+                }
+                {(props.chatbotEnabled && typeof props.SetTaraSheetOpen === 'function') &&
+                    <button
+                        type="button"
+                        className="tara-phone-launcher"
+                        aria-label="Open Tara, TradeWave AI guide"
+                        onClick={() => {
+                            props.SetTaraSheetOpen(true)
+                            if (props.onChatbotIconClick) props.onChatbotIconClick()
+                        }}
+                    >
+                        <BsChatDots aria-hidden="true" size={16} className={props.chatbotIconBlink ? 'chatbot-icon-blink' : ''} />
+                    </button>
+                }
+            </div>
 
             <div className="l-content" >
 
-                <Swiper onSwiper={(s) => { props.setSwiper(s); }} navigation={false} className="mySwiper" >
+                <Swiper
+                    onSwiper={(s) => { pageRestored.current = props.setSwiper(s) === true; pageChanged(s) }}
+                    onSlideChange={pageChanged}
+                    onActiveIndexChange={pageChanged}
+                    onSlidesLengthChange={syncActiveSlide}
+                    navigation={false}
+                    className="mySwiper"
+                >
 
-                    <SwiperSlide>
-                        <OppTable {...props} chartTo={chartTo} />
+                    {/* Order = bottomSlides.js LANDSCAPE_SLIDES: the table, then the portrait pages. */}
+                    <SwiperSlide data-phone-slide="opp_table">
+                        <OppTable {...tableProps} chartTo={chartTo} />
                     </SwiperSlide>
-
-
-                    <SwiperSlide>
-                        <SeasonalBarChart {...props} chartTo={chartTo} />
+                    <SwiperSlide data-phone-slide="bar_chart">
+                        <SeasonalBarChart {...carouselProps} chartTo={chartTo} />
                     </SwiperSlide>
-
-                    <SwiperSlide>
-                        <StockLineChart {...props} chartTo={chartTo} />
+                    <SwiperSlide data-phone-slide="seasonal_chart">
+                        <SeasonalChart {...carouselProps} chartTitle="Seasonal Chart" chartData={props.consolidatedSeasonalData} chartTo={chartTo} />
                     </SwiperSlide>
-
-
-
-
-                    <SwiperSlide>
+                    <SwiperSlide data-phone-slide="trade_detail">
                         <div className="report-div-body-ml">
-                            <TradeDetailMobile {...props} chartTo={chartTo} />
+                            <TradeDetailMobile {...carouselProps} chartTo={chartTo} emptyPrompt={LANDSCAPE_EMPTY_PROMPT} />
                         </div>
                     </SwiperSlide>
-                    <SwiperSlide>
-                        <div className="report-div-mp"> <GenericLineChart {...props} chartTitle="Cumulative Return" chartData={cumulativeGrowth} chartLabels={cumulativeGrowthL} chartTo={chartTo} chartDataCompare={cumulativeGrowthCompare} /></div>
+                    {hasAIScores && (
+                        <SwiperSlide data-phone-slide="ai_scores">
+                            <button type="button" className="phone-page-help" aria-label="What is this page?" onClick={() => openPhoneHelp('ai_scores')}>
+                                <BsQuestionCircle size={18} aria-hidden="true" />
+                            </button>
+                            <AIScorePanel
+                                patternRecord={loadedPatternRecord(props.tradeDetailData, props.daysOut, props.barChartLongOrShort)}
+                                compact
+                                viewModel={props.opportunityAIState}
+                                active={true}
+                                tooltipsEnabled={props.tooltipSW}
+                            />
+                        </SwiperSlide>
+                    )}
+                    <SwiperSlide data-phone-slide="price_chart">
+                        <button type="button" className="phone-page-help" aria-label="What is this page?" onClick={() => openPhoneHelp('price_chart')}>
+                            <BsQuestionCircle size={18} aria-hidden="true" />
+                        </button>
+                        <StockLineChart {...carouselProps} chartTo={chartTo} />
                     </SwiperSlide>
-
-                    <SwiperSlide>
-                        <SeasonalChart {...props} chartTitle="Seasonal Chart" chartData={props.consolidatedSeasonalData} chartTo={chartTo} />
+                    <SwiperSlide data-phone-slide="cumulative_return">
+                        <div className="report-div-mp">
+                            <GenericLineChart {...carouselProps} chartTitle="Cumulative Return" chartData={cumulativePattern['cdata']} chartLabels={cumulativePattern['cdataL']} chartTo={chartTo} chartDataCompare={cumulativeBenchmark['cdata']} />
+                        </div>
                     </SwiperSlide>
-
-
 
                 </Swiper>
 
-
-
-
-
-
-
-
             </div>
 
-
-
-
+            {/* Tara stays mounted once opened; the carousel stays mounted underneath. */}
+            {(taraOpen || (taraHasOpened && props.chatbotEnabled)) && (
+                <div className="tara-phone-sheet tara-phone-sheet--side" role="dialog" aria-label="Tara chat" style={{ display: taraOpen ? 'flex' : 'none' }}>
+                    <div className="tara-phone-sheet-head">
+                        <span className="tara-phone-sheet-dot" aria-hidden="true" />
+                        <span className="tara-phone-sheet-title">Tara</span>
+                        <span className="tara-phone-sheet-hint">The chart follows the chat</span>
+                        <button type="button" className="tara-phone-sheet-close" aria-label="Close Tara" onClick={() => props.SetTaraSheetOpen(false)}>
+                            <BsXLg aria-hidden="true" size={16} />
+                        </button>
+                    </div>
+                    <div className="tara-phone-sheet-body">
+                        <React.Suspense fallback={null}>
+                            <Chatbot {...props} compact sidePanel hasAIScores={hasAIScores} chartTo={chartTo} SetTaraSheetOpen={closeTaraToTable} />
+                        </React.Suspense>
+                    </div>
+                </div>
+            )}
 
         </div>
     )
