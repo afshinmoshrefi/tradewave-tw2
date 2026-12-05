@@ -29,6 +29,9 @@ const TREND_DRAG_ACCENT = 'rgba(0, 220, 255, 0.9)';
 // How far each phone drag handle reaches outside the window edge (px), so a finger
 // that lands just outside a narrow window still grabs the edge.
 const PHONE_EDGE_REACH = 22;
+// Phone drag zones are a band around the visible grip bar (40px), not the full chart
+// height, so a page swipe above or below the bar never grabs an edge.
+const PHONE_GRIP_BAND = 96;
 const SeasonalChart = (props) => {
 
     const currentYear = new Date().getFullYear().toString();
@@ -1220,7 +1223,7 @@ const SeasonalChart = (props) => {
                     <div
                         ref={refLeft}
                         className="seasonal-opp-left-resizer swiper-no-swiping"
-                        style={overlayAlwaysOn ? { width: phoneGripWidth, left: -PHONE_EDGE_REACH } : { width: resizerWidth }}
+                        style={overlayAlwaysOn ? { width: phoneGripWidth, left: -PHONE_EDGE_REACH, top: '50%', height: PHONE_GRIP_BAND, marginTop: -PHONE_GRIP_BAND / 2 } : { width: resizerWidth }}
                         aria-label="Change the wave start date"
                     >{overlayAlwaysOn && <span className="trend-grip" style={{ left: PHONE_EDGE_REACH - 4 }} aria-hidden="true" />}</div>
                 </Tippy>
@@ -1230,7 +1233,7 @@ const SeasonalChart = (props) => {
                     <div
                         ref={refRight}
                         className="seasonal-opp-right-resizer swiper-no-swiping"
-                        style={overlayAlwaysOn ? { width: phoneGripWidth, right: -PHONE_EDGE_REACH } : { width: resizerWidth }}
+                        style={overlayAlwaysOn ? { width: phoneGripWidth, right: -PHONE_EDGE_REACH, top: '50%', height: PHONE_GRIP_BAND, marginTop: -PHONE_GRIP_BAND / 2 } : { width: resizerWidth }}
                         aria-label="Change the wave length in days"
                     >{overlayAlwaysOn && <span className="trend-grip" style={{ right: PHONE_EDGE_REACH - 4 }} aria-hidden="true" />}</div>
                 </Tippy>
