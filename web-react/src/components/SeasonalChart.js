@@ -626,7 +626,7 @@ const SeasonalChart = (props) => {
     // inside it, never past the middle of a narrow window, so the two never overlap and
     // the rest of the window swipes pages like any other part of the chart.
     // Short charts (iPhone SE) get a shorter band so a swipe above or below still pages.
-    const phoneGripBand = Math.round(Math.max(48, Math.min(PHONE_GRIP_BAND, 0.45 * (oppDivLTWH[3] || 0))));
+    const phoneGripBand = Math.round(Math.max(40, Math.min(PHONE_GRIP_BAND, 0.35 * (oppDivLTWH[3] || 0))));
     const phoneGripWidth = PHONE_EDGE_REACH + Math.max(8, Math.min(PHONE_EDGE_REACH, (oppDivLTWH[2] || 0) / 2));
 
     const handleExport = () => {
