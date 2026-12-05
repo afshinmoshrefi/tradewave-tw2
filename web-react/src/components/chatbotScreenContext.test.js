@@ -285,6 +285,10 @@ describe('phone screen context', () => {
     expect(sideways(6).phone_page).toBe('cumulative_return');
     expect(sideways(4, { hasAIScores: false }).phone_page).toBe('price_chart');
     expect(sideways(0).opportunity_table_visible).toBe(false);
+    // How the phone is held travels too, so Tara does not say "the chart above" sideways.
+    expect(sideways(1).phone_layout).toBe('landscape');
+    expect(onPage(1).phone_layout).toBe('portrait');
+    expect(buildChatbotScreenContext({ ...baseProps, sidePanel: true })).not.toHaveProperty('phone_layout');
   });
 
   test('Pattern Stats (page 3) is no longer mistaken for the price chart', () => {

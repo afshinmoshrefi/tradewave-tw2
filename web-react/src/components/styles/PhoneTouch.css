@@ -105,3 +105,16 @@ html.tw-phone-landscape body #main-header.tw-header { display: none !important; 
 
 /* 9. Phone help on a sideways phone: use the width, and nearly all of the short height. */
 html.tw-phone-landscape .phone-help-sheet { max-width: 720px; max-height: 94vh; }
+
+/* 10. "?" in a page heading (trend chart, Cumulative Return, the sideways table). The
+       icon stays its size; on phones its tap area is 44x44, centred on it. */
+html.tw-phone .phone-help-hit { position: relative; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+html.tw-phone .phone-help-hit::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+}

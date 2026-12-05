@@ -31,7 +31,6 @@ import { FEATURES } from './featureFlags'
 import { patternSummary } from './patternSummary'
 import { useTaraPhonePanelRequest, taraPanelRequestIsPending } from './taraPhonePanel'
 import { cumulativeSeries, loadedPatternRecord } from './phonePatternStats'
-import { activePhoneSlideName, phoneSlideNames } from './phonePageMemory'
 import { useFitLevel } from './useFitLevel'
 
 
@@ -98,32 +97,21 @@ const MobileLayoutL = (props) => {
         resolveIndex: resolveTaraLandscapeSlideIndex,
     })
 
-    // Page indicator: which page is on screen. pageOnScreen is its semantic name, kept
-    // from real page changes only, so it can put the user back on the same page when
-    // the AI Scores page comes or goes and renumbers the pages after it.
+    // Page indicator: which page is on screen. Keeping the user on the same PAGE when the
+    // AI Scores page comes or goes (it renumbers the pages after it), and reopening the
+    // page from before a rotation, belong to App's page memory alone (phonePageMemory.js).
+    // This layout used to re-seat the carousel itself as well; after a rotation its stale
+    // idea of the page overrode the restore and AI Scores came back as the bar chart.
     const [activeSlideIndex, SetActiveSlideIndex] = useState(0)
-    const pageOnScreen = useRef('')
     const syncActiveSlide = (swiper) => {
         const live = liveSwiper(swiper)
         if (live && Number.isInteger(live.activeIndex)) SetActiveSlideIndex(live.activeIndex)
     }
-    const pageChanged = (swiper) => {
-        const live = liveSwiper(swiper)
-        if (!live) return
-        pageOnScreen.current = activePhoneSlideName(live) || pageOnScreen.current
-        syncActiveSlide(live)
-    }
+    const pageChanged = syncActiveSlide
     useEffect(() => {
-        const wanted = pageOnScreen.current
-        const t = setTimeout(() => {
-            const live = liveSwiper(props.swiper)
-            if (!live) return
-            const idx = wanted ? phoneSlideNames(live).indexOf(wanted) : -1
-            if (idx >= 0 && idx !== live.activeIndex) live.slideTo(idx, 0)
-            pageChanged(live)
-        }, 0)
+        const t = setTimeout(() => syncActiveSlide(props.swiper), 0)
         return () => clearTimeout(t)
-    }, [hasAIScores]) // eslint-disable-line react-hooks/exhaustive-deps
+    }, [hasAIScores, props.swiper]) // eslint-disable-line react-hooks/exhaustive-deps
 
     // Every "?" opens phone help for the page on screen, not the desktop help panel.
     // The chart components still call SetVideosBoxVisible(true); they get a wrapper.
@@ -134,6 +122,9 @@ const MobileLayoutL = (props) => {
     }
     const openPhoneHelp = (slide) => SetPhoneHelpSlide(slide || activeSlideName())
 
+    // Tara: a side panel on the right of the screen; the chart keeps the room on the left.
+    const [refitTick, SetRefitTick] = useState(0)
+    const taraOpen = !!(props.chatbotEnabled && props.taraSheetOpen)
     const noPattern = !props.symbol
     const summary = FEATURES.phonePatternSummary
         ? patternSummary({ symbol: props.symbol, startDate: props.startDate, daysOut: props.daysOut, stats: props.tradeDetailData })
@@ -143,11 +134,12 @@ const MobileLayoutL = (props) => {
     // fit beside the name, step to the next shorter wording of the SAME numbers (portrait
     // does the same, useFitLevel.js).
     const summaryRef = useRef(null)
-    const summaryLevel = useFitLevel(summaryRef, summary ? `${summary.text}|${props.company}|${browserW}` : '', summary ? summary.variants.length - 1 : 0)
+    const summaryLevel = useFitLevel(summaryRef, summary ? `${summary.text}|${props.company}|${browserW}|${taraOpen ? 'tara' : ''}` : '', summary ? summary.variants.length - 1 : 0)
     const summaryText = summary ? summary.variants[summaryLevel] : ''
 
     const carouselProps = {
         ...props,
+        phoneFitKey: `${taraOpen ? 'tara' : ''}|${refitTick}`,
         SetVideosBoxVisible: (visible) => (visible ? openPhoneHelp() : props.SetVideosBoxVisible(visible)),
     }
     // A row tap loads the pattern; the table fills this whole page, so show its chart.
@@ -156,12 +148,29 @@ const MobileLayoutL = (props) => {
         onOpportunityRowTap: () => chartTo('bar_chart'),
     }
 
-    // Tara: a side panel over the right of the screen; the chart stays on the left.
-    const taraOpen = !!(props.chatbotEnabled && props.taraSheetOpen)
     // After the first open, keep Tara mounted while hidden so the chat history and
     // any chart change in progress survive closing the panel (same as portrait).
     const [taraHasOpened, SetTaraHasOpened] = useState(false)
     useEffect(() => { if (taraOpen) SetTaraHasOpened(true) }, [taraOpen])
+    // While Tara is open the bar and the carousel take the width that is left of her
+    // panel (CSS, .app-container-l--tara), so the chart is whole instead of half covered.
+    // Swiper sizes its slides in pixels and the charts follow their boxes: tell both the
+    // room changed, now and once more when the layout has settled.
+    const refitDone = useRef(taraOpen)
+    useEffect(() => {
+        if (refitDone.current === taraOpen) return undefined
+        refitDone.current = taraOpen
+        const refit = () => {
+            const swiper = liveSwiper(props.swiper)
+            if (swiper && typeof swiper.update === 'function') swiper.update()
+            window.dispatchEvent(new Event('resize'))
+            // The pages that fit their text to their width (the trend strip) measure
+            // again now that the slide has its new width.
+            SetRefitTick(tick => tick + 1)
+        }
+        const timers = [setTimeout(refit, 0), setTimeout(refit, 300)]
+        return () => timers.forEach(clearTimeout)
+    }, [taraOpen]) // eslint-disable-line react-hooks/exhaustive-deps
     // Tara's "Show the table" link closes her panel; here the table is a page of its own.
     const closeTaraToTable = (open) => {
         props.SetTaraSheetOpen(open)
@@ -235,7 +244,7 @@ const MobileLayoutL = (props) => {
 
 
     return (
-        <div className="app-container-l" style={appContainerL} >
+        <div className={"app-container-l" + (taraOpen ? " app-container-l--tara" : "")} style={appContainerL} >
 
 
 
@@ -270,7 +279,7 @@ const MobileLayoutL = (props) => {
                 under the chart: a sideways phone has no height to spare. */}
             <div className="l-title-bar" data-phone-landscape-bar>
                 <div className="l-title-text">
-                    <span className="l-title-company">{noPattern ? 'Choose a Pattern' : props.company}</span>
+                    <span className={"l-title-company" + (summary ? " l-title-company--with-summary" : "")}>{noPattern ? 'Choose a Pattern' : props.company}</span>
                     {summary && <span ref={summaryRef} className="p-pattern-summary" aria-label={summary.spoken}>{summaryText}</span>}
                 </div>
                 <PhonePageIndicator slides={landscapeSlides} activeIndex={activeSlideIndex} onJump={chartTo} />

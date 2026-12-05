@@ -29,6 +29,7 @@ import 'tippy.js/dist/tippy.css';
 import tippy from 'tippy.js';
 import './styles/PhoneTouch.css';
 import { createPhonePageMemory, savePhonePageForReload, takePhonePageAfterReload } from './phonePageMemory';
+import { saveTaraForReload, takeTaraAfterReload, holdRestoredTaraChat, clearTaraReloadHandoff } from './taraRotationHandoff';
 import { MdOndemandVideo } from 'react-icons/md';
 
 // import { flaskServerIP } from './Common'   // for login
@@ -656,7 +657,18 @@ const App = () => {
   // Phones: Tara opens as a sheet over the opportunity table (portrait) or as a side
   // panel (landscape). Separate from showChatbot so a phone never opens Tara on load or
   // overwrites the desktop choice.
-  const [taraSheetOpen, SetTaraSheetOpen] = useState(false);
+  // A rotation reloads the page (refreshPage below). Tara's open panel and conversation
+  // are handed across that one reload, for the same signed-in user only
+  // (taraRotationHandoff.js); the phone Chatbot picks the conversation up when it mounts.
+  const taraAfterRotationRef = useRef(undefined);
+  if (taraAfterRotationRef.current === undefined) {
+    const handed = rdd.isMobile ? takeTaraAfterReload(window.current_user_id) : null;
+    taraAfterRotationRef.current = handed;
+    holdRestoredTaraChat(handed ? handed.chat : null);
+  }
+  const [taraSheetOpen, SetTaraSheetOpen] = useState(() => !!(taraAfterRotationRef.current && taraAfterRotationRef.current.open));
+  const taraSheetOpenRef = useRef(taraSheetOpen);
+  taraSheetOpenRef.current = taraSheetOpen;
   // Tara actions are transactions, not setter calls. SeasonalBarChart is the
   // authority that marks chart-backed actions successful after ChartData4
   // returns current, non-empty data for this exact request key.
@@ -3501,6 +3513,8 @@ const App = () => {
     // The reload drops React state; hand the phone page on screen across it so the
     // other layout reopens the same page (phonePageMemory.js).
     savePhonePageForReload(phonePageMemoryRef.current ? phonePageMemoryRef.current.get() : '');
+    // ...and Tara's open panel and conversation (same user, this one reload only).
+    saveTaraForReload({ userId: window.current_user_id, open: taraSheetOpenRef.current });
     window.location.reload();
   };
   //------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -3527,6 +3541,7 @@ const App = () => {
         const href = a.getAttribute('href') || '';
         if (matchLogout(href)) {
           clearUserStorage();
+          clearTaraReloadHandoff();
         }
       } catch (e) { /* never block navigation on a clear-storage error */ }
     };
@@ -3537,6 +3552,7 @@ const App = () => {
         const action = (f.getAttribute('action') || '');
         if (matchLogout(action)) {
           clearUserStorage();
+          clearTaraReloadHandoff();
         }
       } catch (e) { /* never block navigation on a clear-storage error */ }
     };

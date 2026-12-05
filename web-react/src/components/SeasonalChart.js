@@ -1139,7 +1139,10 @@ const SeasonalChart = (props) => {
             peLabel = peNum === '0' ? ' PE' : ` PE+${peNum}`;
         }
 
-        if (rdd.isMobile && !rdd.isTablet && browserH > browserW) {
+        // The short title on an upright phone, and on a sideways one while Tara's panel
+        // takes part of the width (phoneFitKey, MobileLayoutL).
+        const besideTara = rdd.isMobile && !rdd.isTablet && String(props.phoneFitKey || '').startsWith('tara');
+        if ((rdd.isMobile && !rdd.isTablet && browserH > browserW) || besideTara) {
             // return props.seasonalYears + peLabel + ' Y Trend Chart ';
             return props.seasonalYears + peLabel + ' Year Trend Chart ';
         } else {
@@ -1370,7 +1373,10 @@ const SeasonalChart = (props) => {
                     </div>
                     :
                     <div style={{ width: div3W, display: 'flex', alignItems: 'center', backgroundColor: 'transparent', justifyContent: 'right', paddingRight: '2vw' }}>
-                        <BsQuestionCircle size={questionSize} style={{ fill: "white", display: questionDisplay }} onClick={handleHelpClicked} />
+                        {/* phone-help-hit: the icon stays small, its tap area is 44x44 on phones (PhoneTouch.css) */}
+                        <span className="phone-help-hit" role="button" aria-label="What is this page?" style={{ display: questionDisplay === 'none' ? 'none' : 'inline-flex' }} onClick={handleHelpClicked}>
+                            <BsQuestionCircle size={questionSize} style={{ fill: "white" }} aria-hidden="true" />
+                        </span>
                     </div>
                 }
 

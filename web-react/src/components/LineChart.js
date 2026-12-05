@@ -897,6 +897,7 @@ const LineChart = ({ showCurrentLineChart, lineChartData, smaSeedData = EMPTY_AR
 
     const isMobile = rdd.isMobile;
     const isMobilePortrait = isMobile && !rdd.isTablet && window.innerHeight > window.innerWidth;
+    const isPhone = isMobile && !rdd.isTablet;
     const volumeAxisMax = useMemo(() => {
         if (!showVolume || paddedVolumeData.length === 0) return null;
         let maxVolume = -Infinity;
@@ -939,8 +940,10 @@ const LineChart = ({ showCurrentLineChart, lineChartData, smaSeedData = EMPTY_AR
                             }
                             return mm + '-01';
                         }
-                        // Mid-month: first trading day on or after the 15th (skip on mobile portrait)
-                        if (!isMobilePortrait && dd >= 15 && prevDD !== null && prevDD < 15) {
+                        // Mid-month: first trading day on or after the 15th. Skipped on phones in
+                        // either orientation: sideways the month and "-15" labels ran into each
+                        // other ("Jul 07-15 Aug 08-15"); tablets and desktop have the room.
+                        if (!isPhone && dd >= 15 && prevDD !== null && prevDD < 15) {
                             return mm + '-15';
                         }
                         return null;
@@ -1003,6 +1006,7 @@ const LineChart = ({ showCurrentLineChart, lineChartData, smaSeedData = EMPTY_AR
         phoneLegend,
         isMobile,
         isMobilePortrait,
+        isPhone,
         ohlcMin,
         ohlcMax,
         showVolume,

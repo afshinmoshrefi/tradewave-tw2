@@ -20,6 +20,7 @@ import AIScoresPopup from './AIScoresPopup';
 import TaraFormatA, { validateTaraParts } from './TaraFormatA';
 import TaraLoadingSteps from './TaraLoadingSteps';
 import { MOBILE_SLIDES_WITH_AI } from './bottomSlides';
+import { registerTaraChatReader, consumeRestoredTaraChat } from './taraRotationHandoff';
 import { taraRowFromElement } from './taraListRows';
 import { botHtmlToPlainText } from './taraPlainText';
 import './styles/Chatbot.css';
@@ -134,10 +135,18 @@ function Chatbot(props) {
   const asURL = appserverURL();
   const baseURL = `${asURL}/chatbot/chat`;
 
-  const [messages, setMessages] = useState([]);     // { role, text } for display
-  const [history, setHistory] = useState([]);        // { role, content } for API context
+  // Phone: the conversation that was on screen before a rotation reloaded the page
+  // (taraRotationHandoff.js). Handed out once, to the first phone Chatbot that mounts.
+  const restoredChatRef = useRef(undefined);
+  if (restoredChatRef.current === undefined) {
+    restoredChatRef.current = props.compact ? consumeRestoredTaraChat() : null;
+  }
+  const restoredChat = restoredChatRef.current;
+  const [messages, setMessages] = useState(() => (restoredChat ? restoredChat.messages : []));     // { role, text } for display
+  const [history, setHistory] = useState(() => (restoredChat ? restoredChat.history : []));        // { role, content } for API context
   const [userInput, setUserInput] = useState('');
-  const [guidedQuestions, setGuidedQuestions] = useState(() => taraIntroQuestions());
+  const [guidedQuestions, setGuidedQuestions] = useState(() => (
+    restoredChat && restoredChat.guided.length ? restoredChat.guided : taraIntroQuestions()));
   const [isLoading, setIsLoading] = useState(false);
   const [pendingViewTransaction, setPendingViewTransaction] = useState(null);
   const [previousChat, setPreviousChat] = useState(null);
@@ -172,6 +181,30 @@ function Chatbot(props) {
   const historyRef = useRef(history);
   messagesRef.current = messages;
   historyRef.current = history;
+  const guidedQuestionsRef = useRef(guidedQuestions);
+  guidedQuestionsRef.current = guidedQuestions;
+  const isLoadingRef = useRef(isLoading);
+  isLoadingRef.current = isLoading;
+  // After a rotation reload the pattern comes back from the URL in steps (market, then
+  // symbol and dates). None of those steps is the user picking another chart, so for a
+  // short while they must not start a clean chat over the restored one.
+  const restoreGuardRef = useRef(restoredChat ? { key: restoredChat.patternKey, until: Date.now() + 20000 } : null);
+
+  // Phone: let App read this conversation at the moment a rotation reloads the page.
+  // A question still waiting for its answer is left out: the request dies with the page.
+  useEffect(() => {
+    if (!props.compact) return undefined;
+    return registerTaraChatReader(() => {
+      const shown = messagesRef.current || [];
+      const last = shown[shown.length - 1];
+      return {
+        messages: isLoadingRef.current && last && last.role === 'user' ? shown.slice(0, -1) : shown,
+        history: historyRef.current || [],
+        guided: isLoadingRef.current ? [] : (guidedQuestionsRef.current || []),
+        patternKey: lastPatternKeyRef.current || '',
+      };
+    });
+  }, [props.compact]);
 
   const patternMarketIdRaw = getSelectedIDFromSecuritiesList2(
     props.securityTypeList || [],
@@ -193,16 +226,27 @@ function Chatbot(props) {
 
   const currentPatternKey = taraPatternContextKey(currentPatternContext);
 
-  // Intro greeting on first open.
+  // Intro greeting on first open (not over a conversation restored after a rotation).
   useEffect(() => {
+    if (restoredChat) return;
     setMessages([{ role: 'bot', text: TARA_INTRO_MESSAGE }]);
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A Tara conversation belongs to one analysis-defining chart. A manual
   // symbol/date/days/years/cycle change starts a clean, beginner-friendly chat,
   // while a chart change requested by Tara keeps the conversation that explains it.
   useEffect(() => {
     if (!currentPatternKey || !currentPatternContext) return;
+    const restoreGuard = restoreGuardRef.current;
+    if (restoreGuard) {
+      if (Date.now() <= restoreGuard.until) {
+        lastPatternKeyRef.current = currentPatternKey;
+        lastPatternContextRef.current = currentPatternContext;
+        if (currentPatternKey === restoreGuard.key) restoreGuardRef.current = null;
+        return;
+      }
+      restoreGuardRef.current = null;
+    }
     const previousKey = lastPatternKeyRef.current;
     if (!previousKey) {
       lastPatternKeyRef.current = currentPatternKey;
@@ -689,7 +733,11 @@ function Chatbot(props) {
           action && action.type === 'set_view' && action.spec &&
           (typeof action.spec.show_mfe === 'boolean' || typeof action.spec.show_mae === 'boolean')
         ));
-        if (hasAction) {
+        if (props.compact) {
+          // Phone: a guide is a full-screen desktop window. Opening it by itself covered
+          // the answer the user had just asked for; the guide link in the answer opens it
+          // on a tap instead (the server words the link for the phone).
+        } else if (hasAction) {
           if (reply.includes('data-action="open-sharpe-popup"')) setShowSharpePopup(true);
           if (reply.includes('data-action="open-trend-popup"')) setShowTrendPopup(true);
           if (reply.includes('data-action="open-seasonal-popup"')) setShowSeasonalPopup(true);

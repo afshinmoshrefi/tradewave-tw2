@@ -162,6 +162,27 @@ test('phone: "show the bar chart" swipes to that page and opens no help window',
   expect(screen.queryByText(BAR_CHART_GUIDE)).toBeNull();
 });
 
+test('phone: a guide never opens by itself over the answer; its link opens it on a tap', async () => {
+  // The answer carries the guide link AND the hidden trigger, exactly as the desktop prompt asks.
+  const guideReply = 'Each bar is one year. Bar Chart guide: '
+    + '<a href="#" data-action="open-barchart-popup">[open guide]</a>'
+    + '<span data-action="open-barchart-popup" style="display:none"></span>';
+  serverReplies(actionTurn(null, { reply: guideReply }));
+  renderTara({ compact: true, chartTo: jest.fn() });
+  ask('what is the bar chart?');            // also a help-guide keyword
+  const link = await screen.findByText('[open guide]');
+  expect(screen.queryByText(BAR_CHART_GUIDE)).toBeNull();
+  fireEvent.click(link);
+  expect(await screen.findByText(BAR_CHART_GUIDE)).toBeInTheDocument();
+});
+
+test('desktop: the same answer still opens its guide by itself', async () => {
+  serverReplies(actionTurn(null, { reply: 'Each bar is one year. <span data-action="open-barchart-popup" style="display:none"></span>' }));
+  renderTara({});
+  ask('explain this');
+  expect(await screen.findByText(BAR_CHART_GUIDE)).toBeInTheDocument();
+});
+
 test('phone: an unknown page name from the server is ignored', async () => {
   serverReplies(actionTurn(null, { reply: 'ok', phone_page: 'left_panel' }));
   const chartTo = jest.fn();
@@ -437,3 +458,68 @@ test('other keys on a list row, and Enter elsewhere in the chat, do nothing', as
   expect(stats).toBeInTheDocument();
   expect(global.fetch).toHaveBeenCalledTimes(1);
 });
+
+// ---- Rotation: the page reloads, the conversation comes back (taraRotationHandoff.js) ----
+
+describe('phone: conversation across a rotation reload', () => {
+  const { holdRestoredTaraChat, consumeRestoredTaraChat, saveTaraForReload, takeTaraAfterReload } = require('./taraRotationHandoff');
+  const storage = () => {
+    const data = {};
+    return { getItem: k => (k in data ? data[k] : null), setItem: (k, v) => { data[k] = String(v); }, removeItem: (k) => { delete data[k]; } };
+  };
+  afterEach(() => { consumeRestoredTaraChat(); });
+
+  test('the conversation on screen is what gets handed across, and it is shown again without a new greeting', async () => {
+    serverReplies(actionTurn(null, { reply: 'AAPL finished up in 8 of 10 years.' }));
+    const first = renderTara({ compact: true, chartTo: jest.fn() });
+    ask('How strong is AAPL?');
+    expect(await screen.findByText('AAPL finished up in 8 of 10 years.')).toBeInTheDocument();
+
+    const store = storage();
+    expect(saveTaraForReload({ userId: 'u-1', open: true }, store, 1000)).toBe(true);
+    first.unmount();                                           // the page reloads
+
+    const back = takeTaraAfterReload('u-1', store, 3000);
+    expect(back.open).toBe(true);
+    expect(back.chat.messages.map(m => m.role)).toEqual(['bot', 'user', 'bot']);
+    expect(back.chat.history).toHaveLength(2);
+    holdRestoredTaraChat(back.chat);
+
+    global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => actionTurn(null, { reply: 'Second answer.' }) });
+    renderTara({ compact: true, chartTo: jest.fn() });
+    expect(screen.getByText('How strong is AAPL?')).toBeInTheDocument();
+    expect(screen.getByText('AAPL finished up in 8 of 10 years.')).toBeInTheDocument();
+    expect(screen.getAllByText(/Ask me anything/)).toHaveLength(1);   // one greeting, the old one
+    // The next question carries the earlier turns, so Tara still knows the conversation.
+    ask('And in election years?');
+    await waitFor(() => expect(global.fetch).toHaveBeenCalled());
+    const sent = JSON.parse(global.fetch.mock.calls[0][1].body);
+    expect(JSON.stringify(sent)).toContain('How strong is AAPL?');
+  });
+
+  test('the pattern coming back from the URL does not wipe the restored conversation', () => {
+    holdRestoredTaraChat({
+      messages: [{ role: 'bot', text: 'Hi' }, { role: 'user', text: 'kept question' }, { role: 'bot', text: 'kept answer' }],
+      history: [{ role: 'user', content: 'kept question' }, { role: 'assistant', content: 'kept answer' }],
+      guided: [], patternKey: 'whatever-it-was',
+    });
+    // The reloaded app mounts with nothing loaded, then the market and the pattern arrive.
+    const view = renderTara({ compact: true, symbol: '', startDate: '', chartTo: jest.fn() });
+    const again = (props) => view.rerender(
+      <UserContext.Provider value={{ token: 'test-token', resourceObj: [] }}>
+        <Chatbot {...baseProps} compact chartTo={jest.fn()} {...props} />
+      </UserContext.Provider>);
+    again({ symbol: 'MSFT' });
+    again({ symbol: 'AAPL' });
+    expect(screen.getByText('kept question')).toBeInTheDocument();
+    expect(screen.getByText('kept answer')).toBeInTheDocument();
+  });
+
+  test('desktop never takes a phone conversation', () => {
+    holdRestoredTaraChat({ messages: [{ role: 'bot', text: 'phone only' }], history: [], guided: [], patternKey: '' });
+    renderTara({});
+    expect(screen.queryByText('phone only')).toBeNull();
+    expect(consumeRestoredTaraChat()).not.toBeNull();          // still waiting for the phone sheet
+  });
+});
+

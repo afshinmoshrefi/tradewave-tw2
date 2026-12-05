@@ -145,6 +145,13 @@ export const PHONE_HELP_LANDSCAPE = Object.freeze({
       'The dots at the top show which page you are on. Tap a dot to jump to that page.',
     ],
   },
+  // The strip under the sideways trend chart has a fifth figure. Its name is close to
+  // "S&P Buy & Hold" on other pages, so the help says which is which.
+  seasonal_chart: {
+    extraTerms: [
+      ['Symbol B&H (for example AAPL B&H)', 'Buy and hold of this symbol itself over the same years. It is not S&P Buy & Hold, the market benchmark on the Pattern Stats and Cumulative Return pages.'],
+    ],
+  },
   trade_detail: {
     what: [
       'The numbers behind the pattern for the years you chose, in two lists side by side: Pattern Stats and Pattern Details.',
@@ -175,6 +182,8 @@ export const phoneHelpFor = (slide, { landscape = false } = {}) => {
   const help = PHONE_HELP[slide];
   if (!help) return null;
   if (!landscape) return help;
-  const merged = { ...help, ...(PHONE_HELP_LANDSCAPE[slide] || {}) };
+  const { extraTerms, ...overrides } = PHONE_HELP_LANDSCAPE[slide] || {};
+  const merged = { ...help, ...overrides };
+  if (extraTerms) merged.terms = [...(merged.terms || []), ...extraTerms];
   return Object.keys(merged).reduce((out, key) => ({ ...out, [key]: landscapeWords(merged[key]) }), {});
 };

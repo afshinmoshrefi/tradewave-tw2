@@ -99,7 +99,8 @@ def test_phone_prompt_carries_the_rules_the_page_and_a_last_word_outside_the_cac
     assert "PHONE USER" in text
     assert "the chart page showing right now: Pattern Stats." in text
     # The reminder is the last thing the model reads.
-    assert text.rstrip().endswith(phone.PHONE_FINAL_CHECK)
+    assert text.rstrip().endswith(phone.phone_final_check({"device": "phone"}))
+    assert phone.phone_final_check().startswith(phone.PHONE_FINAL_CHECK)
     desktop_text = _text(desktop)
     assert "PHONE" not in desktop_text.split(desktop[0]["text"])[-1]
 
@@ -459,3 +460,132 @@ def test_format_a_survives_the_phone_pass_with_matching_parts(app):
     assert phone.ANALYSIS_MENU_NOTE not in on_phone["reply"]
     assert desktop["reply_parts"]["how"].endswith("use Analysis → Compare Symbols.")
     assert on_phone["reply_parts"]["lead"] == desktop["reply_parts"]["lead"]
+
+
+# ---------------------------------------------------------------------------
+# Guides on a phone: nothing opens by itself (final audit 2026-12-06, item 3)
+# ---------------------------------------------------------------------------
+
+GUIDE_REPLY = (
+    "Sharpe Ratio compares the average result with how bumpy the results were.<br>"
+    "I just opened the Sharpe Ratio guide for you. "
+    '<a href="#" data-action="open-sharpe-popup" style="font-size:0.85em">[reopen guide]</a>'
+    '<span data-action="open-sharpe-popup" style="display:none"></span>'
+)
+
+
+def test_phone_reply_never_claims_a_guide_was_opened_and_keeps_its_link():
+    reworded, _ = phone.phone_surface_reply(GUIDE_REPLY)
+    assert "opened" not in reworded
+    assert "Sharpe Ratio guide:" in reworded
+    assert ">[open guide]</a>" in reworded and "reopen" not in reworded
+    # The link still carries its action, so a tap opens the guide.
+    assert reworded.count('data-action="open-sharpe-popup"') == 2
+    assert phone.phone_surface_reply(reworded)[0] == reworded          # stable
+    for said in ("I've opened the PE Cycle guide.", "I have just opened the Trend Chart guide for you!",
+                 "I opened up the AI Scores guide for you."):
+        out = phone.phone_words(said)
+        assert "opened" not in out and out.endswith("guide:")
+    # A sentence about something else being opened is left alone.
+    assert phone.phone_words("The market opened higher in 13 of 20 years.") == (
+        "The market opened higher in 13 of 20 years.")
+
+
+def test_phone_prompt_tells_tara_guides_do_not_open_by_themselves():
+    rules = phone.phone_rules({"device": "phone", "phone_page": "bar_chart"})
+    assert "nothing opens by itself on a phone" in rules
+    assert "[open guide]" in rules
+    assert "Never say you opened" in rules
+    assert "nothing opens by itself" in phone.phone_final_check({"device": "phone"})
+    desktop = _text(chatbot.build_system_prompt(dict(WAVE_VIEWER), [], screen_context={"device": "desktop"}))
+    assert "GUIDES ON THE PHONE" not in desktop and "auto-open the guide" in desktop
+    assert EM_DASH not in phone.PHONE_GUIDE_RULES
+
+
+# ---------------------------------------------------------------------------
+# A phone held sideways (final audit 2026-12-06, item 5)
+# ---------------------------------------------------------------------------
+
+def test_phone_layout_is_portrait_unless_the_phone_says_landscape():
+    assert planner.normalize_screen_context({"device": "phone"})["phone_layout"] == "portrait"
+    assert planner.normalize_screen_context(
+        {"device": "phone", "phone_layout": "landscape"})["phone_layout"] == "landscape"
+    for bad in ("Landscape", "sideways", True, None, ["landscape"]):
+        screen = planner.normalize_screen_context({"device": "phone", "phone_layout": bad})
+        assert screen["phone_layout"] == "portrait"
+    # Desktop snapshots never carry it.
+    assert "phone_layout" not in planner.normalize_screen_context({"phone_layout": "landscape"})
+    assert phone.phone_layout_of({"phone_layout": "landscape"}) == "landscape"
+    assert phone.phone_layout_of({"phone_layout": "portrait"}) == "portrait"
+    assert phone.phone_layout_of(None) == "portrait"
+
+
+def test_sideways_prompt_adds_the_layout_and_upright_prompt_is_unchanged():
+    upright = phone.phone_rules({"device": "phone", "phone_page": "bar_chart"})
+    sideways = phone.phone_rules(
+        {"device": "phone", "phone_page": "bar_chart", "phone_layout": "landscape"})
+    assert "PHONE HELD SIDEWAYS" not in upright
+    assert "PHONE HELD SIDEWAYS" in sideways
+    assert "the opportunity table first" in sideways
+    assert "never 'the chart above'" in sideways
+    assert sideways.replace(phone.PHONE_LANDSCAPE_RULES, "") == upright
+    assert "held sideways" in phone.phone_final_check({"phone_layout": "landscape"})
+    assert "held sideways" not in phone.phone_final_check({"phone_layout": "portrait"})
+    assert EM_DASH not in phone.PHONE_LANDSCAPE_RULES
+    on_phone = _text(chatbot.build_system_prompt(
+        dict(WAVE_VIEWER), [],
+        screen_context={"device": "phone", "phone_page": "bar_chart", "phone_layout": "landscape"}))
+    assert "PHONE HELD SIDEWAYS" in on_phone
+    assert on_phone.rstrip().endswith("the table is the first page.")
+
+
+@pytest.mark.parametrize("upright,sideways", [
+    ("<b>AAPL</b> is on the chart above.", "<b>AAPL</b> is on the chart."),
+    ("I am loading GDX on the chart above. The full Compare Symbols report is on the desktop app.",
+     "I am loading GDX on the chart. The full Compare Symbols report is on the desktop app."),
+    ("The opportunity table is under this chat: tap the X to see it.",
+     "The opportunity table is the first page: swipe right on the chart to reach it."),
+    ("Market switched. Tap the X to see the table.", "Market switched. Tap Show the table."),
+    ("It is in the table below the chart.", "It is in the table page."),
+    ("Tap the down triangle in the top bar to change the years.",
+     "Tap the boxes at the top of the bar chart page to change the years."),
+])
+def test_sideways_reply_loses_the_upright_only_words(upright, sideways):
+    assert phone.phone_surface_reply(upright)[0] == upright                  # upright: as before
+    assert phone.phone_surface_reply(upright, None, "landscape")[0] == sideways
+    assert phone.phone_surface_reply(sideways, None, "landscape")[0] == sideways   # stable
+
+
+def test_sideways_rewording_covers_format_a_parts_and_the_screen_overview():
+    rendered = reply_with_parts({
+        "format": "A",
+        "lead": "AAPL is on the chart above.", "facts": "It finished up in 8 of 10 years.",
+        "how": "Tap the down triangle in the top bar to change the years.",
+        "disclaimer": "History only."})
+    reworded, parts = phone.phone_surface_reply(rendered, rendered.reply_parts, "landscape")
+    assert "above" not in reworded and "down triangle" not in reworded
+    assert parts and parts_to_html(parts) == reworded                       # still format A
+    same, same_parts = phone.phone_surface_reply(rendered, rendered.reply_parts)
+    assert same == str(rendered)                                            # upright unchanged
+
+    overview = _overview({"device": "phone", "phone_page": "trade_detail", "phone_layout": "landscape"})
+    sideways, _ = phone.phone_surface_reply(overview, None, "landscape")
+    assert "under this chat" not in sideways and "tap the X" not in sideways
+    assert sideways.endswith("swipe right on the chart to reach it.")
+    empty = planner.build_screen_overview_reply(
+        "what am I looking at?", {}, {"device": "phone", "phone_layout": "landscape"}, current_year=2026)
+    assert "chart above" not in phone.phone_surface_reply(empty, None, "landscape")[0]
+
+
+def test_sideways_list_hint_does_not_say_above():
+    rows = {"AAPL Aug 17 30d": {"symbol": "AAPL", "market": "2", "entry_date": "2026-08-17",
+                                "days_out": 30, "years": 10, "pe_cycle": "cons"}}
+    reply = "Top setup:<br>AAPL Aug 17 30d<br>"
+    upright, used = phone.phone_list_reply(reply, rows, lambda row: "Load AAPL")
+    sideways, used_l = phone.phone_list_reply(reply, rows, lambda row: "Load AAPL", "landscape")
+    if used:                                   # the row was recognised as loadable
+        assert phone.LIST_TAP_HINT in upright
+        assert phone.LIST_TAP_HINT_LANDSCAPE in sideways and "above" not in sideways
+        assert len(used_l) == len(used)
+    assert "above" not in phone.LIST_TAP_HINT_LANDSCAPE
+

@@ -265,7 +265,9 @@ const GenericLineChart = (props) => {
                 </div>
 
                 <div style={{ paddingRight: '2%', display: 'flex', width: '10%', alignItems: 'center', justifyContent: 'flex-end' }}>
-                    <BsQuestionCircle size={questionSize} style={{ fill: tc.iconFill }} onClick={handleHelpClicked} />
+                    <span className="phone-help-hit" role="button" aria-label="What is this page?" style={{ display: 'inline-flex' }} onClick={handleHelpClicked}>
+                        <BsQuestionCircle size={questionSize} style={{ fill: tc.iconFill }} aria-hidden="true" />
+                    </span>
                 </div>
             </div>
 

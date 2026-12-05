@@ -82,10 +82,11 @@ from tara_research import (
 from tara_reply_parts import parts_matching_reply, reply_parts_of, reply_with_parts
 from tara_phone_surface import (
     PHONE as PHONE_SURFACE,
-    PHONE_FINAL_CHECK,
     PHONE_RULES as _PHONE_RULES,
     phone_actions,
     phone_card_suggestions,
+    phone_final_check,
+    phone_layout_of,
     phone_list_reply,
     phone_list_suggestions,
     phone_no_action_cleanup,
@@ -1610,7 +1611,8 @@ def _finalize_chat_response(user_id, turn_id, question, reply, wave_viewer,
         # Every answer leaves through here, so engine replies written in desktop words
         # (click, left panel, Analysis menu) are reworded for the phone in one place.
         # Format-A parts are reworded and rendered again, so they still match the reply.
-        reply, reply_parts = phone_surface_reply(reply, reply_parts)
+        # A phone held sideways also loses the upright-only words ("the chart above").
+        reply, reply_parts = phone_surface_reply(reply, reply_parts, _request_phone_layout())
     # Every answer leaves through here, so this is where an advice-shaped question is
     # guaranteed its required disclaimer whichever path produced the reply.
     reply = normalize_reply_markup(reply)
@@ -1654,7 +1656,8 @@ def _finalize_chat_response(user_id, turn_id, question, reply, wave_viewer,
                 row.get("years"), today, pe_cycle=row.get("pe_cycle") or "cons")
 
         try:
-            reply, listed = phone_list_reply(reply, setups.get("rows"), prompt_for)
+            reply, listed = phone_list_reply(
+                reply, setups.get("rows"), prompt_for, _request_phone_layout())
             if not actions:
                 # Nothing is loading in a turn with no view action.
                 reply = phone_no_action_cleanup(reply)
@@ -1717,6 +1720,14 @@ def _request_surface():
         return getattr(g, 'tara_surface', 'desktop')
     except RuntimeError:
         return 'desktop'
+
+
+def _request_phone_layout():
+    """How the phone of this request is held ('portrait' unless it said 'landscape')."""
+    try:
+        return getattr(g, 'tara_phone_layout', 'portrait')
+    except RuntimeError:
+        return 'portrait'
 
 
 #-------------------------------------------------------------------------------------------------------------------
@@ -2235,7 +2246,7 @@ def build_system_prompt(wave_viewer, opportunities, opp_table_length=None,
         parts.append("\n" + "\n".join(plan_lines))
     parts.append(_FINAL_CHECKS)
     if phone_screen.get("device") == "phone":
-        parts.append(PHONE_FINAL_CHECK)
+        parts.append(phone_final_check(phone_screen))
 
     blocks = segmented_system_blocks(
         "\n".join(static_parts),
@@ -3073,6 +3084,9 @@ def chat():
     if tara_surface == PHONE_SURFACE:
         screen_context = {**screen_context, "device": PHONE_SURFACE}
     g.tara_surface = tara_surface
+    # Upright or sideways (screen_context.phone_layout): wording only, see tara_phone_surface.
+    g.tara_phone_layout = (
+        phone_layout_of(screen_context) if tara_surface == PHONE_SURFACE else 'portrait')
     opp_table_length = incoming_data.get("opp_table_length")
     if not isinstance(opp_table_length, int) or isinstance(opp_table_length, bool):
         opp_table_length = None

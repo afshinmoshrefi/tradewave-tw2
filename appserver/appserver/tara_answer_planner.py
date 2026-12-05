@@ -1660,6 +1660,10 @@ def normalize_screen_context(raw: Any) -> Dict[str, Any]:
         # The chart page the phone user is looking at (desktop snapshots never carry it).
         page = src.get("phone_page")
         out["phone_page"] = page if page in PHONE_PAGES else "unknown"
+        # How the phone is held. Upright: Tara is a sheet under the chart. Sideways: she
+        # is a panel beside it and the table is the first chart page. Wording only.
+        out["phone_layout"] = (
+            "landscape" if src.get("phone_layout") == "landscape" else "portrait")
 
     for key in ("selected_window_path", "full_history_window_path"):
         value = str(src.get(key) or "unknown").strip().lower()

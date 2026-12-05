@@ -1,4 +1,4 @@
-"""Tara on a phone held upright: which surface asked, and the wording that fits it.
+"""Tara on a phone: which surface asked, how it is held, and the wording that fits it.
 
 The React client sends ``surface: "phone"`` (and ``screen_context.device``) when Tara is
 open in the phone sheet. Desktop requests carry neither, and nothing in this module runs
@@ -30,6 +30,8 @@ from tara_reply_parts import normalize_reply_parts, parts_to_html, reply_with_pa
 
 PHONE = "phone"
 DESKTOP = "desktop"
+PORTRAIT = "portrait"
+LANDSCAPE = "landscape"
 
 # Fallback only: a mention of the Analysis menu is normally named as the desktop app's
 # right where it stands (``_name_desktop_menu``), so the answer never tells a phone user
@@ -95,6 +97,35 @@ PHONE_RULES = (
 )
 
 
+# A guide is a full-screen desktop window. On a phone it used to open by itself over the
+# answer the user had just asked for; the app no longer opens one unless its link is
+# tapped, so Tara must not say she opened anything.
+PHONE_GUIDE_RULES = (
+    " GUIDES ON THE PHONE (this overrides INFO POPUPS): nothing opens by itself on a "
+    "phone. When a concept has a guide, answer it in 1-2 short lines, then end with the "
+    "guide link only, written exactly as: <a href=\"#\" data-action=\"ACTION\" "
+    "style=\"font-size:0.85em\">[open guide]</a> with ACTION being that guide's action. "
+    "Never say you opened, are opening or just opened a guide, a popup or a window, and "
+    "never write the hidden span."
+)
+
+# A phone held sideways: Tara is a panel on the right, the chart keeps the room on the
+# left, and the opportunity table is the FIRST chart page instead of sitting under the
+# chart. Added after PHONE_RULES for that request only (screen_context.phone_layout).
+PHONE_LANDSCAPE_RULES = (
+    " PHONE HELD SIDEWAYS (this overrides the layout lines above): you are read in a "
+    "panel on the right side of the screen and the chart is on the left, beside you, "
+    "not above you. The pages, in swipe order: the opportunity table first, then bar "
+    "chart, trend chart, Pattern Stats, AI Scores (U.S. stocks and ETFs only), price "
+    "chart, Cumulative Return. The table is a page of its own: it is not below the chart "
+    "and not under your panel. There is no down triangle: the start date, ticker, days, "
+    "years and cycle boxes are at the top of the bar chart page. Say 'the chart' or 'the "
+    "chart on the left', never 'the chart above', 'the table below the chart', 'under "
+    "this chat' or 'the down triangle'. For the table say 'the table page' or 'swipe "
+    "right to the table'; after a market or list change add 'Tap Show the table.' "
+    "instead of 'Tap the X to see the table.'"
+)
+
 # Said last in the prompt: the knowledge base and the tool rules above it are long and
 # written for desktop, and the most recent instruction is the one the model keeps.
 PHONE_FINAL_CHECK = (
@@ -131,17 +162,44 @@ def phone_actions(actions: Any) -> Tuple[List[Any], bool]:
     return kept, dropped
 
 
+def phone_layout_of(screen: Any = None) -> str:
+    """``"landscape"`` only for an explicit sideways phone; anything else is upright."""
+
+    if isinstance(screen, Mapping) and screen.get("phone_layout") == LANDSCAPE:
+        return LANDSCAPE
+    return PORTRAIT
+
+
 def phone_rules(screen: Any = None) -> str:
     """The per-turn phone block: the fixed rules plus the page the user is looking at."""
 
+    rules = PHONE_RULES + PHONE_GUIDE_RULES
+    if phone_layout_of(screen) == LANDSCAPE:
+        rules += PHONE_LANDSCAPE_RULES
     page = screen.get("phone_page") if isinstance(screen, Mapping) else None
     if page in PHONE_PAGES:
         return (
-            PHONE_RULES
+            rules
             + " For your information only (do not move it unless asked), the chart page "
               "showing right now: %s." % PHONE_PAGE_LABELS[page]
         )
-    return PHONE_RULES
+    return rules
+
+
+def phone_final_check(screen: Any = None) -> str:
+    """The last phone instruction of the prompt, worded for how the phone is held."""
+
+    check = (
+        PHONE_FINAL_CHECK
+        + " Never say you opened a guide or a popup: nothing opens by itself on a phone."
+    )
+    if phone_layout_of(screen) == LANDSCAPE:
+        check += (
+            " The phone is held sideways: the chart is beside you, so say 'the chart', "
+            "never 'the chart above' or 'the table below the chart'; the table is the "
+            "first page."
+        )
+    return check
 
 
 def phone_tooltip_reply() -> str:
@@ -193,19 +251,57 @@ def _name_desktop_menu(text: str) -> str:
     return _ANALYSIS_POINTER_RE.sub(named, text, count=1)
 
 
-def phone_words(text: str) -> str:
+# "I just opened the Sharpe Ratio guide for you." Nothing opens by itself on a phone
+# (PHONE_GUIDE_RULES), so the sentence becomes a label for the link that follows it.
+_GUIDE_OPENED_RE = re.compile(
+    r"\bI(?:'ve| have)?(?: just)? opened (?:the |up the )?(?P<name>[^.<]{1,60}?) guide"
+    r"(?: for you)?[.!]?", re.I)
+_GUIDE_LINK_RE = re.compile(r"\[\s*reopen guide\s*\]", re.I)
+
+
+def _guide_label(match: "re.Match[str]") -> str:
+    name = match.group("name").strip()
+    return (name[:1].upper() + name[1:] + " guide:") if name else "Guide:"
+
+
+# Portrait wording that is wrong on a sideways phone, most specific first. The chart is
+# beside Tara's panel there and the table is the first chart page.
+_LANDSCAPE_WORDS = (
+    (re.compile(r"The opportunity table is under this chat: tap the X to see it\."),
+     "The opportunity table is the first page: swipe right on the chart to reach it."),
+    (re.compile(r"Tap the X to see the table\.", re.I), "Tap Show the table."),
+    (re.compile(r"\b(t)he table (?:below|under) the chart\b", re.I), r"\1he table page"),
+    (re.compile(r"\b(t)he table (?:is )?under (?:this|the|your) chat\b", re.I), r"\1he table page"),
+    (re.compile(r"\b(t)he chart above\b", re.I), r"\1he chart"),
+    (re.compile(r"\b(t)he down triangle in the top bar\b", re.I),
+     r"\1he boxes at the top of the bar chart page"),
+)
+
+
+def landscape_words(text: str) -> str:
+    """Reword one run of plain phone text for a phone held sideways."""
+
+    for pattern, replacement in _LANDSCAPE_WORDS:
+        text = pattern.sub(replacement, text)
+    return text
+
+
+def phone_words(text: str, layout: str = PORTRAIT) -> str:
     """Swap desktop-only wording for phone wording in one run of plain text."""
 
     text = _CLICK_RE.sub(_tap, text)
     text = _COMPARE_REPORT_RE.sub(_COMPARE_REPORT_PHONE, text)
     text = _LEFT_TABLE_RE.sub("Opportunity table", text)
-    return _LEFT_PANEL_RE.sub(lambda m: m.group(1) + "he table below the chart", text)
+    text = _LEFT_PANEL_RE.sub(lambda m: m.group(1) + "he table below the chart", text)
+    text = _GUIDE_OPENED_RE.sub(_guide_label, text)
+    text = _GUIDE_LINK_RE.sub("[open guide]", text)
+    return landscape_words(text) if layout == LANDSCAPE else text
 
 
-def _phone_html(reply: str) -> str:
+def _phone_html(reply: str, layout: str = PORTRAIT) -> str:
     # Only text between tags is reworded: attributes such as data-action stay intact.
     pieces = [
-        piece if index % 2 else phone_words(piece)
+        piece if index % 2 else phone_words(piece, layout)
         for index, piece in enumerate(_TAG_SPLIT.split(reply))
     ]
     out = "".join(pieces)
@@ -221,23 +317,23 @@ def _phone_html(reply: str) -> str:
     return out
 
 
-def _phone_parts(parts: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+def _phone_parts(parts: Mapping[str, Any], layout: str = PORTRAIT) -> Optional[Dict[str, Any]]:
     """Reword format-A parts; None when nothing changed or the result is not valid."""
 
     out: Dict[str, Any] = dict(parts)
     for key in ("lead", "facts", "how", "what_if"):
         if isinstance(out.get(key), str):
-            out[key] = phone_words(out[key])
+            out[key] = phone_words(out[key], layout)
     if isinstance(out.get("rows"), list):
         out["rows"] = [
-            {**row, "detail": phone_words(row["detail"])}
+            {**row, "detail": phone_words(row["detail"], layout)}
             if isinstance(row, Mapping) and isinstance(row.get("detail"), str) else row
             for row in out["rows"]
         ]
     if isinstance(out.get("buttons"), list):
         # Only the visible label: a button's prompt is sent back as the user's own words.
         out["buttons"] = [
-            {**button, "label": phone_words(button["label"])}
+            {**button, "label": phone_words(button["label"], layout)}
             if isinstance(button, Mapping) and isinstance(button.get("label"), str) else button
             for button in out["buttons"]
         ]
@@ -253,8 +349,13 @@ def _phone_parts(parts: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
     return out if out != dict(parts) else None
 
 
-def phone_surface_reply(reply: Any, reply_parts: Any = None) -> Tuple[Any, Any]:
+def phone_surface_reply(
+    reply: Any, reply_parts: Any = None, layout: str = PORTRAIT
+) -> Tuple[Any, Any]:
     """Return ``(reply, reply_parts)`` reworded for a phone.
+
+    ``layout`` is how the phone is held: ``"landscape"`` also swaps the upright-only
+    wording ("the chart above", "the table below the chart") for the sideways layout.
 
     A format-A answer is reworded in its parts and rendered again, so the parts and the
     HTML still say exactly the same thing (the format-A contract). When that is not
@@ -265,14 +366,14 @@ def phone_surface_reply(reply: Any, reply_parts: Any = None) -> Tuple[Any, Any]:
         return reply, reply_parts
     normalized = normalize_reply_parts(reply_parts) if reply_parts else None
     if normalized is not None and str(reply) == parts_to_html(normalized):
-        changed = _phone_parts(normalized)
+        changed = _phone_parts(normalized, layout)
         if changed is None:
             return reply, reply_parts
         rendered = reply_with_parts(changed)
         if rendered is None:
             return reply, reply_parts
         return rendered, rendered.reply_parts
-    reworded = _phone_html(str(reply))
+    reworded = _phone_html(str(reply), layout)
     if reworded == str(reply):
         return reply, reply_parts
     return reworded, reply_parts
@@ -283,6 +384,7 @@ def phone_surface_reply(reply: Any, reply_parts: Any = None) -> Tuple[Any, Any]:
 # ---------------------------------------------------------------------------
 
 LIST_TAP_HINT = "Tap a row to load it on the chart above."
+LIST_TAP_HINT_LANDSCAPE = "Tap a row to load it on the chart."
 ROW_FIELDS = ("symbol", "market", "entry_date", "days_out", "years", "pe_cycle")
 _BR_SPLIT = re.compile(r"(<br\s*/?>)", re.I)
 # The model's own closing offer after a list. On a phone every row is a button, so the
@@ -384,7 +486,8 @@ def phone_no_action_cleanup(reply: Any) -> Any:
 
 
 def phone_list_reply(
-    reply: Any, rows: Any, prompt_for: Callable[[Mapping[str, Any]], Optional[str]]
+    reply: Any, rows: Any, prompt_for: Callable[[Mapping[str, Any]], Optional[str]],
+    layout: str = PORTRAIT,
 ) -> Tuple[Any, List[Dict[str, Any]]]:
     """Re-lay the engine rows in a reply for a phone and make each one a one-tap load.
 
@@ -424,7 +527,8 @@ def phone_list_reply(
         last = text.rfind("</div>") + len("</div>")
         tail = _LOAD_OFFER_RE.sub("", text[last:])
         tail = re.sub(r"^(?:\s*<br\s*/?>\s*)+|(?:\s*<br\s*/?>\s*)+$", "", tail.strip(), flags=re.I)
-        text = (text[:last] + '<div class="tara-row-hint">%s</div>' % LIST_TAP_HINT
+        hint = LIST_TAP_HINT_LANDSCAPE if layout == LANDSCAPE else LIST_TAP_HINT
+        text = (text[:last] + '<div class="tara-row-hint">%s</div>' % hint
                 + (tail if tail else ""))
     text = re.sub(r"(?:\s*<br\s*/?>\s*)+(<div class=\"tara-row)", r"<br>\1", text, count=1)
     return text, used
@@ -491,8 +595,10 @@ def phone_card_suggestions(
 
 
 __all__: List[str] = [
-    "ANALYSIS_MENU_NOTE", "DESKTOP", "PHONE", "PHONE_FINAL_CHECK", "PHONE_RULES",
-    "LIST_TAP_HINT", "PHONE_TABLE_HINT", "phone_actions", "phone_card_suggestions",
+    "ANALYSIS_MENU_NOTE", "DESKTOP", "LANDSCAPE", "PHONE", "PHONE_FINAL_CHECK",
+    "PHONE_GUIDE_RULES", "PHONE_LANDSCAPE_RULES", "PHONE_RULES", "PORTRAIT",
+    "LIST_TAP_HINT", "LIST_TAP_HINT_LANDSCAPE", "PHONE_TABLE_HINT", "landscape_words",
+    "phone_actions", "phone_card_suggestions", "phone_final_check", "phone_layout_of",
     "phone_list_reply", "phone_list_suggestions", "phone_no_action_cleanup",
     "phone_row_html", "phone_rules", "phone_surface_reply", "phone_tooltip_reply",
     "phone_words", "row_load_payload", "surface_of",

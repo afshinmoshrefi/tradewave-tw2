@@ -42,6 +42,19 @@ test('landscape help never points at things only portrait has', () => {
   expect(Object.keys(PHONE_HELP_LANDSCAPE).every(slide => PHONE_HELP[slide])).toBe(true);
 });
 
+test('sideways trend help explains the symbol buy and hold figure and keeps the portrait terms', () => {
+  const portrait = phoneHelpFor('seasonal_chart');
+  const landscape = phoneHelpFor('seasonal_chart', { landscape: true });
+  expect(landscape.terms.slice(0, portrait.terms.length)).toEqual(portrait.terms);
+  expect(landscape.terms).toHaveLength(portrait.terms.length + 1);
+  const added = landscape.terms[landscape.terms.length - 1];
+  expect(added[0]).toMatch(/B&H/);
+  expect(added[1]).toMatch(/this symbol itself/);
+  expect(added[1]).toMatch(/not S&P Buy & Hold/);
+  expect(JSON.stringify(portrait)).not.toMatch(/Symbol B&H/);
+  expect(landscape.extraTerms).toBeUndefined();
+});
+
 test('the sheet shows the landscape wording when asked', () => {
   render(<PhoneChartHelp slide="bar_chart" landscape onClose={() => {}} />);
   expect(screen.getByText(/dots at the top/)).toBeInTheDocument();

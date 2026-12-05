@@ -22,6 +22,7 @@ jest.mock('swiper/react', () => {
         activeIndex: 0,
         get slides() { return Array.from(ref.current.querySelectorAll('[data-phone-slide]')); },
         on: () => {},
+        update: jest.fn(),
       };
       swiper.slideTo = jest.fn((index) => { swiper.activeIndex = index; changed.current(swiper); });
       mockState.swiper = swiper;
@@ -318,14 +319,48 @@ test('no Tara launcher when the chatbot is off', () => {
   expect(screen.queryByRole('button', { name: 'Open Tara, TradeWave AI guide' })).toBeNull();
 });
 
-test('the page on screen survives the AI Scores page coming and going', () => {
+test('the AI Scores page coming or going is left to the page memory: the layout does not re-seat', () => {
+  // The layout used to slide back to ITS idea of the page here. After a rotation that idea
+  // was stale and overrode the restore (AI Scores came back as the bar chart).
   const props = baseProps();
   const { rerender } = render(<Harness {...props} />);
   act(() => { mockState.swiper.slideTo(5); });               // Price Chart with the AI page
+  const calls = mockState.swiper.slideTo.mock.calls.length;
   rerender(<Harness {...props} selectedSecurity="FOREX ALL" />);
   act(() => { jest.runOnlyPendingTimers(); });
-  expect(lastSlide()).toEqual([4, 0]);                        // still the Price Chart
-  expect(document.querySelector('[data-phone-landscape-bar]')).toHaveTextContent('5/6 Price Chart');
+  expect(mockState.swiper.slideTo.mock.calls.length).toBe(calls);
+  // The indicator still follows the carousel (six pages now).
+  expect(screen.getAllByRole('button', { name: /page \d of 6/ })).toHaveLength(6);
+});
+
+test('with Tara open the bar and the carousel give her the room, and the charts are told', () => {
+  const props = baseProps();
+  const { rerender } = render(<Harness {...props} />);
+  const root = document.querySelector('.app-container-l');
+  expect(root).not.toHaveClass('app-container-l--tara');
+  const resized = jest.fn();
+  window.addEventListener('resize', resized);
+  rerender(<Harness {...props} taraSheetOpen />);
+  expect(root).toHaveClass('app-container-l--tara');
+  act(() => { jest.runOnlyPendingTimers(); });
+  expect(mockState.swiper.update).toHaveBeenCalled();
+  expect(resized).toHaveBeenCalled();
+  // ...and again when she closes.
+  mockState.swiper.update.mockClear();
+  resized.mockClear();
+  rerender(<Harness {...props} taraSheetOpen={false} />);
+  expect(root).not.toHaveClass('app-container-l--tara');
+  act(() => { jest.runOnlyPendingTimers(); });
+  expect(mockState.swiper.update).toHaveBeenCalled();
+  expect(resized).toHaveBeenCalled();
+  window.removeEventListener('resize', resized);
+});
+
+test('Tara already open when the layout mounts (after a rotation) needs no refit', () => {
+  render(<Harness {...baseProps({ taraSheetOpen: true })} />);
+  expect(document.querySelector('.app-container-l')).toHaveClass('app-container-l--tara');
+  act(() => { jest.runOnlyPendingTimers(); });
+  expect(mockState.swiper.update).not.toHaveBeenCalled();
 });
 
 test('the bar chart keeps its own controls (no portrait controls host is passed)', () => {

@@ -2042,7 +2042,8 @@ chart components still call `chartTo(n)` with those numbers on a landscape phone
 (`SeasonalBarChart` 0/2/5, `OppTable`/`ReportsDashboard` 1, `StockLineChart` 1,
 `SeasonalChart`/`GenericLineChart` 0); `MobileLayoutL.chartTo`
 resolves every destination through `resolveLandscapeSlideIndex`, never a raw index. One
-30px bar (`.l-title-bar`) carries the company, the pattern summary, `PhonePageIndicator`,
+34px bar (`.l-title-bar`, a CSS size container: it drops the page name, then the company,
+then the summary as ITS width shrinks) carries the company, the pattern summary, `PhonePageIndicator`,
 the watchlist button and the Tara launcher - portrait spreads those over a title bar and a
 strip under the chart, which a 320-430px-tall screen cannot afford. Landscape keeps the bar
 chart's own controls in its top bar (no title-bar triangle / controls host); the desktop
@@ -2064,19 +2065,37 @@ sessionStorage (`tw_phone_page_rotation`, one-shot, ignored after 60s) and, when
 other layout's Swiper registers, slides it to the page with the same name; `setSwiper`
 returns true when it did, and `MobileLayoutL` then skips its own first-page default. It
 also keeps the user on the same PAGE when the AI Scores page comes or goes (the market
-arrives after the first render and renumbers the later pages). INVARIANT: every phone
+arrives after the first render and renumbers the later pages), and it alone does: a layout
+must NOT re-seat its carousel on that change (MobileLayoutL did, with a stale page, and
+AI Scores came back as the bar chart after a rotation). INVARIANT: every phone
 carousel slide carries `data-phone-slide`; a carousel with no named slides (desktop /
-landscape tablet) is ignored and the remembered page is kept. Not carried across the
-reload: Tara's open panel and chat. Test rotation with CDP
+landscape tablet) is ignored and the remembered page is kept. Test rotation with CDP
 `Emulation.setDeviceMetricsOverride` or Puppeteer `setViewport`: both fire
 `orientationchange`, so both reload.
 **Tara in landscape:** the same `<Chatbot compact>` in a right-hand side panel
 (`.tara-phone-sheet.tara-phone-sheet--side`, launcher `.tara-phone-launcher` in the bar),
 with `sidePanel` so her confirmations do not say "above"/"under", `chatbotScreenContext`
 names the page through the landscape list (the table page is sent as `unknown`), and
-"Show the table" also slides to the table page. OPEN: the server's phone wording
-(`tara_answer_planner.PHONE_TABLE_HINT`, "the table is under this chat") still assumes
-portrait. `tools/ui_capture` `phoneSlide` / `phoneHelp` / `tara` work on a
+"Show the table" also slides to the table page. While she is open the bar and the carousel
+take the width left of her panel (`.app-container-l--tara`, `--l-tara-w`), so the chart is
+whole: `MobileLayoutL` then calls `swiper.update()`, dispatches a window `resize` (Chart.js
+and the trend overlay follow) and bumps `phoneFitKey`, which every self-fitting line
+(`useFitLevel`: the trend stats strip) carries in its key. INVARIANT: a phone line fitted
+with `useFitLevel` must include `props.phoneFitKey` in its key, or it will not re-measure
+when its room changes without the screen changing. **Sideways wording on the server:** the
+client sends `screen_context.phone_layout` (`portrait` | `landscape`, closed list in
+`normalize_screen_context`); `tara_phone_surface` adds `PHONE_LANDSCAPE_RULES` to the prompt
+and rewords upright-only phrases in every finished reply (`landscape_words`: "the chart
+above" -> "the chart", the table hints, the down triangle). **Guides on phones:** the app
+never auto-opens a guide window in a `compact` Chatbot (it covered the answer); the server
+rewrites "I just opened the X guide" to "X guide: [open guide]" and the link opens it on a
+tap (`PHONE_GUIDE_RULES`). **Tara across the rotation reload:** `taraRotationHandoff.js`
+writes the open flag and the conversation (messages, API history, cards; newest 40, 150 KB
+cap) to sessionStorage key `tw_tara_rotation` in `refreshPage`, and `App.js` reads it once
+at start-up: same signed-in user only, ignored after 60s, removed on read and on logout.
+The phone Chatbot takes it on its first mount and, for 20s, does not treat the pattern
+coming back from the URL as "the user picked another chart" (that would wipe it).
+`tools/ui_capture` `phoneSlide` / `phoneHelp` / `tara` work on a
 `"... landscape"` device. Guards: `MobileLayoutL.test.js`, `phonePageMemory.test.js`,
 `bottomSlides.test.js`.
 `InfoPopupHelpMobileP.js`/`InfoPopupHelpMobileL.js` (per-slide mobile coach-mark

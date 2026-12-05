@@ -2234,7 +2234,9 @@ const OppTable = (props) => {
         </div>
 
         <div style={{ paddingRight: '0%', display: questionDisplay, width: '10%', alignItems: 'center' }}>
-          <BsQuestionCircle size={16} style={{ fill: "white" }} onClick={handleHelpClicked} />
+          <span className="phone-help-hit" role="button" aria-label="What is this page?" style={{ display: 'inline-flex' }} onClick={handleHelpClicked}>
+            <BsQuestionCircle size={16} style={{ fill: "white" }} aria-hidden="true" />
+          </span>
         </div>
 
       </div>

@@ -246,6 +246,9 @@ export const buildChatbotScreenContext = (props = {}) => {
     // pages do not, so the server reads the exact page from phone_page.
     context.active_bottom_slide = MOBILE_SLIDE_TO_TARA_PANEL[phonePage] || 'unknown';
     context.phone_page = phonePage;
+    // How the phone is held: Tara is a sheet under the chart when upright and a panel
+    // beside it when sideways, so "the chart above" is only true for one of them.
+    context.phone_layout = props.sidePanel === true ? 'landscape' : 'portrait';
     // Tara's sheet covers the opportunity table while the user is chatting.
     context.opportunity_table_visible = false;
   }

@@ -7,7 +7,8 @@
     height: 100%;
     width: 100%;
     overflow: hidden; /* somehow this fixed the issue with scrollbars when resizing the browser */
-    --l-bar-h: 30px;
+    --l-bar-h: 34px;
+    --l-tara-w: clamp(280px, 42%, 400px);
     --phone-page-indicator-h: var(--l-bar-h);
  }
 
@@ -20,21 +21,25 @@
 
 /* Company, pattern summary, page indicator, watchlist and Tara share ONE line: a phone
    held sideways is 320 to 430px tall, so a title bar plus an indicator strip (the
-   portrait arrangement) would cost the chart twice as much. */
+   portrait arrangement) would cost the chart twice as much.
+   The bar is a size container: what it shows depends on ITS width, which is the screen
+   normally and the room left of Tara while she is open. */
 .l-title-bar {
+    position: relative;
+    z-index: 6; /* the Tara button's tap area reaches a little below the bar */
     display: flex;
     align-items: center;
     gap: 6px;
     height: var(--l-bar-h);
     width: 100%;
     box-sizing: border-box;
-    padding: 0 6px 0 10px;
+    padding: 0 4px 0 10px;
     padding-left: max(10px, env(safe-area-inset-left));
-    padding-right: max(6px, env(safe-area-inset-right));
+    padding-right: max(4px, env(safe-area-inset-right));
     background: rgb(30, 27, 42);
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     color: cyan;
-    overflow: hidden;
+    container: l-title-bar / inline-size;
     -webkit-user-select: none;
     user-select: none;
 }
@@ -74,19 +79,17 @@
     background: transparent;
     border-top: 0;
 }
-/* Portrait dots are 32x32 tap targets; seven of those do not fit beside the summary. */
-.l-title-bar .phone-page-dot { width: 24px; height: 100%; }
+/* Dots: 32px wide and the full height of the bar, the same tap size as portrait. */
+.l-title-bar .phone-page-dot { width: 32px; height: 100%; }
 .l-title-bar .phone-page-dot > span { width: 8px; height: 8px; }
-.l-title-bar .phone-page-dot.is-active > span { width: 16px; border-radius: 4px; }
+.l-title-bar .phone-page-dot.is-active > span { width: 18px; border-radius: 4px; }
 .l-title-bar .phone-page-label { width: 128px; min-width: 0; font-size: 12px; }
-/* Narrow phones: the dots stay, the page name goes (every page has its own heading). */
-@media (max-width: 639px) { .l-title-bar .phone-page-label { display: none; } }
 .l-bar-btn {
     flex: none;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 34px;
+    width: 44px;
     height: 100%;
     padding: 0;
     border: 0;
@@ -94,18 +97,57 @@
     color: #fff;
     cursor: pointer;
 }
+/* Tara: the gold pill is drawn inside a 48px-wide button that is as tall as the bar and
+   whose tap area carries on 10px below it (44px in all), so the pill can stay small. */
 .l-title-bar .tara-phone-launcher {
-    width: 42px;
-    height: 24px;
+    position: relative;
+    width: 48px;
+    height: 100%;
     margin: 0;
-    border-radius: 12px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+}
+.l-title-bar .tara-phone-launcher::before {
+    content: '';
+    position: absolute;
+    left: 3px;
+    right: 3px;
+    top: 50%;
+    height: 26px;
+    transform: translateY(-50%);
+    box-sizing: border-box;
+    border: 1px solid #f5c842;
+    border-radius: 13px;
+    background: rgba(245, 200, 66, 0.12);
+}
+.l-title-bar .tara-phone-launcher::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 100%;
+    height: 10px;
+}
+.l-title-bar .tara-phone-launcher > svg { position: relative; }
+/* What the bar gives up as it gets narrower. Every page has its own heading with the
+   symbol, so the page name goes first, then the company name, then the summary. */
+@container l-title-bar (max-width: 739px) { .phone-page-label { display: none; } }
+@container l-title-bar (max-width: 599px) {
+    .l-title-company--with-summary { display: none; }
+    .p-pattern-summary { font-size: 11px; }
+}
+@container l-title-bar (max-width: 469px) {
+    .l-title-company--with-summary { display: block; }
+    .p-pattern-summary { display: none; }
 }
 
-/* Tara on a sideways phone: a panel down the right side. The carousel stays mounted
-   under it, so the chart on the left keeps following the chat. */
+/* Tara on a sideways phone: a panel down the right side. While she is open the bar and
+   the carousel take the width that is left, so the chart is whole and stays in view
+   (MobileLayoutL.js tells Swiper and the charts that their room changed). */
 .tara-phone-sheet.tara-phone-sheet--side {
     inset: 0 0 0 auto;
-    width: clamp(300px, 50%, 440px);
+    width: var(--l-tara-w);
     z-index: 60;
     border-top: 0;
     border-left: 2px solid #f5c842;
@@ -117,6 +159,14 @@
 }
 @keyframes taraSheetSide { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .tara-phone-sheet.tara-phone-sheet--side { animation: none; } }
+.app-container-l--tara .l-title-bar,
+.app-container-l--tara .l-content { width: calc(100% - var(--l-tara-w)); }
+/* Her panel has its own close button, and the watchlist dialog would open under it. */
+.app-container-l--tara .l-title-bar .tara-phone-launcher,
+.app-container-l--tara .l-title-bar .l-bar-btn { display: none; }
+/* Pattern Stats: one list under the other, as on an upright phone (two lists side by
+   side do not fit beside the panel). */
+.app-container-l--tara .phone-stats-scroll { display: block; padding: 0; }
 
 /* App.css gives the whole page a line-height of 2.4vh. That is about 20px on an upright
    phone and about 9px on a sideways one, so one-line page titles that sit in a clipping
@@ -125,6 +175,29 @@
 .app-container-l .linechart-desc,
 .app-container-l .ai-score-panel__toolbar-title,
 .app-container-l .tara-phone-sheet-head { line-height: 1.3; }
+
+/* Trend page heading: the three slots were fixed shares (20% / 60% / 20%), and "Jan-Dec"
+   with its box is wider than a fifth of a narrow bar, so it ran into the title. The side
+   slots take what they need and the title takes the rest. */
+.app-container-l .seasonal-chart-controls > div:first-child,
+.app-container-l .seasonal-chart-controls > div:last-child { width: auto !important; flex: none; }
+.app-container-l .seasonal-chart-controls > div:nth-child(2) {
+    width: auto !important;
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    padding-left: 4px !important;
+    padding-right: 4px !important;
+}
+.app-container-l .seasonal-chart-controls > div:last-child { min-width: 44px; padding-right: 10px !important; }
+/* Beside Tara the heading has half the width: the title is one size smaller. */
+.app-container-l--tara .seasonal-chart-controls > div:nth-child(2) span { font-size: 13px !important; }
+/* ...and if it still does not fit (a 568px phone), it is cut at its end, not at both. */
+.app-container-l--tara .seasonal-chart-controls > div:nth-child(2) > div { justify-content: safe center !important; }
+/* Table footer beside Tara: the counts give way so the expand button stays on screen. */
+.app-container-l--tara .opp-filter { gap: 4px; }
+.app-container-l--tara .opp-filter-span { flex: 0 1 auto !important; min-width: 0; overflow: hidden; justify-content: flex-start; }
+.app-container-l--tara .opp-filter-select { flex: 1 0 76px !important; min-width: 76px !important; }
 
 /* The trend chart's drag handles belong to the trend page only (same rule as portrait). */
 .app-container-l .swiper-slide[data-phone-slide="seasonal_chart"] { overflow-x: clip; }
