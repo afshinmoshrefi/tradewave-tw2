@@ -1494,21 +1494,36 @@ async function switchSlide(page, fromIdx, toIdx, consoleErrors) {
 }
 
 async function selectBottomPanel(page, label, consoleErrors) {
-  const clicked = await page.evaluate((targetLabel) => {
+  // The desktop lower panels used to render .bottom-panel-tabs; current layouts do not,
+  // so fall back to sliding the lower Swiper by the semantic order (bottomSlides.js
+  // BOTTOM_SLIDES / BOTTOM_SLIDES_WITH_AI). Fixed 2026-12-05.
+  const result = await page.evaluate((targetLabel) => {
     const tabs = Array.from(document.querySelectorAll('.bottom-panel-tabs [role="tab"]'));
-    const tab = tabs.find(item => item.textContent.trim() === targetLabel);
-    if (!tab) return false;
-    tab.click();
-    return true;
+    if (tabs.length) {
+      const tab = tabs.find(item => item.textContent.trim() === targetLabel);
+      if (!tab) return 'tab not found';
+      tab.click();
+      return 'tab';
+    }
+    const el = Array.from(document.querySelectorAll('.stock-linechart-parent .swiper-container')).find(e => e.swiper);
+    if (!el) return 'no lower swiper';
+    const n = el.swiper.slides.length;
+    const order = n >= 4 ? ['Trend Chart', 'Pattern Stats', 'AI Scores', 'Price Chart'] : ['Trend Chart', 'Pattern Stats', 'Price Chart'];
+    const i = order.indexOf(targetLabel);
+    if (i < 0) return 'panel ' + targetLabel + ' not in a ' + n + '-slide carousel';
+    el.swiper.slideTo(i, 0);
+    return 'swiper';
   }, label);
-  if (!clicked) fail(`bottom panel dot "${label}" not found - lower navigation may have changed`);
-  await page.waitForFunction(
-    (targetLabel) => Array.from(document.querySelectorAll('.bottom-panel-tabs [role="tab"]'))
-      .some(item => item.textContent.trim() === targetLabel && item.getAttribute('aria-selected') === 'true'),
-    { timeout: 30000 },
-    label
-  ).catch(() => fail(`bottom panel "${label}" did not become active. Console errors: ` + JSON.stringify(consoleErrors)));
-  await new Promise((resolve) => setTimeout(resolve, 300));
+  if (result !== 'tab' && result !== 'swiper') fail(`bottom panel "${label}": ${result}`);
+  if (result === 'tab') {
+    await page.waitForFunction(
+      (targetLabel) => Array.from(document.querySelectorAll('.bottom-panel-tabs [role="tab"]'))
+        .some(item => item.textContent.trim() === targetLabel && item.getAttribute('aria-selected') === 'true'),
+      { timeout: 30000 },
+      label
+    ).catch(() => fail(`bottom panel "${label}" did not become active. Console errors: ` + JSON.stringify(consoleErrors)));
+  }
+  await new Promise((resolve) => setTimeout(resolve, result === 'tab' ? 300 : 1500));
 }
 
 async function assertLeftPanelState(page, expectedCollapsed, consoleErrors) {
@@ -1533,6 +1548,11 @@ async function assertBottomPanelOrder(page, expectedLabels, consoleErrors) {
     (labels) => {
       const actual = Array.from(document.querySelectorAll('.bottom-panel-tabs [role="tab"]'))
         .map(item => item.textContent.trim());
+      if (!actual.length) {
+        // No tab strip in current layouts: check the lower carousel has the AI slide count.
+        const el = Array.from(document.querySelectorAll('.stock-linechart-parent .swiper-container')).find(e => e.swiper);
+        return !!el && el.swiper.slides.length === labels.length;
+      }
       return actual.length === labels.length && actual.every((label, index) => label === labels[index]);
     },
     { timeout: 30000 },
