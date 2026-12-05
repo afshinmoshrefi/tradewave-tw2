@@ -77,6 +77,38 @@ export const resolveMobileSlideIndex = (destination, { hasAIScores = false } = {
   return getMobileSlideIndex(semantic, { hasAIScores });
 };
 
+// Tara names the four desktop lower panels in her signed view action
+// (taraActionContract VALID_BOTTOM_SLIDES). This is the phone page that shows each one.
+// The phone-only pages (bar_chart, cumulative_return) have no desktop panel name.
+export const TARA_PANEL_TO_MOBILE_SLIDE = Object.freeze({
+  trend_chart: 'seasonal_chart',
+  wave_stats: 'trade_detail',
+  ai_scores: 'ai_scores',
+  price_chart: 'price_chart',
+});
+
+export const MOBILE_SLIDE_TO_TARA_PANEL = Object.freeze({
+  seasonal_chart: 'trend_chart',
+  trade_detail: 'wave_stats',
+  ai_scores: 'ai_scores',
+  price_chart: 'price_chart',
+});
+
+// Index of the phone page for one of Tara's panel names, or -1 when the phone has no
+// such page right now (ai_scores on a market that is not scored).
+export const resolveTaraMobileSlideIndex = (panel, options = {}) => {
+  const slide = Object.prototype.hasOwnProperty.call(TARA_PANEL_TO_MOBILE_SLIDE, panel)
+    ? TARA_PANEL_TO_MOBILE_SLIDE[panel]
+    : '';
+  return slide ? getMobileSlideIndex(slide, options) : -1;
+};
+
+// The semantic name of the phone page at a carousel index ('' when out of range).
+export const getMobileSlideName = (index, options = {}) => {
+  const slides = getMobileSlides(options);
+  return Number.isInteger(index) && slides[index] ? slides[index] : '';
+};
+
 export const getBottomSlides = ({ hasAIScores = false } = {}) => (
   hasAIScores === true ? BOTTOM_SLIDES_WITH_AI : BOTTOM_SLIDES
 );

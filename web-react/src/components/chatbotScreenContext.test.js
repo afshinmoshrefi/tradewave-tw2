@@ -251,3 +251,48 @@ test('uses the derived arbitrary-window direction for the seasonal path summary'
 
   expect(context.selected_window_path).toBe('supports');
 });
+
+// Phone portrait: props.swiper is the phone chart carousel (bottomSlides.js MOBILE_SLIDES).
+describe('phone screen context', () => {
+  const phoneProps = { ...baseProps, compact: true, hasAIScores: true };
+  const onPage = (activeIndex, extra = {}) => buildChatbotScreenContext({
+    ...phoneProps, ...extra, swiper: { activeIndex },
+  });
+
+  test('reports the phone page the user is on, not a desktop panel index', () => {
+    expect(onPage(0).phone_page).toBe('bar_chart');
+    expect(onPage(0).active_bottom_slide).toBe('unknown');
+    expect(onPage(1)).toMatchObject({ phone_page: 'seasonal_chart', active_bottom_slide: 'trend_chart' });
+    expect(onPage(2)).toMatchObject({ phone_page: 'trade_detail', active_bottom_slide: 'wave_stats' });
+    expect(onPage(3)).toMatchObject({ phone_page: 'ai_scores', active_bottom_slide: 'ai_scores' });
+    expect(onPage(4)).toMatchObject({ phone_page: 'price_chart', active_bottom_slide: 'price_chart' });
+    expect(onPage(5)).toMatchObject({ phone_page: 'cumulative_return', active_bottom_slide: 'unknown' });
+    // Without the AI page every later page moves up one.
+    expect(onPage(3, { hasAIScores: false }).phone_page).toBe('price_chart');
+    // No carousel yet: the phone opens on the bar chart.
+    expect(buildChatbotScreenContext({ ...phoneProps, swiper: null }).phone_page).toBe('bar_chart');
+  });
+
+  test('Pattern Stats (page 3) is no longer mistaken for the price chart', () => {
+    // Index 2 is the desktop price chart, so the projection lines were reported as
+    // visible while the phone user was reading Pattern Stats.
+    expect(onPage(2).selected_projection_visible).toBe(false);
+    expect(onPage(2).full_history_projection_visible).toBe(false);
+    expect(onPage(4).selected_projection_visible).toBe(true);
+  });
+
+  test('says whether the AI Scores page exists and that the table is covered', () => {
+    expect(onPage(0).ai_scores_available).toBe(true);
+    expect(onPage(0, { hasAIScores: false }).ai_scores_available).toBe(false);
+    expect(onPage(0).opportunity_table_visible).toBe(false);
+  });
+
+  test('desktop snapshot is unchanged: no phone fields, the same panel mapping', () => {
+    const desktop = buildChatbotScreenContext({ ...baseProps, hasAIScores: true });
+    expect(desktop.active_bottom_slide).toBe('price_chart');
+    expect(desktop.opportunity_table_visible).toBe(true);
+    expect(desktop).not.toHaveProperty('phone_page');
+    expect(desktop).not.toHaveProperty('ai_scores_available');
+    expect(desktop).toEqual(buildChatbotScreenContext(baseProps));
+  });
+});

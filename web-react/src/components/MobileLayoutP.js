@@ -29,6 +29,7 @@ import TradeReport from "./PortfolioTradeReport"
 import AIScorePanel from './AIScorePanel'
 import { supportsAIScoreSlide, resolveMobileSlideIndex, getMobileSlides } from './bottomSlides'
 import PhoneChartHelp from './PhoneChartHelp'
+import { useTaraPhonePanelRequest, taraPanelRequestIsPending } from './taraPhonePanel'
 import { liveSwiper } from './swiperInstance'
 import { BsXLg } from "react-icons/bs";
 
@@ -115,20 +116,15 @@ const MobileLayoutP = (props) => {
 
 
 
-    // Tara asked for a chart panel (show the price chart, AI Scores, the stats).
-    // The phone carousel has its own slide names; map the desktop names to them.
-    const taraBottomSlideRequest = props.taraBottomSlideRequest
-    const reportTaraBottomSlideApplied = props.ReportTaraBottomSlideApplied
-    useEffect(() => {
-        const request = taraBottomSlideRequest
-        if (!request || typeof request.turn_id !== 'string' || typeof request.slide !== 'string') return
-        const phoneSlide = { trend_chart: 'seasonal_chart', price_chart: 'price_chart', wave_stats: 'trade_detail', ai_scores: 'ai_scores' }[request.slide]
-        const idx = phoneSlide ? resolveMobileSlideIndex(phoneSlide, { hasAIScores }) : -1
-        const swiper = liveSwiper(props.swiper)
-        if (idx < 0 || !swiper) return
-        swiper.slideTo(idx)
-        if (typeof reportTaraBottomSlideApplied === 'function') reportTaraBottomSlideApplied(request.turn_id, request.slide)
-    }, [taraBottomSlideRequest]) // eslint-disable-line react-hooks/exhaustive-deps
+    // Tara asked for a chart panel (show the price chart, AI Scores, the stats): move
+    // the phone carousel to the page that shows it and report it back to her.
+    useTaraPhonePanelRequest({
+        request: props.taraBottomSlideRequest,
+        pending: taraPanelRequestIsPending(props.taraBottomSlideRequest, props.taraActionState),
+        swiper: props.swiper,
+        hasAIScores,
+        onApplied: props.ReportTaraBottomSlideApplied,
+    })
 
     // The down triangle (start date, ticker, days, years, cycle) lives in the title
     // bar so it is on every phone page. SeasonalBarChart still owns the controls and

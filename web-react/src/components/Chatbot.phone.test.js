@@ -1,7 +1,7 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
-import Chatbot from './Chatbot';
+import Chatbot, { taraActionConfirmation, taraActionsRedrawBarChart } from './Chatbot';
 import { UserContext } from './UserContext';
 
 jest.mock('./SeasonalPatternsPopup', () => () => null);
@@ -74,4 +74,185 @@ test('phone: a panel request is left to the layout, not forced to the bar chart'
   ask('Show the price chart');
   await waitFor(() => expect(begin).toHaveBeenCalled());
   expect(chartTo).not.toHaveBeenCalled();
+});
+
+// ---- Phone surface: the answer is shaped for a phone, and every action shows its result ----
+
+const actionTurn = (spec, extra = {}) => ({
+  reply: 'Done.', suggestions: [], turn_id: 'turn-1', ...extra,
+  actions: spec ? [{ type: 'set_view', spec }] : [],
+});
+const serverReplies = (body) => {
+  global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => body });
+};
+const transaction = { action_ids: ['a1'], action_proofs: [], request_key: 'k' };
+const BAR_CHART_GUIDE = 'The Year-by-Year Bar Chart';   // BarChartPopup's title
+
+test('phone: sends surface "phone" and the page the user is looking at', async () => {
+  renderTara({
+    compact: true, hasAIScores: true, swiper: { activeIndex: 2 }, chartTo: jest.fn(),
+    BeginTaraViewAction: jest.fn().mockResolvedValue({ ok: true }),
+  });
+  ask('What am I looking at?');
+  await waitFor(() => expect(global.fetch).toHaveBeenCalled());
+  const body = sentBody();
+  expect(body.surface).toBe('phone');
+  expect(body.screen_context).toMatchObject({
+    device: 'phone', phone_page: 'trade_detail', active_bottom_slide: 'wave_stats',
+    ai_scores_available: true, opportunity_table_visible: false,
+  });
+});
+
+test('desktop: the request carries no surface and no phone fields', async () => {
+  renderTara({ hasAIScores: true, swiper: { activeIndex: 2 }, BeginTaraViewAction: jest.fn().mockResolvedValue({ ok: true }) });
+  ask('What am I looking at?');
+  await waitFor(() => expect(global.fetch).toHaveBeenCalled());
+  const body = sentBody();
+  expect(body).not.toHaveProperty('surface');
+  expect(body.screen_context).not.toHaveProperty('phone_page');
+  expect(body.screen_context).not.toHaveProperty('ai_scores_available');
+  expect(body.screen_context.active_bottom_slide).toBe('price_chart');
+});
+
+test.each([
+  ['a days change', { days_out: 45, entry_date: '2026-08-17' }],
+  ['a years change', { years: 20 }],
+  ['a cycle change', { pe_cycle: 'pe2' }],
+  ['MFE on', { show_mfe: true }],
+  ['MAE off', { show_mae: false }],
+])('phone: %s brings the bar chart into view', async (_name, spec) => {
+  serverReplies(actionTurn(spec));
+  const chartTo = jest.fn();
+  renderTara({ compact: true, chartTo, BeginTaraViewAction: jest.fn().mockResolvedValue({ ok: true }) });
+  ask('change it');
+  await waitFor(() => expect(chartTo).toHaveBeenCalledWith('bar_chart'));
+});
+
+test.each([
+  ['a market switch', { market: '1' }],
+  ['a list selection', { market: '2', published_list: 'Magnificent 7' }],
+  ['a tooltip switch', { show_tooltips: true }],
+])('phone: %s changes no chart, so the page the user is on stays put', async (_name, spec) => {
+  serverReplies(actionTurn(spec));
+  const chartTo = jest.fn();
+  const begin = jest.fn().mockResolvedValue({ ok: true });
+  renderTara({ compact: true, chartTo, BeginTaraViewAction: begin });
+  ask('do it');
+  await waitFor(() => expect(begin).toHaveBeenCalled());
+  expect(chartTo).not.toHaveBeenCalled();
+});
+
+test('the bar chart guide opens for a plain desktop "bar chart" question (control)', async () => {
+  serverReplies(actionTurn(null, { reply: 'Each bar is one year.' }));
+  renderTara({});
+  ask('show me the bar chart');
+  expect(await screen.findByText(BAR_CHART_GUIDE)).toBeInTheDocument();
+});
+
+test('phone: "show the bar chart" swipes to that page and opens no help window', async () => {
+  serverReplies(actionTurn(null, { reply: '<b>Showing the bar chart.</b>', phone_page: 'bar_chart' }));
+  const chartTo = jest.fn();
+  renderTara({ compact: true, chartTo });
+  ask('show me the bar chart');
+  await waitFor(() => expect(chartTo).toHaveBeenCalledWith('bar_chart'));
+  expect(await screen.findByText('Showing the bar chart.')).toBeInTheDocument();
+  // "bar chart" is also a help-guide keyword; a page move must not cover the chart.
+  expect(screen.queryByText(BAR_CHART_GUIDE)).toBeNull();
+});
+
+test('phone: an unknown page name from the server is ignored', async () => {
+  serverReplies(actionTurn(null, { reply: 'ok', phone_page: 'left_panel' }));
+  const chartTo = jest.fn();
+  renderTara({ compact: true, chartTo });
+  ask('hello there');
+  expect(await screen.findByText('ok')).toBeInTheDocument();
+  expect(chartTo).not.toHaveBeenCalled();
+});
+
+test('desktop: a phone page in the answer does nothing', async () => {
+  serverReplies(actionTurn(null, { reply: 'ok', phone_page: 'bar_chart' }));
+  const chartTo = jest.fn();
+  renderTara({ chartTo });
+  ask('hello there');
+  expect(await screen.findByText('ok')).toBeInTheDocument();
+  expect(chartTo).not.toHaveBeenCalled();
+});
+
+test('phone: after a market switch Tara offers the table her sheet is covering', async () => {
+  serverReplies(actionTurn({ market: '1' }, { reply: 'NASDAQ 100 is in the table.' }));
+  const close = jest.fn();
+  const props = {
+    compact: true, chartTo: jest.fn(), SetTaraSheetOpen: close,
+    BeginTaraViewAction: jest.fn().mockResolvedValue({ ok: true, transaction }),
+  };
+  const view = renderTara(props);
+  ask('show the nasdaq 100');
+  await waitFor(() => expect(props.BeginTaraViewAction).toHaveBeenCalled());
+  view.rerender(
+    <UserContext.Provider value={{ token: 'test-token', resourceObj: [] }}>
+      <Chatbot {...baseProps} {...props} taraActionState={{
+        action_ids: ['a1'], status: 'succeeded', requires_chart_data: false,
+        requested_spec: { market: '1' }, target: { market: '1', symbol: '' },
+      }} />
+    </UserContext.Provider>,
+  );
+  expect(await screen.findByText(/Market switched\. The table is under this chat\./)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Show the table' }));
+  expect(close).toHaveBeenCalledWith(false);
+});
+
+test('desktop: a market switch keeps its text and gets no table button', async () => {
+  serverReplies(actionTurn({ market: '1' }, { reply: 'NASDAQ 100 is in the table.' }));
+  const props = {
+    SetTaraSheetOpen: jest.fn(),
+    BeginTaraViewAction: jest.fn().mockResolvedValue({ ok: true, transaction }),
+  };
+  const view = renderTara(props);
+  ask('show the nasdaq 100');
+  await waitFor(() => expect(props.BeginTaraViewAction).toHaveBeenCalled());
+  view.rerender(
+    <UserContext.Provider value={{ token: 'test-token', resourceObj: [] }}>
+      <Chatbot {...baseProps} {...props} taraActionState={{
+        action_ids: ['a1'], status: 'succeeded', requires_chart_data: false,
+        requested_spec: { market: '1' }, target: { market: '1', symbol: '' },
+      }} />
+    </UserContext.Provider>,
+  );
+  expect(await screen.findByText(/Market selection updated\./)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Show the table' })).toBeNull();
+});
+
+test('confirmation words: phone points at the chart above, desktop text is unchanged', () => {
+  const loaded = { requires_chart_data: true, target: { symbol: 'AAPL' }, requested_spec: { symbol: 'AAPL' } };
+  expect(taraActionConfirmation(loaded, true)).toBe('<b>AAPL</b> is on the chart above.');
+  expect(taraActionConfirmation(loaded, false)).toBe('<b>AAPL</b> pattern and seasonal graph loaded in the Wave Viewer.');
+  const panel = { requires_chart_data: false, requested_spec: { bottom_slide: 'price_chart' } };
+  expect(taraActionConfirmation(panel, true)).toBe('The chart above is updated.');
+  expect(taraActionConfirmation(panel, false)).toBe('View settings updated.');
+  const list = { requires_chart_data: false, requested_spec: { market: '2', published_list: 'Mag 7' } };
+  expect(taraActionConfirmation(list, true)).toBe('List selected. The table is under this chat.');
+  expect(taraActionConfirmation(list, false)).toBe('Securities list selected in the dropdown.');
+  expect(taraActionConfirmation({ requires_chart_data: false, requested_spec: { market: '1' } }, false)).toBe('Market selection updated.');
+});
+
+test('only chart-redrawing actions count as bar chart changes', () => {
+  expect(taraActionsRedrawBarChart([{ spec: { symbol: 'AAPL' } }])).toBe(true);
+  expect(taraActionsRedrawBarChart([{ spec: { market: '1' } }, { spec: { show_mae: true } }])).toBe(true);
+  expect(taraActionsRedrawBarChart([{ spec: { market: '1' } }])).toBe(false);
+  expect(taraActionsRedrawBarChart([{ spec: { bottom_slide: 'price_chart' } }])).toBe(false);
+  expect(taraActionsRedrawBarChart([{}, null])).toBe(false);
+  expect(taraActionsRedrawBarChart(undefined)).toBe(false);
+});
+
+test('phone: suggestion cards sit on one row that scrolls sideways', async () => {
+  serverReplies(actionTurn(null, { reply: 'ok', suggestions: [
+    { label: 'Find seasonal ETFs', prompt: 'Show me bullish ETF patterns this time of year' },
+    { label: 'Find seasonal stocks', prompt: 'Show me bullish S&P 500 stock patterns this time of year' },
+  ] }));
+  renderTara({ compact: true, chartTo: jest.fn() });
+  ask('hello there');
+  const cards = await screen.findByLabelText('Suggested questions for Tara');
+  expect(cards.style.flexWrap).toBe('nowrap');
+  expect(cards.style.overflowX).toBe('auto');
+  expect(screen.getByRole('button', { name: 'Find seasonal ETFs' }).style.whiteSpace).toBe('nowrap');
 });

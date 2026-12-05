@@ -3,8 +3,10 @@
 Status: SCOPED 2026-07-05. Steps 1-3 BUILT 2026-12-04 (branch `feat/tara-mobile`; see
 TRADEWAVE_ECOSYSTEM.md "Tara on phones"). Design changed from a floating sheet to a
 sheet over the opp-table area only (the phone screen has no free space). Step 4 (KB
-platform tagging + content audit) is still open; `_PHONE_RULES` in chatbot.py is the
-interim guard.
+platform tagging + content audit) is still open; the phone surface
+(`appserver/appserver/tara_phone_surface.py`, 2026-12-05: phone prompt rules, phone
+rewording of engine replies, phone chart pages; ecosystem doc "Tara phone surface") is
+the interim guard.
 Fact-finding was code-verified (file:line cites below were checked read-only
 against main at the time of scoping - re-verify line numbers before building).
 Companion memory note: `enh_tara_mobile.md` in the agent memory store.
