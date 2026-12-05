@@ -1316,8 +1316,10 @@ function Chatbot(props) {
             onClick={() => props.OpenStudyQuestion('')}
             title={`Test a what-if, like "When ${currentPatternContext?.symbol || 'SPX'} was down in November, what did ${currentPatternContext?.symbol || 'SPX'} do in December?"`}
             style={{
-              padding: props.compact ? '5px 8px' : '5px 10px',
-              fontSize: props.compact ? '13px' : '0.8vw',
+              // Phones: same height as the input, 16px text, rounded like the input.
+              padding: props.compact ? '0 14px' : '5px 10px',
+              fontSize: props.compact ? '16px' : '0.8vw',
+              ...(props.compact ? { minHeight: '40px', borderRadius: '20px' } : {}),
               fontWeight: 700,
               backgroundColor: props.UITheme === 'dark' ? '#b48cff' : '#6b3fc4',
               color: props.UITheme === 'dark' ? '#1a1030' : '#ffffff',
@@ -1334,11 +1336,13 @@ function Chatbot(props) {
           aria-label="Send"
           title="Send (Enter)"
           style={{
-            width: props.compact ? '40px' : '34px',
+            width: props.compact ? '44px' : '34px',
             padding: '3px 0',
             fontSize: '16px',
             fontWeight: 700,
             lineHeight: 1,
+            // Phones: a round button with a thick drawn arrow (the text arrow was too thin to read).
+            ...(props.compact ? { minHeight: '40px', borderRadius: '20px', display: 'flex', alignItems: 'center', justifyContent: 'center' } : {}),
             backgroundColor: tc.closeBtnBg,
             color: tc.text,
             border: '1px solid ' + tc.inputBorder,
@@ -1347,7 +1351,11 @@ function Chatbot(props) {
           onClick={handleSend}
           disabled={isLoading}
         >
-          ↑
+          {props.compact ? (
+            <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M12 20V5M5 11.5L12 4.5l7 7" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          ) : '↑'}
         </button>
       </div>
 
