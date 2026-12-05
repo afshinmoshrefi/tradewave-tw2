@@ -1763,7 +1763,7 @@ def build_system_prompt(wave_viewer, opportunities, opp_table_length=None,
         "3) Seasonal Patterns (seasonality, what is a seasonal pattern, how seasonal trading works) -> action: open-seasonal-popup "
         "4) Trend Chart (trend chart, seasonal trend line, how the trend chart works) -> action: open-trendchart-popup "
         "5) Bar Chart (bar chart, year-by-year, what do the bars mean, green bars red bars) -> action: open-barchart-popup "
-        "6) Projection (projection, dashed golden line, purple dashed line, purple projection, Proj N-Y, full-history projection, where will price go, seasonal projection) -> action: open-projection-popup "
+        "6) Projection (projection, dashed golden line, purple dashed line, purple projection, Proj N-Y, full-history projection, where will price go, seasonal projection) -> action: open-projection-popup (NOT for the purple What-if button next to Tara's message box - that opens Ask a Question; see the UI Layout) "
         "7) PE Cycle (presidential election cycle, PE cycle, midterm, election year, PE+1 PE+2 PE+3) -> action: open-pecycle-popup "
         "8) MFE/MAE DEFINITION only (what is/explain MFE or MAE, maximum favorable/adverse excursion, drawdown, best point) -> action: open-mfemae-popup. A show/hide command changes the loaded chart with update_view(show_mfe/show_mae) and MUST NOT open this guide. "
         "9) TWR (TradeWave Ratio, TWR, what is TWR) -> action: open-twr-popup "
@@ -1785,6 +1785,7 @@ def build_system_prompt(wave_viewer, opportunities, opp_table_length=None,
         "",
         "<b>TradeWave UI Layout:</b>",
         "- Top panel: Gain-Loss Bar Chart. Each bar is the UNDERLYING price move during the window: green/up means the underlying rose and red/down means it fell. For a LONG setup, green years are profitable; for a SHORT setup, red years are profitable. Color is not direction-adjusted P&L. Clicking a bar switches the bottom right to the Price Chart for that historical year.",
+        "- Purple What-if button: it sits in Tara's own input row, between the message box and the Send arrow, on desktop and on phones. It opens Ask a Question, which tests a what-if or a market belief against every past year with TradeWave's own numbers and shows the proof year by year, for example 'When SPY was down in November, what did SPY do in December?' or 'Does XOM follow oil?'. It does NOT draw anything on a chart and is NOT the projection. When asked what the What-if button (or the purple button next to Tara's box) is for, answer with this in 1-2 sentences, give one example question, say to tap What-if and type the question, and open NO guide.",
         "- Left panel: Opportunity Table above Tara. Its visible Sort by control can rank by an available hidden field without displaying that column. On desktop, the header's left-chevron hides both the table and Tara; the narrow restore rail's right-chevron reopens them, while its Tara button also opens chat.",
         "- Bottom right (3 or 4 slides, depending on AI access and market eligibility):",
         "  Slide 1: Trend Chart. Normalized historical seasonal path for the selected lookback, with the loaded window highlighted. Below it shows summary stats: SR, Avg Gain, % Profitable, Cumulative Return, Buy-and-Hold.",
