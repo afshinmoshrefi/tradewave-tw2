@@ -1223,6 +1223,8 @@ def scan():
         "column_filters": column_filter_key,
         "depth": core_depth,
         "demo": demo_enabled,
+        # New nightly data = new key, so a long-lived core is never stale.
+        "data_gen": scan_cache.data_generation()[0],
         "demo_symbols": sorted(g.customer["entitlements"].get("demo_symbols", []))
         if demo_enabled else [],
     })

@@ -80,6 +80,17 @@ GATEWAY_REDIS_URL = (_get("TW2_GATEWAY_REDIS_URL", "") or "").strip()
 SCAN_CACHE_TTL_SECONDS = max(
     0, min(900, int(_get("TW2_SCAN_CACHE_TTL_SECONDS", "120")))
 )
+# Prices change only when the nightly EOD sync finishes. When that sync's status marker is
+# readable, the marker's fingerprint joins the scan cache key and a result is kept this long
+# (new data = a new key, so nothing stale is served). Without a readable marker the short
+# TTL above stays in force.
+SCAN_CACHE_DATA_TTL_SECONDS = max(
+    0, min(129600, int(_get("TW2_SCAN_CACHE_DATA_TTL_SECONDS", "93600")))
+)
+EOD_STATUS_FILE = _get("TW2_EOD_UPDATE_STATUS_FILE", "/var/lib/tradewave/eod/update_status.json")
+# The engine keeps its own short cache (about 51 s). A marker younger than this may still
+# be served old engine rows, so results built then keep the short TTL.
+SCAN_CACHE_DATA_SETTLE_SECONDS = 180
 SCAN_CACHE_WAIT_SECONDS = max(
     1.0, min(30.0, float(_get("TW2_SCAN_CACHE_WAIT_SECONDS", "12")))
 )

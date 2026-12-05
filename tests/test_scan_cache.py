@@ -62,6 +62,8 @@ def _isolated(monkeypatch):
     monkeypatch.setattr(scan_cache.settings, "SCAN_CACHE_WAIT_SECONDS", 1.0)
     monkeypatch.setattr(scan_cache.settings, "SCAN_CACHE_LOCK_SECONDS", 15)
     monkeypatch.setattr(scan_cache, "_local_build_slots", threading.BoundedSemaphore(1))
+    # Never read the box's real nightly marker from a unit test.
+    monkeypatch.setattr(scan_cache.settings, "EOD_STATUS_FILE", "/nonexistent/update_status.json")
 
 
 def test_key_is_canonical_hashed_and_contains_no_credential_material():
@@ -249,3 +251,77 @@ def test_lock_winner_rechecks_cache_before_building(monkeypatch):
     assert result.status == "HIT"
     assert result.value == {"from_first_owner": True}
     assert calls["count"] == 0
+
+
+# --- Day-long cache keyed to the nightly data load (Tara "best today" speed, 2026-12-05) ---
+
+def _marker(tmp_path, monkeypatch, *, fingerprint="abc", completed="2026-12-05T05:27:08+00:00",
+            age=3600):
+    path = tmp_path / "update_status.json"
+    path.write_text(json.dumps({"generation_fingerprint": fingerprint, "completed_at": completed}))
+    stamp = time.time() - age
+    import os
+    os.utime(path, (stamp, stamp))
+    monkeypatch.setattr(scan_cache.settings, "EOD_STATUS_FILE", str(path))
+    monkeypatch.setattr(scan_cache.settings, "SCAN_CACHE_TTL_SECONDS", 120)
+    monkeypatch.setattr(scan_cache.settings, "SCAN_CACHE_DATA_TTL_SECONDS", 93600)
+    monkeypatch.setattr(scan_cache, "_generation_memo", {"stamp": None, "token": None, "mtime": 0.0})
+    return path
+
+
+def test_settled_data_marker_gives_a_day_long_ttl(tmp_path, monkeypatch):
+    _marker(tmp_path, monkeypatch)
+    token, _ = scan_cache.data_generation()
+    assert token and len(token) == 16
+    assert scan_cache.publish_ttl() == 93600
+
+
+def test_new_data_load_changes_the_token(tmp_path, monkeypatch):
+    path = _marker(tmp_path, monkeypatch)
+    first, _ = scan_cache.data_generation()
+    path.write_text(json.dumps({"generation_fingerprint": "def",
+                                "completed_at": "2026-12-06T05:20:00+00:00"}))
+    second, _ = scan_cache.data_generation()
+    assert first != second
+
+
+def test_fresh_marker_keeps_the_short_ttl_while_the_engine_cache_settles(tmp_path, monkeypatch):
+    _marker(tmp_path, monkeypatch, age=10)
+    assert scan_cache.publish_ttl() == 120
+
+
+@pytest.mark.parametrize("content", ["not json", json.dumps({"completed_at": "x"}), json.dumps([1])])
+def test_unreadable_or_incomplete_marker_fails_safe_to_the_short_ttl(tmp_path, monkeypatch, content):
+    path = _marker(tmp_path, monkeypatch)
+    path.write_text(content)
+    assert scan_cache.data_generation()[0] is None
+    assert scan_cache.publish_ttl() == 120
+
+
+def test_missing_marker_fails_safe_to_the_short_ttl(tmp_path, monkeypatch):
+    _marker(tmp_path, monkeypatch)
+    monkeypatch.setattr(scan_cache.settings, "EOD_STATUS_FILE", str(tmp_path / "absent.json"))
+    assert scan_cache.data_generation() == (None, 0.0)
+    assert scan_cache.publish_ttl() == 120
+
+
+def test_published_core_uses_the_long_ttl(tmp_path, monkeypatch):
+    _marker(tmp_path, monkeypatch)
+    seen = []
+    fake = _FakeRedis()
+    monkeypatch.setattr(scan_cache, "_redis", fake)
+    original = fake.setex
+    monkeypatch.setattr(fake, "setex", lambda key, ttl, value: seen.append(ttl) or original(key, ttl, value))
+    scan_cache.get_or_build(scan_cache.make_key({"k": 1}), lambda: {"cards": []})
+    assert seen == [93600]
+
+
+def test_warm_job_covers_each_multi_market_plan_once():
+    import importlib
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).parents[1] / "data_updater"))
+    warm = importlib.import_module("warm_scan_cache")
+    sets = warm.plan_market_sets({"1": ["0"], "2": ["2", "0", "1"], "4": ["0", "1", "2", "3", "4", "11"],
+                                  "5": ["11", "0", "1", "2", "3", "4"], "6": ["0", "10", "16"]})
+    assert sets == [["0", "1", "2"], ["0", "1", "2", "3", "4", "11"], ["0", "10", "16"]]

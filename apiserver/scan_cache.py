@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import threading
 import time
 import uuid
@@ -59,6 +60,52 @@ def make_key(payload: dict[str, Any]) -> str:
     """Canonical, credential-free cache key for normalized scan inputs."""
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
     return _CACHE_PREFIX + hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+_generation_memo: dict[str, Any] = {"stamp": None, "token": None, "mtime": 0.0}
+_generation_lock = threading.Lock()
+
+
+def data_generation() -> tuple[str | None, float]:
+    """(token, marker_mtime) for the last nightly EOD sync, or (None, 0.0).
+
+    The token is a short hash of the status marker's generation fingerprint and
+    completion time. It joins the scan cache key, so a new data load always makes a
+    new key. Any read problem returns None, which keeps the short default TTL.
+    """
+    path = settings.EOD_STATUS_FILE
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None, 0.0
+    stamp = (st.st_mtime_ns, st.st_size)
+    with _generation_lock:
+        if _generation_memo["stamp"] == stamp:
+            return _generation_memo["token"], _generation_memo["mtime"]
+    token = None
+    try:
+        with open(path, encoding="utf-8") as handle:
+            marker = json.load(handle)
+        fingerprint = str(marker.get("generation_fingerprint") or "")
+        completed = str(marker.get("completed_at") or "")
+        if fingerprint and completed:
+            token = hashlib.sha256(
+                (fingerprint + "|" + completed).encode("utf-8")).hexdigest()[:16]
+    except (OSError, ValueError, AttributeError):
+        token = None
+    with _generation_lock:
+        _generation_memo.update(stamp=stamp, token=token, mtime=st.st_mtime)
+    return token, st.st_mtime
+
+
+def publish_ttl() -> int:
+    """Seconds to keep a freshly built core: long while the data marker is known and
+    settled, else the short default."""
+    token, mtime = data_generation()
+    if (token and settings.SCAN_CACHE_DATA_TTL_SECONDS > 0
+            and time.time() - mtime >= settings.SCAN_CACHE_DATA_SETTLE_SECONDS):
+        return max(settings.SCAN_CACHE_TTL_SECONDS, settings.SCAN_CACHE_DATA_TTL_SECONDS)
+    return settings.SCAN_CACHE_TTL_SECONDS
 
 
 def _decode(raw) -> dict[str, Any] | None:
@@ -120,7 +167,7 @@ def _owner_build(key: str, lock_key: str, token: str,
                 ensure_ascii=True,
             )
             try:
-                _redis.setex(key, settings.SCAN_CACHE_TTL_SECONDS, envelope)
+                _redis.setex(key, publish_ttl(), envelope)
             except redis.RedisError as exc:
                 log.warning("scan cache publish failed; serving computed result: %s", exc)
                 return CacheResult(built.value, "BYPASS")

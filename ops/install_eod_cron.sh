@@ -37,20 +37,25 @@ case "$tw2_env" in
     echo "FAIL: TW2_ENV must be dev, staging, or prod"; exit 1
     ;;
 esac
+# Hourly: warm the gateway's shared cross-market scan cache for Tara's "what's best
+# today?" (data_updater/warm_scan_cache.py). A warm key is a cheap cache HIT; a new
+# New York date or a new nightly data load makes new keys that this run builds.
+WARM_LINE="17 * * * * set -a; . /etc/tradewave/secrets.env; set +a; cd $RELEASE_ROOT/data_updater && flock -n /var/lib/tradewave/eod/scan_warm.lock /home/flask/venv/bin/python warm_scan_cache.py >> /var/log/tradewave/scan_warm.log 2>&1"
 LINE="5 3-5 * * 2-6 set -a; . /etc/tradewave/secrets.env; set +a; cd $RELEASE_ROOT/data_updater && flock -n /var/lib/tradewave/eod/update.lock /home/flask/venv/bin/python update_client2.py >> /var/log/tradewave/update_client.log 2>&1"
 
 # Sanity: every piece the cron needs must exist on THIS box.
 [ -x /home/flask/venv/bin/python ]                 || { echo "FAIL: /home/flask/venv/bin/python missing"; exit 1; }
 [ -d "$RELEASE_ROOT/data_updater" ]                 || { echo "FAIL: $RELEASE_ROOT/data_updater missing"; exit 1; }
 [ -f "$RELEASE_ROOT/data_updater/update_client2.py" ] || { echo "FAIL: release update_client2.py missing"; exit 1; }
+[ -f "$RELEASE_ROOT/data_updater/warm_scan_cache.py" ] || { echo "FAIL: release warm_scan_cache.py missing"; exit 1; }
 [ -f "$RELEASE_ROOT/data_updater/prefetch_ml_scores.py" ] || { echo "FAIL: release prefetch_ml_scores.py missing"; exit 1; }
 us=$(grep -E '^TW2_UPDATE_SERVER=' /etc/tradewave/secrets.env | cut -d= -f2- || true)
 [ -n "$us" ] || { echo "FAIL: TW2_UPDATE_SERVER is empty/unset in secrets.env"; exit 1; }
 echo "TW2_UPDATE_SERVER is configured (value intentionally redacted)"
 
 install -d -o flask -g flask -m 0750 /var/log/tradewave /var/lib/tradewave/eod
-touch /var/log/tradewave/update_client.log
-chown flask:flask /var/log/tradewave/update_client.log
+touch /var/log/tradewave/update_client.log /var/log/tradewave/scan_warm.log
+chown flask:flask /var/log/tradewave/update_client.log /var/log/tradewave/scan_warm.log
 
 # Remove the legacy system-crontab copy. In production it was missing the
 # mandatory username field, so cron interpreted `set` as a user and never ran.
@@ -62,11 +67,12 @@ if grep -q 'update_client2.py' /etc/crontab; then
 fi
 
 cur=$(sudo -u flask crontab -l 2>/dev/null || true)
-cleaned=$(printf '%s\n' "$cur" | grep -v 'update_client2.py' || true)
-{ printf '%s\n' "$cleaned"; printf '%s\n' "$LINE"; } | grep -vE '^$' | sudo -u flask crontab -
+cleaned=$(printf '%s\n' "$cur" | grep -v -e 'update_client2.py' -e 'warm_scan_cache.py' || true)
+{ printf '%s\n' "$cleaned"; printf '%s\n' "$LINE"; printf '%s\n' "$WARM_LINE"; } | grep -vE '^$' | sudo -u flask crontab -
 
-if sudo -u flask crontab -l | grep -qF "$LINE"; then
+if sudo -u flask crontab -l | grep -qF "$LINE" && sudo -u flask crontab -l | grep -qF "$WARM_LINE"; then
   echo "OK: appserver EOD refresh cron installed (03:05-05:05 UTC Tue-Sat, marker-gated)."
+  echo "OK: hourly Tara scan-cache warm installed (:17 every hour)."
   echo "flask crontab now:"
   sudo -u flask crontab -l | grep -vE '^#|^$' | sort
 else

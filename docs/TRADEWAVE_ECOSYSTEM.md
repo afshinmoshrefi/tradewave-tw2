@@ -2335,6 +2335,23 @@ include entry zero, including one-interval holds; averages and compounded return
 fractional percentage points. Cache versions are `chartdata_v4` (bumped 2026-12-04 for the first-year snap), `gw:opp-evidence:v3`, and
 `tw:api:scan-core:v5` so older semantics cannot return after deployment.
 
+**Scan-core lifetime (2026-12-05, Tara "what's best today?" speed).** A cold cross-market
+`/v1/scan` reads every market's OppList4 and checks the top 50 rows with ChartData4 (4 at a
+time): about 12 s of a 17 s Tara turn. The core only changes when the nightly EOD sync lands,
+so `apiserver/scan_cache.py:data_generation()` hashes the sync marker
+(`/var/lib/tradewave/eod/update_status.json`: `generation_fingerprint` + `completed_at`,
+path = `TW2_EOD_UPDATE_STATUS_FILE`) into the cache key (`data_gen`) and `publish_ttl()` keeps
+the core `TW2_SCAN_CACHE_DATA_TTL_SECONDS` (default 93600 = 26 h, cap 36 h). Fail-safe: no
+readable marker, or a marker younger than 180 s (the engine's own ~51 s caches may still hold
+old rows), keeps the short `TW2_SCAN_CACHE_TTL_SECONDS` (120). The gateway must run on the box
+that holds the marker (true today: appserver + gateway share one box); a split box just falls
+back to 120 s. `data_updater/warm_scan_cache.py` runs hourly at :17 (installed by
+`ops/install_eod_cron.sh`, log `/var/log/tradewave/scan_warm.log`) and calls `/v1/scan` as the
+chatbot key for each multi-market plan list in `config.level_access_hierarchy` (Navigator 3,
+Analyst 6, Strategist 15 markets) x direction {any, long}, the exact keys Tara's
+`_apply_plan_to_scan` produces. Explorer (1 market) never hits `/v1/scan`; Tara answers it from
+the OppList4 table path.
+
 The Wave Viewer's Wave Info rows consume named ChartData4 fields: Percent Profitable,
 Sharpe Ratio, `Sharpe Ratio2` (labelled TradeWave Ratio when both the `show_sr2`
 token claim and UI visibility flag allow it), and the direction-matched Trend score.
