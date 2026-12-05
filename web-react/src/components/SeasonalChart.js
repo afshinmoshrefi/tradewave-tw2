@@ -625,6 +625,8 @@ const SeasonalChart = (props) => {
     // Each phone handle covers PHONE_EDGE_REACH px outside its edge and up to the same
     // inside it, never past the middle of a narrow window, so the two never overlap and
     // the rest of the window swipes pages like any other part of the chart.
+    // Short charts (iPhone SE) get a shorter band so a swipe above or below still pages.
+    const phoneGripBand = Math.round(Math.max(48, Math.min(PHONE_GRIP_BAND, 0.45 * (oppDivLTWH[3] || 0))));
     const phoneGripWidth = PHONE_EDGE_REACH + Math.max(8, Math.min(PHONE_EDGE_REACH, (oppDivLTWH[2] || 0) / 2));
 
     const handleExport = () => {
@@ -1223,7 +1225,7 @@ const SeasonalChart = (props) => {
                     <div
                         ref={refLeft}
                         className="seasonal-opp-left-resizer swiper-no-swiping"
-                        style={overlayAlwaysOn ? { width: phoneGripWidth, left: -PHONE_EDGE_REACH, top: '50%', height: PHONE_GRIP_BAND, marginTop: -PHONE_GRIP_BAND / 2 } : { width: resizerWidth }}
+                        style={overlayAlwaysOn ? { width: phoneGripWidth, left: -PHONE_EDGE_REACH, top: '50%', height: phoneGripBand, marginTop: -phoneGripBand / 2 } : { width: resizerWidth }}
                         aria-label="Change the wave start date"
                     >{overlayAlwaysOn && <span className="trend-grip" style={{ left: PHONE_EDGE_REACH - 4 }} aria-hidden="true" />}</div>
                 </Tippy>
@@ -1233,7 +1235,7 @@ const SeasonalChart = (props) => {
                     <div
                         ref={refRight}
                         className="seasonal-opp-right-resizer swiper-no-swiping"
-                        style={overlayAlwaysOn ? { width: phoneGripWidth, right: -PHONE_EDGE_REACH, top: '50%', height: PHONE_GRIP_BAND, marginTop: -PHONE_GRIP_BAND / 2 } : { width: resizerWidth }}
+                        style={overlayAlwaysOn ? { width: phoneGripWidth, right: -PHONE_EDGE_REACH, top: '50%', height: phoneGripBand, marginTop: -phoneGripBand / 2 } : { width: resizerWidth }}
                         aria-label="Change the wave length in days"
                     >{overlayAlwaysOn && <span className="trend-grip" style={{ right: PHONE_EDGE_REACH - 4 }} aria-hidden="true" />}</div>
                 </Tippy>
