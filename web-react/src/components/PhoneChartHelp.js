@@ -58,7 +58,7 @@ const PhoneChartHelp = ({ slide, theme, onClose, onOpenVideos }) => {
         </div>
         <div className="phone-help-foot">
           {onOpenVideos && (
-            <button type="button" className="phone-help-videos" onClick={onOpenVideos}>Watch the Video Guides</button>
+            <button type="button" className="phone-help-videos" onClick={onOpenVideos}>Video Guides</button>
           )}
           <button type="button" className="phone-help-done" onClick={onClose}>Got It</button>
         </div>

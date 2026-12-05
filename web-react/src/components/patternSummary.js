@@ -1,0 +1,37 @@
+// One-line, past-tense summary of the loaded pattern for the phone title bar.
+// Engine numbers only (ChartData4 stats); returns null when anything is missing,
+// so the line never shows a guessed value.
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+const parseDate = (iso) => {
+  const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return null;
+  return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+};
+
+const label = (d) => `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
+
+const pct = (value) => {
+  const n = parseFloat(String(value ?? '').replace('%', ''));
+  return Number.isFinite(n) ? n : null;
+};
+
+export const patternSummary = ({ symbol, startDate, daysOut, stats }) => {
+  if (!stats || !symbol) return null;
+  const start = parseDate(startDate);
+  const days = Number(daysOut);
+  const winners = Number(stats['Num Winners']);
+  const losers = Number(stats['Num Losers']);
+  const median = pct(stats['Median Profit']);
+  if (!start || !Number.isInteger(days) || days < 1) return null;
+  if (!Number.isInteger(winners) || !Number.isInteger(losers) || winners + losers < 1 || median === null) return null;
+  const end = new Date(start.getTime() + (days - 1) * 86400000);
+  const range = `${label(start)}–${label(end)}`; // date ranges use the en-dash
+  const direction = stats['Trade Dir'] === 'short' ? 'short' : 'long';
+  const years = winners + losers;
+  const medianText = `${median > 0 ? '+' : ''}${median.toFixed(2)}%`;
+  return {
+    text: `${range} ${direction}: ${winners} of ${years} years, median ${medianText}`,
+    spoken: `${symbol} ${direction} pattern ${label(start)} to ${label(end)} finished in its direction in ${winners} of ${years} past years. Median result ${medianText}.`,
+  };
+};

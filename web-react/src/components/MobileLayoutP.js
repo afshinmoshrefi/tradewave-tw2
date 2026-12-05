@@ -29,6 +29,8 @@ import TradeReport from "./PortfolioTradeReport"
 import AIScorePanel from './AIScorePanel'
 import { supportsAIScoreSlide, resolveMobileSlideIndex, getMobileSlides } from './bottomSlides'
 import PhoneChartHelp from './PhoneChartHelp'
+import { FEATURES } from './featureFlags'
+import { patternSummary } from './patternSummary'
 import { liveSwiper } from './swiperInstance'
 import { BsXLg } from "react-icons/bs";
 
@@ -147,6 +149,10 @@ const MobileLayoutP = (props) => {
         return getMobileSlides({ hasAIScores })[idx] || 'bar_chart'
     }
     const openPhoneHelp = (slide) => SetPhoneHelpSlide(slide || activeSlideName())
+    const summary = FEATURES.phonePatternSummary
+        ? patternSummary({ symbol: props.symbol, startDate: props.startDate, daysOut: props.daysOut, stats: props.tradeDetailData })
+        : null
+
     const carouselProps = {
         ...props,
         SetVideosBoxVisible: (visible) => (visible ? openPhoneHelp() : props.SetVideosBoxVisible(visible)),
@@ -245,11 +251,14 @@ const MobileLayoutP = (props) => {
 
             {props.showArticlePublish && <PublishArticle {...props} />}
 
-            <div className="p-title-content" style={{ backgroundColor: 'rgb(30, 27, 42)', color: 'cyan', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <span style={{ alignSelf: "center", fontSize: FITitleFont }}>{props.company}</span>
-                {loggedinUser !== '0' &&
-                    <BsListUl size={14} style={{ fill: props.showWatchlistSettings ? 'cyan' : 'white', marginLeft: '8px', cursor: 'pointer' }} onClick={() => props.SetShowWatchlistSettings(true)} />
-                }
+            <div className="p-title-content" style={{ backgroundColor: 'rgb(30, 27, 42)', color: 'cyan', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: FEATURES.phonePatternSummary ? '7%' : undefined }}>
+                <span style={{ display: 'flex', alignItems: 'center' }}>
+                    <span style={{ alignSelf: "center", fontSize: FITitleFont }}>{props.company}</span>
+                    {loggedinUser !== '0' &&
+                        <BsListUl size={14} style={{ fill: props.showWatchlistSettings ? 'cyan' : 'white', marginLeft: '8px', cursor: 'pointer' }} onClick={() => props.SetShowWatchlistSettings(true)} />
+                    }
+                </span>
+                {summary && <span className="p-pattern-summary" aria-label={summary.spoken}>{summary.text}</span>}
                 {phoneControlsInTitle &&
                     <button
                         type="button"
@@ -314,7 +323,7 @@ const MobileLayoutP = (props) => {
             </div>
 
 
-            <div className="p-bottom-content" style={{ position: 'relative' }}>
+            <div className="p-bottom-content" style={{ position: 'relative', height: FEATURES.phonePatternSummary ? '55%' : undefined }}>
                 <OppTable {...props} />
                 {/* Tara takes the table's place; the table stays mounted underneath so
                     its state (and the loaded chart) does not reset when Tara closes. */}

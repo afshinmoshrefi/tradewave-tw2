@@ -29,7 +29,7 @@ test('sheet shows the page help and closes from both buttons', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Got It' }));
   fireEvent.click(screen.getByRole('button', { name: 'Close help' }));
   expect(onClose).toHaveBeenCalledTimes(2);
-  fireEvent.click(screen.getByRole('button', { name: 'Watch the Video Guides' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Video Guides' }));
   expect(onOpenVideos).toHaveBeenCalledTimes(1);
 });
 
