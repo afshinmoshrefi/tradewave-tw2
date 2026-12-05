@@ -23,6 +23,7 @@ const GenericLineChart = (props) => {
     // console.log('props.chartDataCompare=',props.chartDataCompare)
 
     const [cumulativeBoundingClientRect, SetCumulativeBoundingClientRect] = useState([])
+    const [showCompare, SetShowCompare] = useState(true) // phone legend: benchmark line on/off
 
 
     var questionSize = 16;
@@ -88,6 +89,32 @@ const GenericLineChart = (props) => {
 
     // console.log('props.chartData,=',props.chartData,)
 
+    // The phone page (its own header bar is shown) gets a labelled legend whose benchmark
+    // entry can be tapped off and on. Desktop keeps its legend and always draws both lines.
+    const phoneMode = showTitleDiv === 'flex'
+    const hasData = Array.isArray(props.chartData) && props.chartData.length > 0
+    const hasCompare = Array.isArray(props.chartDataCompare) && props.chartDataCompare.length > 0
+    const drawCompare = phoneMode ? (hasCompare && showCompare) : true
+    // Engine totals for the legend (ChartData4 stats), shown unchanged; '' when not loaded.
+    const engineTotal = (stats) => (
+        stats && typeof stats === 'object' && !Array.isArray(stats) && stats['Cumulative Return'] !== undefined
+            ? String(stats['Cumulative Return']) : ''
+    )
+    const patternTotal = phoneMode ? engineTotal(props.tradeDetailData) : ''
+    const benchmarkTotal = phoneMode ? engineTotal(props.compareSecurityTradeDetailData) : ''
+
+    const compareDataset = {
+        label: "S&P500",
+        borderWidth: phoneMode ? 2 : 1,
+        pointBorderWidth: 0.1,
+        data: props.chartDataCompare,
+
+        borderColor: tc.compareLineColor, // linechart color
+    }
+    if (phoneMode) {
+        compareDataset.pointRadius = 2
+        compareDataset.backgroundColor = tc.compareLineColor
+    }
 
     const data = {
         labels: props.chartLabels,
@@ -103,31 +130,29 @@ const GenericLineChart = (props) => {
                 borderColor: tc.lineColor, // linechart color
                 // pointStyle: pointStyle
             },
-            {
-                label: "S&P500",
-                borderWidth: 1,
-                pointBorderWidth: 0.1,
-                data: props.chartDataCompare,
-
-                borderColor: tc.compareLineColor, // linechart color
-            },
+            ...(drawCompare ? [compareDataset] : []),
         ],
 
 
 
     };
 
+    // Both lines always share this ONE percent axis, so the picture is never flattering:
+    // a pattern that made 30% next to a market that made 400% looks exactly that small.
+    // To study the pattern's own line, the benchmark can be tapped off in the legend.
+    const yTicks = {
+        color: tc.tickColor,
+        font: { size: yAxisFont },
+        beginAtZero: true,
+        callback: function (val, index) { return val + '%'; },
+    }
+
     const options = {
         maintainAspectRatio: false,
         scales: {
             y: {
                 beginAtZero: true,
-                ticks: {
-                    color: tc.tickColor,
-                    font: { size: yAxisFont },
-                    beginAtZero: true,
-                    callback: function (val, index) { return val + '%'; },
-                }
+                ticks: yTicks
             },
 
             x: { ticks: { color: tc.tickColor, font: { size: yAxisFont }, } }
@@ -218,6 +243,7 @@ const GenericLineChart = (props) => {
         // alignItems: 'center' /* Vertically center the content */
     }
 
+    const phoneLegendFont = browserW < 350 ? '11.5px' : '13px';
     var legendFontSize = '0.75em';
     var squareFontSize = '1.3em';
     if (rdd.isMacOs) {
@@ -247,7 +273,35 @@ const GenericLineChart = (props) => {
 
 
 
-                <div className="cumulative-linechart-title" style={titleDivStyle}>
+                {phoneMode
+                ? <div className="cumulative-linechart-title" style={{ ...titleDivStyle, paddingTop: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', textTransform: 'none', whiteSpace: 'nowrap', overflow: 'hidden' }}>
+                    {hasData && <>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontWeight: 'bold', fontSize: phoneLegendFont, color: tc.lineColor }}>
+                            <span aria-hidden="true" style={{ width: '10px', height: '10px', borderRadius: '2px', backgroundColor: tc.lineColor, flex: 'none' }} />
+                            {props.symbol}{patternTotal ? ' ' + patternTotal : ''}
+                        </span>
+                        {hasCompare &&
+                            <button
+                                type="button"
+                                className="swiper-no-swiping"
+                                data-cumulative-benchmark-toggle
+                                aria-pressed={showCompare}
+                                aria-label={showCompare ? 'Hide the S&P Buy & Hold line' : 'Show the S&P Buy & Hold line'}
+                                onClick={() => SetShowCompare(!showCompare)}
+                                style={{
+                                    display: 'inline-flex', alignItems: 'center', gap: '5px', minHeight: '24px', padding: '1px 8px',
+                                    border: '1px solid ' + tc.compareLineColor, borderRadius: '12px', background: 'transparent',
+                                    fontFamily: 'inherit', fontWeight: 'bold', fontSize: phoneLegendFont, color: tc.compareLineColor,
+                                    opacity: showCompare ? 1 : 0.6, textDecoration: showCompare ? 'none' : 'line-through', cursor: 'pointer',
+                                }}
+                            >
+                                <span aria-hidden="true" style={{ width: '10px', height: '10px', borderRadius: '2px', backgroundColor: showCompare ? tc.compareLineColor : 'transparent', border: '1px solid ' + tc.compareLineColor, boxSizing: 'border-box', flex: 'none' }} />
+                                S&P Buy & Hold{benchmarkTotal ? ' ' + benchmarkTotal : ''}
+                            </button>
+                        }
+                    </>}
+                </div>
+                : <div className="cumulative-linechart-title" style={titleDivStyle}>
 
                     {!rdd.isMobile && rdd.isMacOs
                         && <span style={{ fontSize: legendFontSize, fontWeight: 'bold' }}>Cumulative Return &nbsp;</span>
@@ -266,12 +320,18 @@ const GenericLineChart = (props) => {
                     <span style={{ color: 'rgb(170,0,0', fontWeight: 'bold', fontSize: legendFontSize }}>S&P 500</span>
                     <span style={{ color: 'rgb(170,0,0)', fontSize: squareFontSize }}>&#9632;</span>
 
-                </div>
+                </div>}
 
 
 
             <div className="cumulative-linechart" style={lineChartDivStyle}>
-                <Line data={data} options={options} />
+                {phoneMode && !hasData
+                    ? <div data-testid="cumulative-empty" style={{ height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '6px', padding: '0 24px', boxSizing: 'border-box', color: tc.text, fontSize: '15px', lineHeight: 1.35, textAlign: 'center', textTransform: 'none' }}>
+                        {props.symbol
+                            ? <span role="status">Loading the cumulative return for {props.symbol}...</span>
+                            : <><strong>No Pattern Loaded</strong><span>Tap a row in the table to load a pattern.</span></>}
+                    </div>
+                    : <Line data={data} options={options} />}
             </div>
         </div>
     )

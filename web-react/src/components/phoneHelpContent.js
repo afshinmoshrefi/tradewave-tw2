@@ -1,10 +1,13 @@
 // Phone help, one entry per swipe page (keys = bottomSlides.js MOBILE_SLIDES).
 // Plain language for a phone screen: what you are looking at, why it helps, how to use it.
 // Historical data only - never advice, never a forecast. No em-dashes.
+// Titles and terms use the SAME words as the page on screen: the bar chart is the
+// "Gain-Loss Bar Chart" (Common.js brand name), and the Pattern Stats terms are the row
+// labels of the two lists (patternStatsRows.js). PhoneChartHelp.test.js enforces the latter.
 
 export const PHONE_HELP = Object.freeze({
   bar_chart: {
-    title: 'Profit Bar Chart',
+    title: 'Gain-Loss Bar Chart',
     what: [
       'Each bar is one past year. It shows how the price moved between your start date and your end date in that year.',
       'Green bars are years the price went up. Red bars are years it went down. A green year is a win for a long pattern. A red year is a win for a short pattern.',
@@ -14,6 +17,7 @@ export const PHONE_HELP = Object.freeze({
     how: [
       'Tap the down triangle at the top to change the start date, ticker, days, years or cycle.',
       'Swipe left for the Trend Chart, Pattern Stats and more.',
+      'The dots under the chart show which page you are on. Tap a dot to jump to that page.',
     ],
   },
   seasonal_chart: {
@@ -34,22 +38,27 @@ export const PHONE_HELP = Object.freeze({
   trade_detail: {
     title: 'Pattern Stats',
     what: [
-      'The numbers behind the pattern for the years you chose.',
+      'The numbers behind the pattern for the years you chose, in two lists: Pattern Stats first, then Pattern Details. Scroll down to see the second list.',
     ],
     terms: [
-      ['Winners and Losers', 'How many years the pattern finished in its direction, and how many did not.'],
-      ['% Profitable', 'Winning years as a share of all years in the sample.'],
-      ['Avg Gain and Avg Loss', 'The average result of the winning years and of the losing years.'],
-      ['Median Gain', 'The middle year. One huge year cannot distort it.'],
-      ['Cumulative', 'The result of using only this window every year, compounded.'],
-      ['S&P 500 B/H', 'Buy and hold of the S&P 500 over the same years, the benchmark to beat.'],
+      ['Lookback', 'How many past years are in the sample. With an election cycle filter on, it counts only that kind of year.'],
+      ['Num Winners and Num Losers', 'How many years the pattern finished in its direction, and how many did not.'],
+      ['% Winners', 'Winning years as a share of all years in the sample.'],
+      ['Avg Gain and Avg Loss', 'The average result of the winning years, and of the losing years.'],
+      ['Median Gain', 'The middle year of all years. One huge year cannot distort it.'],
+      ['Std Dev', 'How much the result changed from year to year. Lower means steadier.'],
+      ['Seasonal Bias', 'Bullish means the pattern is measured as a long. Bearish means it is measured as a short.'],
+      ['Date Range and Calendar Days Hold', 'The first and last day of the window, and how many calendar days it lasts.'],
       ['Sharpe Ratio', 'Return compared with how bumpy the results were. Higher is smoother.'],
-      ['TWR', 'TradeWave Ratio. Like Sharpe, but it also counts the best point reached inside each year.'],
-      ['Alignment', 'Whether the last one to two weeks of movement agree with the pattern direction. Context, not a forecast.'],
+      ['TradeWave Ratio', 'Like Sharpe, but it also counts the best point reached inside each year. Shown when your plan includes it and it is turned on in Settings.'],
+      ['Trend Alignment', 'Whether the last one to two weeks of movement agree with the pattern direction. Context, not a forecast.'],
+      ['Cumulative Return', 'The result of using only this window every year, compounded.'],
+      ['S&P Buy & Hold', 'Buy and hold of the S&P 500 over the same years, the benchmark to compare with.'],
     ],
     why: 'Charts help you see. These numbers help you measure. A pattern earns its place when its cumulative return beats simply holding the market.',
     how: [
-      'Few years make any number fragile. Check the sample size before trusting a high win rate.',
+      'Few years make any number fragile. Check Lookback before trusting a high % Winners.',
+      'Tap the i beside Trend Alignment to see how that score is built.',
     ],
   },
   ai_scores: {
@@ -64,7 +73,7 @@ export const PHONE_HELP = Object.freeze({
     ],
     why: 'History tells you what usually happened. The AI Scores add a second, current view, so you can see when today looks stronger or weaker than the usual year.',
     how: [
-      'Compare the AI Win Probability with the historical win rate on Pattern Stats. They measure different things.',
+      'Compare the AI Win Probability with % Winners on Pattern Stats. They measure different things.',
     ],
     note: 'Model output, not a recommendation.',
   },
@@ -85,10 +94,12 @@ export const PHONE_HELP = Object.freeze({
     title: 'Cumulative Return',
     what: [
       'The growth from using only this window every year, compounded year after year.',
-      'The second line is the S&P 500 over the same years, for comparison.',
+      'The second line is S&P Buy & Hold: the S&P 500 held over the same years, for comparison.',
+      'Both lines share one scale, so a small pattern next to a large market looks exactly that small.',
     ],
     why: 'It shows the long run effect of the pattern in one line, and whether it beat simply holding the market.',
     how: [
+      'Tap S&P Buy & Hold above the chart to hide that line and see the pattern line in detail. Tap again to bring it back.',
       'Change the years with the down triangle at the top to test a longer or shorter history.',
     ],
   },

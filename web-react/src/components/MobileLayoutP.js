@@ -1,10 +1,9 @@
-import React, { useState, useEffect, useContext } from "react"
+import React, { useState, useEffect, useContext, useMemo } from "react"
 import SeasonalBarChart from './SeasonalBarChart'
 import GenericLineChart from './GenericLineChart'
 import StockLineChart from './StockLineChart'
 import SeasonalChart from './SeasonalChart'
 import OppTable from './OppTable'
-import { cumulativeReturn } from './Common'
 import './styles/MobileLayoutP.css'
 import { UserContext } from './UserContext'
 import TradeDetailMobile from "./TradeDetailMobile"
@@ -33,7 +32,10 @@ import { FEATURES } from './featureFlags'
 import { patternSummary } from './patternSummary'
 import { useTaraPhonePanelRequest, taraPanelRequestIsPending } from './taraPhonePanel'
 import { liveSwiper } from './swiperInstance'
-import { BsXLg } from "react-icons/bs";
+import { BsXLg, BsChevronDoubleDown } from "react-icons/bs";
+import PhonePageIndicator from './PhonePageIndicator'
+import { PHONE_EMPTY_PROMPT } from './TradeDetailMobile'
+import { cumulativeSeries } from './phonePatternStats'
 
 
 // Import Swiper styles
@@ -82,9 +84,19 @@ const MobileLayoutP = (props) => {
 
     const [vtTradeDetail, SetVtTradeDetail] = useState({ 'Symbol': props.symbol, 'Trade Direction': 'long', 'Entry Date': props.startDate, 'Calendar Days Hold': props.daysOut })
 
-    const [cumulativeGrowth, SetCumulativeGrowth] = useState([121.02, 117.92, 34.73, 31.65, 14.13, 21.36, 23.56, 25.02, 21.85, 1.17, 6.29, 24.07])
-    const [cumulativeGrowthCompare, SetCumulativeGrowthCompare] = useState([121.02, 117.92, 34.73, 31.65, 14.13, 21.36, 23.56, 25.02, 21.85, 1.17, 6.29, 24.07])
-    const [cumulativeGrowthL, SetCumulativeGrowthL] = useState(['2009', '2010', '2011', '2000', '2013', '2014', '2015', '2016', '2017', '2018', '2019', '2020'])
+    // Cumulative Return page: the pattern line and the S&P benchmark line. Each is derived
+    // from the data it is drawn from, so it redraws whenever THAT data arrives. The
+    // benchmark is fetched after the pattern; it used to be computed in an effect that
+    // did not list it, so the legend named a line that was never drawn.
+    const cumulativePattern = useMemo(
+        () => cumulativeSeries(props.seasonalBarChartData, props.barChartLongOrShort),
+        [props.seasonalBarChartData, props.barChartLongOrShort])
+    const cumulativeBenchmark = useMemo(
+        () => cumulativeSeries(props.compareSecurityBarChartData, props.compareSecurityLongOrShort),
+        [props.compareSecurityBarChartData, props.compareSecurityLongOrShort])
+    const cumulativeGrowth = cumulativePattern['cdata']
+    const cumulativeGrowthL = cumulativePattern['cdataL']
+    const cumulativeGrowthCompare = cumulativeBenchmark['cdata']
 
 
 
@@ -145,6 +157,23 @@ const MobileLayoutP = (props) => {
         return getMobileSlides({ hasAIScores })[idx] || 'bar_chart'
     }
     const openPhoneHelp = (slide) => SetPhoneHelpSlide(slide || activeSlideName())
+
+    // Page indicator under the carousel: which page is on screen, and a tap to jump.
+    const mobileSlides = getMobileSlides({ hasAIScores })
+    const [activeSlideIndex, SetActiveSlideIndex] = useState(0)
+    const syncActiveSlide = (swiper) => {
+        const live = liveSwiper(swiper)
+        if (live && Number.isInteger(live.activeIndex)) SetActiveSlideIndex(live.activeIndex)
+    }
+    // The AI Scores page comes and goes with the market, which renumbers the pages.
+    useEffect(() => {
+        const t = setTimeout(() => syncActiveSlide(props.swiper), 0)
+        return () => clearTimeout(t)
+    }, [hasAIScores, props.swiper]) // eslint-disable-line react-hooks/exhaustive-deps
+
+    // Nothing is loaded until a symbol is chosen: say what to do instead of showing six
+    // empty pages. The pages stay mounted underneath, so loading a pattern is instant.
+    const noPattern = !props.symbol
     const summary = FEATURES.phonePatternSummary
         ? patternSummary({ symbol: props.symbol, startDate: props.startDate, daysOut: props.daysOut, stats: props.tradeDetailData })
         : null
@@ -187,15 +216,8 @@ const MobileLayoutP = (props) => {
     useEffect(() => { //reset the chart to barchart in mobile portrait
         // if (swiper) chartTo(0)
 
-        var cret = cumulativeReturn(props.seasonalBarChartData, props.barChartLongOrShort) //moved to common.js
-        var cretCompare = cumulativeReturn(props.compareSecurityBarChartData, props.compareSecurityLongOrShort)
-
-        SetCumulativeGrowth(cret['cdata'])
-        SetCumulativeGrowthL(cret['cdataL'])
         SetTradeReportData(JSON.parse(JSON.stringify(props.tradeDetailData)))
         SetVtTradeDetail({ 'Symbol': props.symbol, 'Trade Direction': props.barChartLongOrShort, 'Entry Date': props.startDate, 'Calendar Days Hold': props.daysOut })
-
-        SetCumulativeGrowthCompare(cretCompare['cdata'])
 
         SetShowDetail4(true); // set to false to show details 1 at a time vs 4 in a window 
 
@@ -249,7 +271,7 @@ const MobileLayoutP = (props) => {
 
             <div className="p-title-content" style={{ backgroundColor: 'rgb(30, 27, 42)', color: 'cyan', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: FEATURES.phonePatternSummary ? '7%' : undefined }}>
                 <span style={{ display: 'flex', alignItems: 'center' }}>
-                    <span style={{ alignSelf: "center", fontSize: FITitleFont }}>{props.company}</span>
+                    <span style={{ alignSelf: "center", fontSize: FITitleFont }}>{noPattern ? 'Choose a Pattern' : props.company}</span>
                     {loggedinUser !== '0' &&
                         <BsListUl size={14} style={{ fill: props.showWatchlistSettings ? 'cyan' : 'white', marginLeft: '8px', cursor: 'pointer' }} onClick={() => props.SetShowWatchlistSettings(true)} />
                     }
@@ -275,7 +297,23 @@ const MobileLayoutP = (props) => {
                 {phoneControlsInTitle && <div ref={SetPhoneControlsHost} className="p-controls-host" />}
 
 
-                <Swiper onSwiper={(s) => { props.setSwiper(s); }} navigation={false} className="mySwiper" >
+                {noPattern && (
+                    <div className="p-empty-state" role="status" data-phone-empty-state>
+                        <strong className="p-empty-title">No Pattern Loaded Yet</strong>
+                        <span className="p-empty-text">{PHONE_EMPTY_PROMPT}.</span>
+                        <span className="p-empty-sub">Its charts and statistics open here.</span>
+                        <BsChevronDoubleDown className="p-empty-arrow" size={22} aria-hidden="true" />
+                    </div>
+                )}
+
+                <Swiper
+                    onSwiper={(s) => { props.setSwiper(s); syncActiveSlide(s) }}
+                    onSlideChange={syncActiveSlide}
+                    onActiveIndexChange={syncActiveSlide}
+                    onSlidesLengthChange={syncActiveSlide}
+                    navigation={false}
+                    className="mySwiper"
+                >
 
                     {/* Order = bottomSlides.js MOBILE_SLIDES (owner 2026-12-05: match desktop). */}
                     <SwiperSlide data-phone-slide="bar_chart">
@@ -319,7 +357,10 @@ const MobileLayoutP = (props) => {
             </div>
 
 
-            <div className="p-bottom-content" style={{ position: 'relative', height: FEATURES.phonePatternSummary ? '55%' : undefined }}>
+            <PhonePageIndicator slides={mobileSlides} activeIndex={activeSlideIndex} onJump={chartTo} hidden={noPattern} />
+
+            {/* The indicator strip takes its height from the table, never from a chart. */}
+            <div className="p-bottom-content" style={{ position: 'relative', height: `calc(${FEATURES.phonePatternSummary ? '55%' : '57%'} - var(--phone-page-indicator-h))` }}>
                 <OppTable {...props} />
                 {/* Tara takes the table's place; the table stays mounted underneath so
                     its state (and the loaded chart) does not reset when Tara closes. */}

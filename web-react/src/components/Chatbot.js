@@ -1,6 +1,6 @@
 ﻿import React, { useState, useEffect, useRef, useContext } from 'react';
 import { UserContext } from './UserContext';
-import { appserverURL, trend_chart_left_gap_days, incrementDate, themeColors, getSelectedIDFromSecuritiesList2, setCookie } from './Common';
+import { appserverURL, themeColors, getSelectedIDFromSecuritiesList2, setCookie } from './Common';
 import TrendScorePopup from './TrendScorePopup';
 import SharpeRatioPopup from './SharpeRatioPopup';
 import SeasonalPatternsPopup from './SeasonalPatternsPopup';
@@ -27,7 +27,6 @@ import {
   buildOpportunityTableContext,
   deriveDirectionFromBars,
   parseOptionalNumber,
-  shouldClearOpportunityTable,
 } from './chatbotScreenContext';
 import { VIEWER_CYCLE_CHANGE_EVENT, isViewerCycle } from './viewerCycleState';
 import {
@@ -38,7 +37,6 @@ import {
 import {
   formatTaraPatternLabel,
   normalizeTaraPatternContext,
-  resolveTaraActionPatternContext,
   taraConversationHasUserWork,
   taraPatternChangeWasChatDriven,
   taraPatternContextKey,
@@ -50,6 +48,7 @@ import {
   taraIntroQuestions,
   taraRetryQuestions,
 } from './taraGuidedQuestions';
+import { sanitizeBotHtml } from './taraHtmlSanitizer';
 
 // Owner 2026-12-04: no Guided button. The greeting offers one tap ("What can I ask?") and
 // Tara's own suggestions show right under her latest answer.
@@ -64,29 +63,9 @@ const CHATBOT_DERIVED_STAT_KEYS = [
 ];
 
 //--------------------------------------------------------------------------------------------------------
-// The bot reply is model-generated HTML rendered via dangerouslySetInnerHTML; with Tara now
-// tool-driven and fed user-influenceable context, a crafted prompt could try to emit active
-// markup. Strip the XSS vectors (script/style/iframe blocks, inline on* handlers, javascript:/
-// data: URLs) while keeping the legit formatting vocabulary, including the deterministic
-// tara-analysis div/class structure used to make long evidence briefs scannable.
-// NOTE: this is a strong mitigation for constrained model output; DOMPurify is the gold-standard
-// upgrade if the dependency is added later.
-const sanitizeBotHtml = (html) => {
-  if (typeof html !== 'string') return '';
-  let s = html;
-  s = s.replace(/<\s*(script|style|iframe|object|embed|svg|math|link|meta)[\s\S]*?<\s*\/\s*\1\s*>/gi, '');
-  s = s.replace(/<\s*\/?\s*(script|style|iframe|object|embed|svg|math|link|meta)\b[^>]*>/gi, '');
-  s = s.replace(/\son\w+\s*=\s*"[^"]*"/gi, '');
-  s = s.replace(/\son\w+\s*=\s*'[^']*'/gi, '');
-  s = s.replace(/\son\w+\s*=\s*[^\s>]+/gi, '');
-  s = s.replace(/\sstyle\s*=\s*"[^"]*"/gi, '');
-  s = s.replace(/\sstyle\s*=\s*'[^']*'/gi, '');
-  s = s.replace(/\sstyle\s*=\s*[^\s>]+/gi, '');
-  s = s.replace(/(href|src)\s*=\s*"\s*(?:javascript|data|vbscript):[^"]*"/gi, '$1="#"');
-  s = s.replace(/(href|src)\s*=\s*'\s*(?:javascript|data|vbscript):[^']*'/gi, "$1='#'");
-  s = s.replace(/<(?!\/?(?:b|br|i|a|span|div)\b)[^>]*>/gi, '');
-  return s;
-};
+// The bot reply is server/model-generated HTML rendered via dangerouslySetInnerHTML.
+// sanitizeBotHtml (taraHtmlSanitizer.js) is the allowlist that makes that safe; it keeps the
+// formatting vocabulary, the tara-analysis div/class structure and Tara's answer tables.
 
 const botHtmlToPlainText = (html) => {
   const safe = sanitizeBotHtml(html).replace(/<br\s*\/?>/gi, '\n');
@@ -144,7 +123,7 @@ const taraFailureDetail = (reason, compact) => {
 
 //--------------------------------------------------------------------------------------------------------
 function Chatbot(props) {
-  const { token, resourceObj } = useContext(UserContext);
+  const { token } = useContext(UserContext);
   const tc = themeColors(props.UITheme);
   const asURL = appserverURL();
   const baseURL = `${asURL}/chatbot/chat`;
@@ -913,35 +892,10 @@ function Chatbot(props) {
 
   //--------------------------------------------------------------------------------------------------------
   // Loads opportunity to the wave-viewer operated from the chatbot
-  const loadOppWV = (rid, date, tcsd, symbol, days, years) => {
-    const targetContext = resolveTaraActionPatternContext(currentPatternContext, [{
-      type: 'set_view',
-      spec: {
-        market: String(rid),
-        symbol,
-        entry_date: date,
-        days_out: Number.parseInt(String(days), 10),
-        years: Number.parseInt(String(years), 10),
-      },
-    }]);
-    const targetKey = taraPatternContextKey(targetContext);
-    taraDrivenPatternKeyRef.current = targetKey !== currentPatternKey ? targetKey : '';
-    const resource_group = resourceObj[parseInt(rid, 10)];
-    if (shouldClearOpportunityTable(props.selectedSecurity, resource_group)) {
-      props.SetOpportunities([]);
-    }
-    props.SetStartDate(date);
-    let trend_chart_start_date = incrementDate(date, -trend_chart_left_gap_days);
-    props.SetTrendChartStartDate(trend_chart_start_date);
-    props.SetSymbol(symbol);
-    props.SetSeasonalYears(years);
-    props.SetConsolidatedSeasonalData([]);
-    props.SetDaysOut(days);
-    props.SetMonthsAndQtrs('Months & Qtrs');
-    props.SetReportsDashVisible(false);
-    props.SetSelectedSecurity(resource_group);
-    if (props.compact && typeof props.chartTo === 'function') props.chartTo('bar_chart');
-  };
+  // There is deliberately NO direct chart load from reply markup. An old handler loaded
+  // the chart from a table row's data-rid/data-symbol attributes; with tables allowed in
+  // replies again, that would let reply HTML move the viewer with no server validation.
+  // A row loads only through row_load (taraListRows.js) and the server's signed action.
 
   //--------------------------------------------------------------------------------------------------------
   const runViewerAction = (action, cycleArg) => {
@@ -991,12 +945,6 @@ function Chatbot(props) {
       event.preventDefault();
       handleSend(listRow.prompt, { guided: true, rowLoad: listRow.row });
       return;
-    }
-
-    const row = event.target.closest('tr');
-    if (row && row.dataset.rid) {
-      const { rid, date, tcsd, symbol, days, years } = row.dataset;
-      loadOppWV(rid, date, tcsd, symbol, days, years);
     }
   };
 

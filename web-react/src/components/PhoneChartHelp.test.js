@@ -3,6 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import PhoneChartHelp from './PhoneChartHelp';
 import { PHONE_HELP } from './phoneHelpContent';
 import { MOBILE_SLIDES_WITH_AI } from './bottomSlides';
+import { phonePatternSections } from './phonePatternStats';
 
 test('every phone swipe page has help with what, why and a title', () => {
   for (const slide of MOBILE_SLIDES_WITH_AI) {
@@ -36,4 +37,18 @@ test('sheet shows the page help and closes from both buttons', () => {
 test('unknown page renders nothing', () => {
   const { container } = render(<PhoneChartHelp slide="nope" onClose={() => {}} />);
   expect(container).toBeEmptyDOMElement();
+});
+
+test('Pattern Stats help explains every row the phone page shows, by the same name', () => {
+  const sections = phonePatternSections({
+    stats: { 'Num Winners': 8, 'Num Losers': 7, 'Trend Long': 50, 'Trend Long1': 50, 'Trend Score Available': true },
+    benchmarkStats: { 'Cumulative Return': '1%' }, seasonalYears: '15', peSelected: 'cons',
+    direction: 'long', startDate: '2026-12-05', daysOut: 30, showTWR: true,
+  });
+  const labels = sections.flatMap(section => Object.keys(section.rows));
+  expect(labels).toHaveLength(16);
+  const explained = PHONE_HELP.trade_detail.terms.flatMap(([term]) => term.split(' and '));
+  expect([...explained].sort()).toEqual([...labels].sort());
+  expect(PHONE_HELP.trade_detail.title).toBe('Pattern Stats');
+  expect(PHONE_HELP.bar_chart.title).toBe('Gain-Loss Bar Chart');
 });

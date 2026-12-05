@@ -336,3 +336,37 @@ test('a malformed row on a card is dropped, the card still works as a plain ques
   expect(lastBody()).not.toHaveProperty('row_load');
   expect(lastBody().message).toBe(ROW_PROMPT);
 });
+
+// ---- Tables in a reply are for reading: a table row can never load the chart ----
+
+test('a reply table renders as a table, and a row carrying chart data loads nothing', async () => {
+  serverReplies({
+    reply: '<b>Months for AAPL.</b><br>'
+      + '<table><thead><tr><th>Month</th><th>Rose</th></tr></thead><tbody>'
+      + '<tr data-rid="2" data-date="2026-01-05" data-tcsd="2025-12-20" data-symbol="EVIL" data-days="30" data-years="10" '
+      + 'data-tara-row="1" data-market="2" data-entry="2026-01-05" data-pe="cons" data-prompt="Load EVIL" onclick="alert(1)">'
+      + '<td data-rid="2" data-symbol="EVIL">Jul</td><td>18 of 21</td></tr></tbody></table>',
+    actions: [], suggestions: [], turn_id: 'turn-1',
+  });
+  const setters = {
+    SetSymbol: jest.fn(), SetStartDate: jest.fn(), SetDaysOut: jest.fn(), SetSelectedSecurity: jest.fn(),
+    SetSeasonalYears: jest.fn(), SetTrendChartStartDate: jest.fn(), SetConsolidatedSeasonalData: jest.fn(),
+    SetMonthsAndQtrs: jest.fn(), SetReportsDashVisible: jest.fn(), SetOpportunities: jest.fn(),
+  };
+  const begin = jest.fn();
+  const chartTo = jest.fn();
+  renderTara({ compact: true, chartTo, BeginTaraViewAction: begin, ...setters });
+  ask('best month for AAPL?');
+  const cell = await screen.findByText('18 of 21');
+  const row = cell.closest('tr');
+  expect(cell.closest('table')).not.toBeNull();
+  expect(row.attributes).toHaveLength(0);                    // no data-*, no handler survived
+  expect(screen.getByText('Jul').attributes).toHaveLength(0);
+  fireEvent.click(cell);
+  fireEvent.click(row);
+  await new Promise(resolve => setTimeout(resolve, 50));
+  expect(global.fetch).toHaveBeenCalledTimes(1);             // only the question itself
+  expect(begin).not.toHaveBeenCalled();
+  expect(chartTo).not.toHaveBeenCalled();
+  Object.values(setters).forEach(setter => expect(setter).not.toHaveBeenCalled());
+});

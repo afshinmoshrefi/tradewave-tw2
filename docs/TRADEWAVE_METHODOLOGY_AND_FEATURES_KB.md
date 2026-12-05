@@ -442,13 +442,8 @@ Compresses many overlapping yearly price paths into a single **most-typical path
 Desktop (since 2026-12-03, TW-TASK-0040; the view is named **Pattern Stats**, formerly Wave Stats): two grid tables beside the chart.
 - **Pattern Stats:** Lookback (years, incl. PE filter), Num Winners, Num Losers, % Winners, Avg Gain (winning years only), Avg Loss, Median Gain, Std Dev.
 - **Pattern Details:** Seasonal Bias (Bullish/Bearish), Date Range, Calendar Days Hold, Sharpe Ratio, TradeWave Ratio (entitled only), **Trend Alignment** (direction-matched Trend score + change arrow), Cumulative Return, **S&P Buy & Hold** (benchmark).
-Phones still show the older labeled blue-headed panels:
-- **Wave Detail:** Symbol, Trade Direction (long/short), Date Range, Calendar Days Hold.
-- **Wave Profit Loss:** Num Winners, Num Losers, Cumulative Return, **S&P 500 Buy & Hold** (benchmark).
-- **Wave Stats:** Avg Loss, Avg Gain, Median Gain, Std Dev.
-- **Wave Info:** Percent Profitable, Sharpe Ratio, **Trend Long**, **Trend Short**, and **Trend Alignment**. Trend Long asks whether roughly the last one to two weeks of movement has been upward; Trend Short asks whether it has been downward. Alignment selects the score matching the loaded seasonal direction: Aligned = recent movement confirms it, Against = recent movement has not been moving strongly in it, Neutral = no clear confirmation. This is current-momentum context, not part of the historical win rate or a forecast; a missing provider reading displays as Unavailable, never as a real zero.
-- **General:** Years Filter, Securities Group, Last Price, `TradeWave.AI`, plus an **ACTIVE flag** when the analysis includes the current in-progress year.
-- A small **Cumulative Return mini-chart** plotting the ticker vs the S&P 500 (red line).
+Phones (since 2026-12-05): the Pattern Stats swipe page shows the SAME two tables as desktop, built by the same row builders (`patternStatsRows.js` via `phonePatternStats.js`), as two plain lists one under the other - **Pattern Stats** first, then **Pattern Details** (scroll; a pill names what is below). Same names, same values, same TradeWave Ratio entitlement. The old phone panels (Wave Detail, Wave Profit Loss, Wave Info, General) and the raw `Sharpe Ratio2` row are gone. The Cumulative Return chart (ticker vs **S&P Buy & Hold**, one shared percent axis; the benchmark line can be tapped off in the legend) is its own phone page.
+Trend Alignment selects the score matching the loaded seasonal direction: Aligned = recent movement confirms it, Against = recent movement has not been moving strongly in it, Neutral = no clear confirmation. This is current-momentum context, not part of the historical win rate or a forecast; a missing provider reading displays as Unavailable, never as a real zero.
 
 ### 2.3 The per-window stats strip (under the Trend Chart on pattern cards)
 A condensed horizontal readout used throughout the appendices: **Sharpe Ratio (shown as two values — pattern vs a second/annualized figure), Avg Gain %, % Profitable, Cumulative Ret %, and B&H [TICKER] %** (buy-and-hold of the same symbol for direct comparison). This is the "judge it at a glance" surface (e.g. TER short: Cumulative Ret 247% vs B&H TER −74%).
@@ -748,7 +743,7 @@ Compresses many years of price paths into one average path. Its value is not the
 
 ### 3.4 Stats Table — quantify reliability
 
-Desktop: **Pattern Stats** + **Pattern Details** tables and the Cumulative Return chart (see 2.2 C). Phones: five blue-headed panels: **Wave Detail** (Symbol, Trade Direction, Date Range, Calendar Days Hold), **Wave Profit Loss** (Num Winners, Num Losers, Cumulative Return, S&P 500 Buy & Hold), **Wave Stats** (Avg Loss, Avg Gain, Median Gain, Std Dev), **Wave Info** (Percent Profitable, Sharpe Ratio, Trend Long, Trend Short), **General** (Years Filter, Securities Group, Last Price), plus a Cumulative Return mini-chart (ticker vs S&P 500).
+Desktop: **Pattern Stats** + **Pattern Details** tables and the Cumulative Return chart (see 2.2 C). Phones: the same two tables as two lists on the Pattern Stats swipe page, with Cumulative Return (ticker vs S&P Buy & Hold) on its own page.
 
 Key reads for an active trader:
 - **% Profitable / Win Rate** — share of years the window finished in the trade's direction.
@@ -1077,7 +1072,7 @@ Long windows demand more scrutiny than short ones because a perfect-looking mult
 ### The three-tool validation stack, applied long-term
 1. **Profit Bar Chart** — is the long edge stable across decades or carried by a couple of "hero years"? (e.g. TYL's only losing years in 25 were 2002 and 2009; AMD's one red year ~2018.) Toggle **MFE/MAE** to read upside potential vs. drawdown pain per year.
 2. **Trend Chart** — the most-typical-path map; read where strength builds, peaks, and the recurring weak zone (ADI's 20-yr chart: strong climb first half, weak late-July-to-mid-October zone). Use it as a **bias filter**, then manage entries/exits with normal risk rules — a perfect Success Rate still contains pullbacks.
-3. **Stats Table** (the Pattern Stats view) — desktop: **Pattern Stats** + **Pattern Details** tables; phones: **Wave Detail, Wave Profit Loss, Wave Stats, Wave Info, General**. Read Percent Profitable, Sharpe, Avg Gain vs Avg Loss, Median Gain (less outlier-distorted than the mean), Std Dev, and Cumulative Return vs S&P 500 B&H.
+3. **Stats Table** (the Pattern Stats view) — **Pattern Stats** + **Pattern Details** tables on desktop and phones alike. Read % Winners, Sharpe, Avg Gain vs Avg Loss, Median Gain (less outlier-distorted than the mean), Std Dev, and Cumulative Return vs S&P 500 B&H.
 
 ### Robustness checks specific to long horizons
 - **Verify across 10-year AND 20-to-30-year views.** A strong pattern should not collapse when you zoom out; if it only works in one narrow slice, treat it as **fragile**.

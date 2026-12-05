@@ -2137,6 +2137,13 @@ and answers are unchanged (desktop sends no `surface`, no phone fields).
   optional `prompt` (`screen_load_prompt`) and are tappable in `TaraFormatA.js` on both
   surfaces. Not done: compare rows from the research route stay long text and get no
   `Load SYM` card (that route registers no cards).
+- *Answer HTML.* Tara's reply HTML is rendered through `taraHtmlSanitizer.js`
+  (`sanitizeBotHtml`, 2026-12-05), an allowlist that REBUILDS every tag: b/br/i/a/span/div/
+  small keep class, title, role, lang, dir, data-*, aria-* (links also href/target/rel);
+  table/thead/tbody/tr/th/td keep only a plain class and numeric colspan/rowspan; every
+  other tag is dropped and any stray `<` is escaped. A new tag or attribute the server
+  wants to send (it sent `<table>` for month rankings and the client stripped it into one
+  run-on string) must be added there, with a case in `taraHtmlSanitizer.test.js`.
 - *Carousel follows the chat.* After an accepted action the phone swipes to the bar chart
   only when the action redraws it (symbol, date, days, years, cycle, MFE/MAE;
   `taraActionsRedrawBarChart`), also after a cycle button. A market, list or tooltip
@@ -2260,8 +2267,14 @@ not this, before touching it).** The pieces and where they live:
   view name is Pattern Stats everywhere (dots, empty state, lessons, Tara replies/KB); the
   internal id stays `wave_stats` (stable action contract - never rename it). `TradeDetail.js` renders ONE row:
   `PatternTable` "Pattern Stats" + "Pattern Details" (rows built in `patternStatsRows.js`)
-  + the Cumulative Return chart. The old six boxes remain only on the phone
-  (`TradeDetailMobile.js`). INVARIANT: the `StockLastPrice` fetch lives in
+  + the Cumulative Return chart. The phone page (`TradeDetailMobile.js`, 2026-12-05) shows the
+  SAME two tables as two scrollable lists (`PhoneStatsList.js`); its rows and the TWR
+  entitlement come from `phonePatternStats.js`, which calls the desktop row builders, so
+  a name or number cannot differ between phone and desktop. Phone help terms
+  (`phoneHelpContent.js`) must equal those row labels (enforced by `PhoneChartHelp.test.js`).
+  Phone carousel: `PhonePageIndicator.js` (dots + "2/6 Trend Chart") sits in its own strip
+  under the carousel and takes its height from the table, never a chart; with no symbol
+  loaded `MobileLayoutP` covers the pages with one prompt. INVARIANT: the `StockLastPrice` fetch lives in
   `useStockLastPrice.js` and `TradeDetail` must keep calling it - App `lastPrice` feeds
   Tara's screen context and the trend tooltips. GOTCHA: `tools/ui_capture/capture.js`
   clicks `.bottom-panel-tabs`, which is not on main, so tradeDetail captures fail

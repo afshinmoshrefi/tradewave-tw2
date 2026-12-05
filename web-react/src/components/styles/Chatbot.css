@@ -3,6 +3,57 @@
   overflow-wrap: anywhere;
 }
 
+/* Tara's answer tables (for example the month ranking). Compact, with tabular digits.
+   The table is a block so a table wider than the chat scrolls sideways inside its own
+   box instead of pushing the chat wider than a 390px phone sheet. */
+.tara-message-body table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  margin: 6px 0 5px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  border-collapse: collapse;
+  font-size: 0.9em;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: normal;
+}
+
+.tara-message-body th,
+.tara-message-body td {
+  padding: 3px 9px;
+  border: 1px solid var(--tara-analysis-border, rgba(128, 128, 128, 0.45));
+  text-align: right;
+  white-space: nowrap;
+}
+
+.tara-message-body th:first-child,
+.tara-message-body td:first-child {
+  text-align: left;
+}
+
+.tara-message-body th {
+  font-weight: 700;
+  color: var(--tara-analysis-accent, inherit);
+  background: rgba(128, 128, 128, 0.16);
+}
+
+.tara-message-body tbody tr:nth-child(even) {
+  background: rgba(128, 128, 128, 0.09);
+}
+
+/* The server joins lines with <br>; a table is already a block, so drop the extra gap. */
+.tara-message-body table + br {
+  display: none;
+}
+
+.tara-message-body small {
+  font-size: 0.86em;
+  color: var(--tara-analysis-muted, inherit);
+}
+
 .tara-guided-questions {
   padding: 3px 8px 2px;
 }

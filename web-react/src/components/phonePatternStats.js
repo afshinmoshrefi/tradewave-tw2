@@ -1,0 +1,58 @@
+// What the phone Pattern Stats page shows: the SAME two tables as the desktop Pattern
+// Stats view (patternStatsRows.js), so a number or a name can never differ between a
+// phone and a desktop. Pure, so the row set and the TWR entitlement are unit tested.
+
+import jwt_decode from 'jwt-decode'
+import { incrementDate, monthsOptionsListS, cumulativeReturn } from './Common'
+import { patternStatsRows, patternDetailRows } from './patternStatsRows'
+
+// "Dec 5 - Jan 3": same wording as the desktop Pattern Details "Date Range" row.
+// The end date is the last day held (start + days - 1). '' when the inputs are not usable.
+export const phoneDateRangeLabel = (startDate, daysOut) => {
+    const days = parseInt(daysOut, 10)
+    if (typeof startDate !== 'string' || !/^\d{4}-\d{2}-\d{2}/.test(startDate) || !Number.isFinite(days)) return ''
+    const end = incrementDate(startDate.substring(0, 10), days - 1)
+    const startMonth = monthsOptionsListS[parseInt(startDate.substring(5, 7), 10) - 1]
+    const endMonth = monthsOptionsListS[parseInt(end.substring(5, 7), 10) - 1]
+    if (!startMonth || !endMonth) return ''
+    return `${startMonth.label} ${parseInt(startDate.substring(8, 10), 10)} - ${endMonth.label} ${parseInt(end.substring(8, 10), 10)}`
+}
+
+// TradeWave Ratio is shown only to a user whose token carries the entitlement AND who
+// has it switched on - the same two conditions as the desktop view and the table columns.
+export const canShowTWR = (token, showSR2) => {
+    let entitled = false
+    try { entitled = jwt_decode(token).show_sr2 === 1 } catch (e) { /* No TWR without a valid entitlement. */ }
+    return entitled && showSR2 === true
+}
+
+export const statsAreReady = (stats) => (
+    !!stats && typeof stats === 'object' && !Array.isArray(stats) && Object.keys(stats).length > 0
+)
+
+export const phonePatternSections = ({
+    stats, benchmarkStats, seasonalYears, peSelected, direction, startDate, daysOut, showTWR,
+}) => {
+    if (!statsAreReady(stats)) return []
+    const details = patternDetailRows(stats, {
+        direction,
+        dateRange: phoneDateRangeLabel(startDate, daysOut),
+        daysHold: daysOut,
+        showTWR: showTWR === true,
+        benchmarkReturn: statsAreReady(benchmarkStats) ? benchmarkStats['Cumulative Return'] : undefined,
+    })
+    return [
+        { title: 'Pattern Stats', rows: patternStatsRows(stats, { seasonalYears, peSelected }) },
+        { title: 'Pattern Details', rows: details.rows, trendIcon: details.trendIcon },
+    ]
+}
+
+// Common.cumulativeReturn over engine year rows. Rows that are missing or malformed give
+// an empty series (an empty chart) rather than an error that takes the whole layout down.
+export const cumulativeSeries = (rows, direction) => {
+    try {
+        return cumulativeReturn(Array.isArray(rows) ? rows : [], direction)
+    } catch (e) {
+        return { cdata: [], cdataL: [] }
+    }
+}

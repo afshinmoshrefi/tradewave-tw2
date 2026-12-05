@@ -167,3 +167,103 @@
   max-width: calc(100% - 96px);
 }
 @media (max-width: 360px) { .p-pattern-summary { font-size: 10px; } }
+
+/* ---- Page indicator under the phone chart carousel (PhonePageIndicator.js) ---- */
+.app-container-p { --phone-page-indicator-h: 24px; }
+.phone-page-indicator {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: var(--phone-page-indicator-h);
+  box-sizing: border-box;
+  background: rgb(30, 27, 42);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  color: #d7deea;
+  text-transform: none;
+  overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.phone-page-dots { display: flex; align-items: center; height: 100%; }
+.phone-page-dot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.phone-page-dot > span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(215, 222, 234, 0.38);
+  transition: width 150ms ease, background-color 150ms ease;
+}
+.phone-page-dot.is-active > span { width: 18px; border-radius: 4px; background: rgb(0, 220, 255); }
+.phone-page-label {
+  min-width: 140px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  text-align: left;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+/* No pattern loaded: the strip keeps its height and colour, its contents are hidden. */
+.phone-page-indicator--hidden > * { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .phone-page-dot > span { transition: none; } }
+@media (min-width: 600px) {
+  .app-container-p { --phone-page-indicator-h: 32px; }
+  .phone-page-dot { width: 36px; }
+  .phone-page-dot > span { width: 10px; height: 10px; }
+  .phone-page-dot.is-active > span { width: 24px; border-radius: 5px; }
+  .phone-page-label { font-size: 15px; min-width: 170px; }
+}
+
+/* ---- Nothing loaded yet: one clear prompt over the (empty) chart pages ---- */
+.p-empty-state {
+  position: absolute;
+  inset: 0;
+  z-index: 20; /* above the carousel, below the date/ticker controls (.p-controls-host) */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 28px;
+  box-sizing: border-box;
+  background: rgb(26, 24, 38);
+  color: #e2e5ee;
+  text-align: center;
+  text-transform: none;
+}
+.p-empty-title { font-size: 18px; font-weight: 700; color: rgb(0, 220, 255); }
+.p-empty-text { font-size: 16px; font-weight: 600; line-height: 1.35; }
+.p-empty-sub { font-size: 13px; color: #a9b1c2; line-height: 1.35; }
+.p-empty-arrow { margin-top: 8px; color: rgb(0, 220, 255); animation: pEmptyNudge 1.6s ease-in-out infinite; }
+@keyframes pEmptyNudge { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .p-empty-arrow { animation: none; } }
+
+/* The trend chart's drag handles belong to the trend page only. Clip them at the page
+   edge so they can never show on the side of a neighbouring page. */
+.app-container-p .swiper-slide[data-phone-slide="seasonal_chart"] { overflow-x: clip; }
+
+/* AI Scores page: its loading and "not available" notes use the desktop panel, whose
+   text scales with a wide screen and lands at 10px on a phone. Make it readable here. */
+.app-container-p .swiper-slide[data-phone-slide="ai_scores"] .ai-score-panel__state {
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 14px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.app-container-p .swiper-slide[data-phone-slide="ai_scores"] .ai-score-panel__state > strong { font-size: 15px; }
+.app-container-p .swiper-slide[data-phone-slide="ai_scores"] .ai-score-panel__state > span { font-size: 14px; }

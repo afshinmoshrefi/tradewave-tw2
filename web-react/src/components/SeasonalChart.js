@@ -89,8 +89,14 @@ const SeasonalChart = (props) => {
     const draggingRef = useRef(false);
     const oppDivRef = useRef([0, 0, 0, 0, 0]);
     const boxIndexRef = useRef({ x0: 0, x1: 0 });
+    // Phones only: nothing to mark until a chart is drawn, so the always-on window is not
+    // placed (and, see oppDivStyle, not shown) while there is no chart data.
+    const hasTrendData = Array.isArray(props.chartData) && props.chartData.length > 0;
+    const hasTrendDataRef = useRef(hasTrendData);
+    hasTrendDataRef.current = hasTrendData;
     const placeOverlayFromChart = () => {
         if (!overlayAlwaysOn || draggingRef.current) return;
+        if (!hasTrendDataRef.current) return;
         const chart = chartRef.current;
         const xs = chart?.scales?.x;
         const area = chart?.chartArea;
@@ -572,6 +578,10 @@ const SeasonalChart = (props) => {
         right: oppDivLTWH[4],
         backgroundColor: oppDivBackgroundColor,
     };
+    // Phones: a window with no width has not been placed. Its drag handles reach outside
+    // it, so at 0,0 they showed as a sliver on the edge of the neighbouring page. Hide it
+    // until it is placed. (visibility, not display: placement needs its offsetParent.)
+    if (overlayAlwaysOn && (!hasTrendData || !(oppDivLTWH[2] > 0))) oppDivStyle.visibility = 'hidden';
 
     const handleExport = () => {
         props.SetShowWatermark(true);
