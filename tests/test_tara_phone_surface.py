@@ -601,3 +601,16 @@ def test_desktop_guide_claim_becomes_an_open_link():
     assert out == 'MFE is the best point. <a href="#" data-action="open-mfemae-popup">Open the MFE/MAE guide</a>'
     assert chatbot.guide_link_words('Sharpe. I just opened the Sharpe Ratio guide for you.') == 'Sharpe.'
     assert chatbot.guide_link_words('No guide words here.') == 'No guide words here.'
+
+
+def test_guide_topic_question_gets_one_open_link():
+    link = '<a href="#" data-action="open-mfemae-popup">Open the MFE/MAE guide</a>'
+    out = chatbot.add_guide_link('is AAPL seasonal in December and what is its MFE?', 'Yes.')
+    assert out == 'Yes.<br><br>' + link
+    # An answer that already has a guide link gets no second one.
+    assert chatbot.add_guide_link('what is MFE?', 'x ' + link) == 'x ' + link
+    # Format-A answers keep their parts contract; no topic word means no link.
+    assert chatbot.add_guide_link('what is MFE?', 'x', {'lead': 'x'}) == 'x'
+    assert chatbot.add_guide_link("what's best today?", 'x') == 'x'
+    # "same" does not contain the word "mae".
+    assert chatbot.add_guide_link('is it the same window?', 'x') == 'x'

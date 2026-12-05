@@ -160,6 +160,41 @@ _HIDDEN_GUIDE_SPAN_RE = re.compile(
 _REOPEN_LINK_TEXT_RE = re.compile(r"\[\s*reopen guide\s*\]", re.I)
 
 
+# The app used to open a guide by itself when the QUESTION named its topic. Guides now
+# open only on a click (owner 2026-12-05), so such an answer gets the guide's link
+# instead. First match wins; same keywords the app used (Chatbot.js, before 2026-12-05).
+_GUIDE_KEYWORDS = (
+    (('getting started', 'new here', "i'm new", 'i am new', 'teach me', 'how do i use', 'walk me through', 'where do i start'), 'open-gettingstarted-popup', 'Getting Started'),
+    (('sharpe', 'risk adjusted', 'risk-adjusted'), 'open-sharpe-popup', 'Sharpe Ratio'),
+    (('trend score', 'trend long', 'trend short'), 'open-trend-popup', 'Trend Score'),
+    (('mfe', 'mae', 'maximum favorable', 'maximum adverse', 'excursion', 'drawdown'), 'open-mfemae-popup', 'MFE/MAE'),
+    (('seasonality', 'what is a seasonal pattern', 'what are seasonal patterns', 'what is seasonal', 'how seasonal'), 'open-seasonal-popup', 'Seasonal Patterns'),
+    (('trend chart',), 'open-trendchart-popup', 'Trend Chart'),
+    (('bar chart', 'green bars', 'red bars', 'gain loss chart', 'gain-loss chart'), 'open-barchart-popup', 'Bar Chart'),
+    (('projection', 'dashed golden', 'projected price'), 'open-projection-popup', 'Projection'),
+    (('pe cycle', 'presidential election', 'election cycle', 'midterm', 'pe+1', 'pe+2', 'pe+3'), 'open-pecycle-popup', 'PE Cycle'),
+    (('twr', 'tradewave ratio'), 'open-twr-popup', 'TWR'),
+    (('watchlist', 'watch list'), 'open-watchlist-popup', 'Watchlist'),
+    (('opportunity table', 'opp table', 'how to read the table'), 'open-opptable-popup', 'Opportunity Table'),
+    (('days out', 'holding period', 'how long to hold'), 'open-daysout-popup', 'Patterns Days and Dates'),
+    (('years setting', 'data depth', 'lookback', 'how far back'), 'open-years-popup', 'Years'),
+    (('filter syntax', 'how to filter', 'advanced filter', 'filter the table'), 'open-filtering-popup', 'Filtering'),
+    (('ai score', 'ai column', 'win prob', 'predicted return', 'pmfe', 'predicted mfe', 'ml score', 'machine learning'), 'open-aiscores-popup', 'AI Scores'),
+)
+_GUIDE_LINK_PRESENT_RE = re.compile(r'<a\b[^>]*\bdata-action="open-[a-z]+-popup"', re.I)
+
+
+def add_guide_link(question, reply, reply_parts=None):
+    """Add one click-to-open guide link when the question names a guide's topic."""
+    if reply_parts or not isinstance(reply, str) or not reply or _GUIDE_LINK_PRESENT_RE.search(reply):
+        return reply
+    q = ' %s ' % re.sub(r'[^a-z0-9+\' -]+', ' ', str(question or '').lower())
+    for words, action, name in _GUIDE_KEYWORDS:
+        if any(re.search(r'(?<![a-z])%s(?![a-z])' % re.escape(w), q) for w in words):
+            return reply + '<br><br><a href="#" data-action="%s">Open the %s guide</a>' % (action, name)
+    return reply
+
+
 def guide_link_words(reply):
     """Turn "I opened the X guide" wording into an "Open the X guide" link."""
     if not isinstance(reply, str) or 'guide' not in reply:
@@ -1643,6 +1678,9 @@ def _finalize_chat_response(user_id, turn_id, question, reply, wave_viewer,
     # Guides never open by themselves (owner 2026-12-05): an old-style "I just opened
     # the X guide for you. [reopen guide]" becomes one "Open the X guide" link.
     reply = guide_link_words(reply)
+    # Like the app's old keyword match: an answer that changed the screen gets no link.
+    if not actions and not phone_page:
+        reply = add_guide_link(question, reply, reply_parts)
     # Every answer leaves through here, so this is where an advice-shaped question is
     # guaranteed its required disclaimer whichever path produced the reply.
     reply = normalize_reply_markup(reply)

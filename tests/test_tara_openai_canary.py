@@ -573,11 +573,13 @@ def test_chat_route_retries_luna_when_haiku_fails(monkeypatch, caplog):
         response = chatbot_module.chat.__wrapped__()
 
     payload = response.get_json()
-    assert payload["reply"] == "Luna recovered the turn."
+    # The question names the Sharpe ratio, so a click-to-open guide link follows the answer.
+    assert payload["reply"].startswith("Luna recovered the turn.")
     assert payload["actions"] == []
     assert len(payload["turn_id"]) == 32
     assert isinstance(payload["suggestions"], list)
-    assert seen == {"provider": "openai_fallback", "response": "Luna recovered the turn."}
+    assert seen["provider"] == "openai_fallback"
+    assert seen["response"].startswith("Luna recovered the turn.")
     assert "primary_provider=anthropic" in caplog.text
     assert "primary_model=claude-haiku-5-5" in caplog.text
     assert "fallback_model=gpt-5.6-luna" in caplog.text
