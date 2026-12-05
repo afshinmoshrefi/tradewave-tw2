@@ -28,7 +28,7 @@ import { rightResizeDays } from './trendRightResize'
 const TREND_DRAG_ACCENT = 'rgba(0, 220, 255, 0.9)';
 // How far each phone drag handle reaches outside the window edge (px), so a finger
 // that lands just outside a narrow window still grabs the edge.
-const PHONE_EDGE_REACH = 30;
+const PHONE_EDGE_REACH = 22;
 const SeasonalChart = (props) => {
 
     const currentYear = new Date().getFullYear().toString();
@@ -87,6 +87,43 @@ const SeasonalChart = (props) => {
     // annotation enter/leave logic ignores) - unreliable on real phones (owner 2026-12-05).
     const overlayAlwaysOn = !!rdd.isMobile;
     const draggingRef = useRef(false);
+    const lastTouchAtRef = useRef(0);
+
+    // Phones: one-tap Undo for the last drag (2026-12-05). The snapshot is the view
+    // before the drag; restoring it uses the same setters the drag used.
+    const latestViewRef = useRef({});
+    latestViewRef.current = {
+        startDate: props.startDate,
+        daysOut: props.daysOut,
+        trendChartStartDate: props.trendChartStartDate,
+        PEselected: props.PEselected,
+    };
+    const [undoSnap, SetUndoSnap] = useState(null);
+    const rememberForUndo = () => {
+        if (overlayAlwaysOn) SetUndoSnap({ ...latestViewRef.current, at: Date.now() });
+    };
+    useEffect(() => {
+        if (!undoSnap) return undefined;
+        const t = setTimeout(() => SetUndoSnap(null), 8000);
+        return () => clearTimeout(t);
+    }, [undoSnap]);
+    const applyUndo = () => {
+        const snap = undoSnap;
+        if (!snap) return;
+        SetUndoSnap(null);
+        unstable_batchedUpdates(() => {
+            props.SetStartDate(snap.startDate);
+            props.SetDaysOut(snap.daysOut);
+            props.SetTrendChartStartDate(trendChartStartDateFor(snap.startDate));
+            if (snap.PEselected && snap.PEselected !== props.PEselected) props.SetPEselected(snap.PEselected);
+            props.SetMonthsAndQtrs('Months & Qtrs');
+            props.SetRowIndexClicked(-1);
+            const chartData = props.consolidatedSeasonalData;
+            if (!chartData || chartData.length === 0 || snap.startDate < chartData[0][0]) {
+                props.SetConsolidatedSeasonalData([]);
+            }
+        });
+    };
     const oppDivRef = useRef([0, 0, 0, 0, 0]);
     const boxIndexRef = useRef({ x0: 0, x1: 0 });
     // Phones only: nothing to mark until a chart is drawn, so the always-on window is not
@@ -582,6 +619,10 @@ const SeasonalChart = (props) => {
     // it, so at 0,0 they showed as a sliver on the edge of the neighbouring page. Hide it
     // until it is placed. (visibility, not display: placement needs its offsetParent.)
     if (overlayAlwaysOn && (!hasTrendData || !(oppDivLTWH[2] > 0))) oppDivStyle.visibility = 'hidden';
+    // Each phone handle covers PHONE_EDGE_REACH px outside its edge and up to the same
+    // inside it, never past the middle of a narrow window, so the two never overlap and
+    // the rest of the window swipes pages like any other part of the chart.
+    const phoneGripWidth = PHONE_EDGE_REACH + Math.max(8, Math.min(PHONE_EDGE_REACH, (oppDivLTWH[2] || 0) / 2));
 
     const handleExport = () => {
         props.SetShowWatermark(true);
@@ -596,6 +637,37 @@ const SeasonalChart = (props) => {
         let width = oppDivLTWH[2];
         let resizeStartWidth = width;
         let x = 0;
+        // Phones: a touch on a handle becomes a drag only after a clear sideways move.
+        // A tap, a vertical scroll or a long press changes nothing (2026-12-05 audit:
+        // taps moved the start date and swipes rewrote the window).
+        const gesture = { startX: 0, startY: 0, active: false };
+        const DRAG_START_PX = 6;
+        const pointOf = (event) => (event.touches && event.touches[0]) || (event.changedTouches && event.changedTouches[0]) || event;
+        const isCompatMouse = (event) => event.type.startsWith('mouse') && Date.now() - lastTouchAtRef.current < 800;
+        // Returns true when this move should resize; false while still under the threshold.
+        const gestureMoves = (event) => {
+            if (gesture.active) return true;
+            const p = pointOf(event);
+            const dx = p.clientX - gesture.startX;
+            const dy = p.clientY - gesture.startY;
+            if (Math.abs(dx) < DRAG_START_PX && Math.abs(dy) < DRAG_START_PX) return false;
+            if (Math.abs(dy) > Math.abs(dx)) { abandonGesture(); return false; }
+            gesture.active = true;
+            x = gesture.startX;
+            return true;
+        };
+        // Put the window back exactly as it was, with no state change.
+        const restoreWindow = () => {
+            width = resizeStartWidth;
+            resizeableEle.style.width = `${resizeStartWidth}px`;
+            resizeableEle.style.left = `${oppDivLTWH[0]}px`;
+            resizeableEle.style.right = '';
+        };
+        const abandonGesture = () => {
+            detachGesture();
+            restoreWindow();
+            if (rdd.isMobile && props.swiper) props.swiper.enabled = true;
+        };
 
         // Validate resize operations to ensure they stay within bounds
         const isValidResizeOperation = (newWidth) => {
@@ -610,13 +682,18 @@ const SeasonalChart = (props) => {
                 Math.min(maxDaysOut * activePPDRef.current, newWidth));
         };
 
+        // Phones: the window is always shown and only its handles drag, so the compat
+        // mouseenter/mouseleave a tap produces must not switch page swiping off or
+        // blank the window (it made the window blink and trapped the swipe).
         const onMouseEnter = () => {
             if (debug_events) console.log('event:onMouseEnter:');
+            if (overlayAlwaysOn) return;
             props.swiper.enabled = false;
         };
 
         const onMouseLeave = () => {
             if (debug_events) console.log('event:onMouseLeave:');
+            if (overlayAlwaysOn) return;
             if (rdd.isIOS) {
                 SetOppDivLTWH([0, 0, 0, 0, 0]);
             }
@@ -625,6 +702,7 @@ const SeasonalChart = (props) => {
 
         const onMouseMoveRightResize = (event) => {
             if (debug_events) console.log('event:onMouseMoveRightResize:', event.type);
+            if (!gestureMoves(event)) return;
             let cx = 0;
             if (event.type === "touchstart" || event.type === "touchmove") cx = event.touches[0].clientX;
             else cx = event.clientX;
@@ -657,6 +735,7 @@ const SeasonalChart = (props) => {
                 resizeableEle.style.width = `${exactWidth}px`;
 
                 // Update app state with the new daysOut (one render, like the left edge).
+                rememberForUndo();
                 unstable_batchedUpdates(() => {
                     props.SetDaysOut(days);
                     props.SetRowIndexClicked(-1);
@@ -690,16 +769,11 @@ const SeasonalChart = (props) => {
 
         // The browser took the touch (scroll, system gesture): abandon the drag and put
         // the window back where the data says it is.
-        const onTouchCancel = () => {
-            detachGesture();
-            width = resizeStartWidth;
-            resizeableEle.style.width = `${width}px`;
-            SetOppDivLTWH([0, 0, 0, 0, 0]);
-            if (rdd.isMobile && props.swiper) props.swiper.enabled = true;
-        };
+        const onTouchCancel = () => abandonGesture();
 
         const onMouseUpRightResize = (event) => {
             if (debug_events) console.log('event:onMouseUpRightResize:', event.type);
+            if (!gesture.active) { abandonGesture(); return; }
             detachGesture();
 
             // Get actual width without rounding
@@ -735,6 +809,13 @@ const SeasonalChart = (props) => {
 
         const onMouseDownRightResize = (event) => {
             if (debug_events) console.log('event:onMouseDownRightResize:', event.type);
+            if (isCompatMouse(event)) return;
+            if (event.type === 'touchstart') lastTouchAtRef.current = Date.now();
+            const start = pointOf(event);
+            gesture.startX = start.clientX;
+            gesture.startY = start.clientY;
+            // Desktop mouse drags start at once, as before.
+            gesture.active = !event.type.startsWith('touch');
             let cx = 0;
             if (event.type === "touchstart" || event.type === "touchmove") cx = event.touches[0].clientX;
             else cx = event.clientX;
@@ -757,6 +838,7 @@ const SeasonalChart = (props) => {
 
         const onMouseMoveLeftResize = (event) => {
             if (debug_events) console.log('event:onMouseMoveLeftResize:', event.type);
+            if (!gestureMoves(event)) return;
             let cx = 0;
             if (event.type === "touchstart" || event.type === "touchmove") cx = event.touches[0].clientX;
             else cx = event.clientX;
@@ -794,6 +876,7 @@ const SeasonalChart = (props) => {
 
         const onMouseUpLeftResize = (event) => {
             if (debug_events) console.log('event:onMouseUpLeftResize:', event.type);
+            if (!gesture.active) { abandonGesture(); return; }
             detachGesture();
 
             // Get exact values
@@ -918,6 +1001,7 @@ const SeasonalChart = (props) => {
                 }
 
 
+                if (daysChanged) rememberForUndo();
                 if (daysChanged) unstable_batchedUpdates(() => {
                     // One render for the whole move (owner 2026-12-03): a native mouse-up
                     // is not batched, so start date and days used to render separately and
@@ -959,6 +1043,13 @@ const SeasonalChart = (props) => {
 
         const onMouseDownLeftResize = (event) => {
             if (debug_events) console.log('event:onMouseDownLeftResize:', event.type);
+            if (isCompatMouse(event)) return;
+            if (event.type === 'touchstart') lastTouchAtRef.current = Date.now();
+            const start = pointOf(event);
+            gesture.startX = start.clientX;
+            gesture.startY = start.clientY;
+            // Desktop mouse drags start at once, as before.
+            gesture.active = !event.type.startsWith('touch');
             let cx = 0;
             if (event.type === "touchstart" || event.type === "touchmove") cx = event.touches[0].clientX;
             else cx = event.clientX;
@@ -997,6 +1088,7 @@ const SeasonalChart = (props) => {
         }
 
         return () => {
+            detachGesture();
             if (resizeableEle) {
                 resizeableEle.removeEventListener("mouseenter", onMouseEnter);
                 resizeableEle.removeEventListener("mouseleave", onMouseLeave);
@@ -1121,16 +1213,16 @@ const SeasonalChart = (props) => {
 
             {/* these divs are for interactive resizing of the opp windows */}
             {/* noselect: a drag that starts a text selection turns the next drag into a native drag-and-drop with no mouseup */}
-            <div ref={ref} className="seasonal-opp noselect swiper-no-swiping" style={oppDivStyle} >
+            <div ref={ref} className={overlayAlwaysOn ? "seasonal-opp seasonal-opp--phone noselect" : "seasonal-opp noselect swiper-no-swiping"} style={oppDivStyle} >
                 <Tippy disabled={!props.tooltipSW} placement="top-start" content={
                     <div theme="tw">{resizeTooltips.left}</div>
                 }>
                     <div
                         ref={refLeft}
                         className="seasonal-opp-left-resizer swiper-no-swiping"
-                        style={overlayAlwaysOn ? { width: `calc(50% + ${PHONE_EDGE_REACH}px)`, left: -PHONE_EDGE_REACH } : { width: resizerWidth }}
+                        style={overlayAlwaysOn ? { width: phoneGripWidth, left: -PHONE_EDGE_REACH } : { width: resizerWidth }}
                         aria-label="Change the wave start date"
-                    >{overlayAlwaysOn && <span className="trend-grip trend-grip--left" aria-hidden="true" />}</div>
+                    >{overlayAlwaysOn && <span className="trend-grip" style={{ left: PHONE_EDGE_REACH - 4 }} aria-hidden="true" />}</div>
                 </Tippy>
                 <Tippy disabled={!props.tooltipSW} placement="top-end" content={
                     <div theme="tw">{resizeTooltips.right}</div>
@@ -1138,9 +1230,9 @@ const SeasonalChart = (props) => {
                     <div
                         ref={refRight}
                         className="seasonal-opp-right-resizer swiper-no-swiping"
-                        style={overlayAlwaysOn ? { width: `calc(50% + ${PHONE_EDGE_REACH}px)`, right: -PHONE_EDGE_REACH } : { width: resizerWidth }}
+                        style={overlayAlwaysOn ? { width: phoneGripWidth, right: -PHONE_EDGE_REACH } : { width: resizerWidth }}
                         aria-label="Change the wave length in days"
-                    >{overlayAlwaysOn && <span className="trend-grip trend-grip--right" aria-hidden="true" />}</div>
+                    >{overlayAlwaysOn && <span className="trend-grip" style={{ right: PHONE_EDGE_REACH - 4 }} aria-hidden="true" />}</div>
                 </Tippy>
             </div>
 
@@ -1282,7 +1374,9 @@ const SeasonalChart = (props) => {
                     <div className="seasonal-linechart" style={{ height: chartHeight, backgroundColor: UIcolors(loggedinUser, props.UITheme)['background_seasonal_chart'], borderLeft: '1px solid ' + tc.border }}>
                         {/* Zero-height anchor: the linechart must stay unpositioned, or the canvas
                             paints over the absolute .seasonal-opp drag overlay and eats its touches. */}
-                        {rdd.isMobile && <div className="trend-drag-hint-anchor"><div className="trend-drag-hint" aria-hidden="true">&#8596; Drag the handles to change the dates</div></div>}
+                        {rdd.isMobile && <div className="trend-drag-hint-anchor">{undoSnap
+                            ? <button type="button" className="trend-drag-hint trend-drag-undo" onClick={applyUndo}>Undo Change</button>
+                            : <div className="trend-drag-hint" aria-hidden="true">&#8596; Drag the handles to change the dates</div>}</div>}
                         <Line ref={chartRef} data={data} options={options} plugins={[watermarkPlugin, overlayPlacementPlugin]} />
                     </div>
                     <SeasonalChartStats height={statsHeight} width={statsWidth} {...props} />

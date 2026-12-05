@@ -109,7 +109,18 @@
   pointer-events: none;
 }
 /* The resizers reach 30px outside the window; put each bar on the real edge. */
-.trend-grip--left { left: 26px; }
-.trend-grip--right { right: 26px; }
-/* The browser must not claim a handle drag as a scroll or zoom. */
+/* The browser must not claim a handle drag as a scroll or zoom. On phones only the
+   handles are drag zones; the window body passes swipes to the page carousel. */
 .seasonal-opp, .seasonal-opp-left-resizer, .seasonal-opp-right-resizer { touch-action: none; }
+.seasonal-opp--phone { touch-action: pan-y; }
+.seasonal-opp--phone .seasonal-opp-left-resizer,
+.seasonal-opp--phone .seasonal-opp-right-resizer { touch-action: none; }
+.trend-drag-undo {
+  pointer-events: auto;
+  min-height: 32px;
+  padding: 4px 14px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
