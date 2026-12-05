@@ -31,7 +31,7 @@ export const patternSummary = ({ symbol, startDate, daysOut, stats }) => {
   const years = winners + losers;
   const medianText = `${median > 0 ? '+' : ''}${median.toFixed(2)}%`;
   return {
-    text: `${range} ${direction}: ${winners} of ${years} years, median ${medianText}`,
+    text: `${range} ${direction}: ${winners} of ${years} yrs, median ${medianText}`,
     spoken: `${symbol} ${direction} pattern ${label(start)} to ${label(end)} finished in its direction in ${winners} of ${years} past years. Median result ${medianText}.`,
   };
 };

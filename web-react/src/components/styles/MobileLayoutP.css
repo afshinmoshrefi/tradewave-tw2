@@ -166,3 +166,4 @@
   text-overflow: ellipsis;
   max-width: calc(100% - 96px);
 }
+@media (max-width: 360px) { .p-pattern-summary { font-size: 10px; } }
