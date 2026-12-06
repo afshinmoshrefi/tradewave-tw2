@@ -663,6 +663,7 @@ const SeasonalChart = (props) => {
     // Desktop hover inside the window: show the date under the mouse. On the left and
     // right edges show the window's own start and end dates. Hidden while a drag is on.
     const onOverlayHover = (event) => {
+        if (draggingRef.current) return; // the drag shows its own live date
         const chart = chartRef.current;
         const box = ref.current;
         if (overlayAlwaysOn || !chart || !box || !chart.scales || !chart.scales.x || event.buttons) {
@@ -776,6 +777,16 @@ const SeasonalChart = (props) => {
             // Calculate new width and apply constraints
             width = clampRightResizeWidth(width + dx);
             resizeableEle.style.width = `${width}px`;
+
+            const span = highlightSpanRef.current;
+            const liveDays = rightResizeDays({
+                daysOut: props.daysOut,
+                deltaDays: (width - resizeStartWidth) / activePPDRef.current,
+                visibleDays: span.endPastChart ? span.visibleDays : undefined,
+                minDays: minDaysOut,
+                maxDays: maxDaysOut,
+            });
+            showDragTag(event, 'End ' + trendHoverDate(incrementDate(props.startDate, liveDays - 1)), true);
         };
 
         const onMouseUpRightResizeOperations = (days) => {
@@ -838,6 +849,7 @@ const SeasonalChart = (props) => {
             if (debug_events) console.log('event:onMouseUpRightResize:', event.type);
             if (!gesture.active) { abandonGesture(); return; }
             detachGesture();
+            SetHoverTag(null);
             cancelPhoneJump();
 
             // Get actual width without rounding
@@ -919,6 +931,14 @@ const SeasonalChart = (props) => {
                 width = newWidth;
                 resizeableEle.style.width = `${width}px`;
             }
+
+            // Same math as mouse-up: the right edge stays fixed.
+            const daysChg = Math.round((oppDivLTWH[0] - parseFloat(styles.left || 0)) / activePPDRef.current);
+            const fixedEnd = incrementDate(props.startDate, props.daysOut - 1);
+            const maxStart = incrementDate(fixedEnd, -(minDaysOut - 1));
+            let liveStart = incrementDate(props.startDate, -daysChg);
+            if (liveStart > maxStart) liveStart = maxStart;
+            showDragTag(event, 'Start ' + trendHoverDate(liveStart), false);
         };
 
 
@@ -935,6 +955,14 @@ const SeasonalChart = (props) => {
 
         const isPE = (sy) => typeof sy === 'string' && sy.startsWith('pe');
 
+        // Desktop drag: show the live Start or End date at the moving edge.
+        const showDragTag = (event, text, atRight) => {
+            if (overlayAlwaysOn) return;
+            const b = resizeableEle.getBoundingClientRect();
+            const y = pointOf(event).clientY - b.top;
+            SetHoverTag({ text, x: atRight ? b.width : 0, y: y > 34 ? y - 30 : y + 18 });
+        };
+
 
 
 
@@ -943,6 +971,7 @@ const SeasonalChart = (props) => {
             if (debug_events) console.log('event:onMouseUpLeftResize:', event.type);
             if (!gesture.active) { abandonGesture(); return; }
             detachGesture();
+            SetHoverTag(null);
             cancelPhoneJump();
 
             // Get exact values
@@ -1289,7 +1318,7 @@ const SeasonalChart = (props) => {
             {/* noselect: a drag that starts a text selection turns the next drag into a native drag-and-drop with no mouseup */}
             <div ref={ref} className={overlayAlwaysOn ? "seasonal-opp seasonal-opp--phone noselect" : "seasonal-opp noselect swiper-no-swiping"} style={oppDivStyle}
                 onMouseMove={overlayAlwaysOn ? undefined : onOverlayHover}
-                onMouseLeave={overlayAlwaysOn ? undefined : () => SetHoverTag(null)}
+                onMouseLeave={overlayAlwaysOn ? undefined : () => { if (!draggingRef.current) SetHoverTag(null); }}
                 onMouseDown={overlayAlwaysOn ? undefined : () => SetHoverTag(null)} >
                 {hoverTag && !overlayAlwaysOn && <div className="trend-hover-date" style={{ left: hoverTag.x, top: hoverTag.y }} aria-hidden="true">{hoverTag.text}</div>}
                 <Tippy disabled={!props.tooltipSW} placement="top-start" content={
