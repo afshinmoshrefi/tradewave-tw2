@@ -60,6 +60,9 @@ def engine():
         '_analytics_key': lambda key: key,
         '_analytics_registry': lambda: SimpleNamespace(get=lambda year: None),
         '_analytics_lock_today': lambda: datetime.date(2026,9,7),
+        # Frozen-release entry-date limit: the live release in this harness has none.
+        '_analytics_date_past_limit': lambda *a, **k: False,
+        '_date_not_available_response': lambda *a, **k: pytest.fail('no limit in the live release'),
         'num_years_in_df': lambda data: data.date.str[:4].nunique(),
         'inc_date_day': inc_day, 'inc_date_year': inc_year,
         'custom_year_filter': lambda year, pe, *args: year % 4 == int(pe[-1]),

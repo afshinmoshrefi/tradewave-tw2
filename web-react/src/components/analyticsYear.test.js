@@ -141,3 +141,87 @@ describe('getAnalyticsTodayDate uses one clock (New York) for year, month and da
     expect(getAnalyticsTodayDate(now)).toBe('2027-01-01');
   });
 });
+
+describe('frozen release entry-date limit', () => {
+  // eslint-disable-next-line global-require
+  const ay = require('./analyticsYear');
+  // eslint-disable-next-line global-require
+  const { monthsOptionsList, monthsOptionsListS } = require('./Common');
+  const info = {
+    available_years: [2026, 2027],
+    default_year: 2026,
+    releases: [
+      { year: 2026, release_id: 'tw2026-live', last_entry_date: null },
+      { year: 2027, release_id: 'tw2027-x', last_entry_date: '2027-12-02' },
+    ],
+  };
+  const days = (n) => Array.from({ length: n }, (_, i) => ({ id: i + 1, value: String(i + 1), label: String(i + 1) }));
+
+  afterEach(() => ay.setActiveAnalyticsLastEntryDate(null));
+
+  test('the limit comes from /AnalyticsYears, never from code', () => {
+    expect(ay.lastEntryDateForYear(info, 2027)).toBe('2027-12-02');
+    expect(ay.lastEntryDateForYear(info, 2026)).toBeNull();
+    expect(ay.lastEntryDateForYear(null, 2027)).toBeNull();
+    expect(ay.lastEntryDateForYear({ available_years: [2027] }, 2027)).toBeNull();
+  });
+
+  test('December day list stops at the last valid day; other months and live years are untouched', () => {
+    expect(ay.filterDaysOfMonthList(days(31), 12, 2027, '2027-12-02').map((d) => d.id)).toEqual([1, 2]);
+    expect(ay.filterDaysOfMonthList(days(30), 11, 2027, '2027-12-02')).toHaveLength(30);
+    expect(ay.filterDaysOfMonthList(days(31), 12, 2026, null)).toHaveLength(31);
+    ay.setActiveAnalyticsLastEntryDate('2027-12-02');                       // module default
+    expect(ay.filterDaysOfMonthList(days(31), 12, 2027)).toHaveLength(2);
+  });
+
+  test('month list drops only months that are entirely invalid (offset select ids respected)', () => {
+    const cut = (list, limit) => ay.filterMonthsOptionsList(list, 2027, limit).map((m) => m.value);
+    expect(cut(monthsOptionsList, '2027-12-02')).toContain('December');     // Dec 1 and 2 are valid
+    expect(cut(monthsOptionsList, '2027-11-30')).not.toContain('December');
+    expect(cut(monthsOptionsList, '2027-11-30')).toContain('November');
+    expect(cut(monthsOptionsListS, '2027-10-15')).toEqual(monthsOptionsListS.slice(0, 10).map((m) => m.value));
+    expect(ay.filterMonthsOptionsList(monthsOptionsList, 2026, null)).toBe(monthsOptionsList);
+  });
+
+  test('opening or switching to 2027 on 2026-12-07 lands on 2027-12-02', () => {
+    const view = ay.clampViewToAnalyticsLimit({
+      startDate: '2027-12-07', trendChartStartDate: '2027-11-23', tableYear: 2027,
+      tableMonthNumber: 12, tableDay: 7, gapDays: 14, limit: '2027-12-02',
+    });
+    expect(view).toEqual({
+      changed: true, startDate: '2027-12-02', trendChartStartDate: '2027-11-18', tableMonthNumber: 12, tableDay: 2,
+    });
+    const fine = ay.clampViewToAnalyticsLimit({
+      startDate: '2027-07-15', trendChartStartDate: '2027-07-01', tableYear: 2027,
+      tableMonthNumber: 7, tableDay: 15, gapDays: 14, limit: '2027-12-02',
+    });
+    expect(fine.changed).toBe(false);
+    const live = ay.clampViewToAnalyticsLimit({
+      startDate: '2026-12-20', trendChartStartDate: '2026-12-06', tableYear: 2026,
+      tableMonthNumber: 12, tableDay: 20, gapDays: 14, limit: null,
+    });
+    expect(live.changed).toBe(false);
+  });
+
+  test('a year switch shifts then clamps (link, arrows and input clamp the same way)', () => {
+    const shifted = ay.shiftDateByYears('2026-12-20', 2026, 2027);
+    expect(ay.isPastAnalyticsLimit(shifted, ay.lastEntryDateForYear(info, 2027))).toBe(true);
+    expect(ay.clampDateToAnalyticsLimit(shifted, '2027-12-02')).toBe('2027-12-02');
+    expect(ay.clampDateToAnalyticsLimit('2027-12-02', '2027-12-02')).toBe('2027-12-02');
+    expect(ay.clampDateToAnalyticsLimit('2027-12-20', null)).toBe('2027-12-20');
+  });
+
+  test('chart date clamp keeps the trend start paired with the opportunity start', () => {
+    ay.setActiveAnalyticsLastEntryDate('2027-12-02');
+    expect(ay.clampDateToAnalyticsLimit('2027-12-20')).toBe('2027-12-02');
+    expect(ay.clampTrendStartToAnalyticsLimit('2027-12-06', 14)).toBe('2027-11-18'); // 2027-12-20 - 14
+    expect(ay.clampTrendStartToAnalyticsLimit('2027-11-18', 14)).toBe('2027-11-18'); // 2027-12-02 - 14
+    expect(ay.clampTrendStartToAnalyticsLimit('2027-07-01', 14)).toBe('2027-07-01');
+  });
+
+  test('the note is short and has no em dash', () => {
+    const text = ay.analyticsLimitNoteText(2027, '2027-12-02');
+    expect(text).toBe('The 2027 analytics year has opportunities through December 2, 2027. Showing December 2, 2027.');
+    expect(text).not.toMatch(/—/);
+  });
+});

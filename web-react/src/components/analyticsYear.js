@@ -134,3 +134,112 @@ export const isStaleAnalyticsResponse = (requestedYear, res) => {
     ? res.headers.get('X-TW-Analytics-Year') : null;
   return Boolean(echoed) && Number(echoed) !== Number(requestedYear);
 };
+
+// ---------------------------------------------------------------------------------------
+// Frozen release entry-date limit (owner rule 2026-12-07). A frozen release can only offer
+// an opportunity whose most recent historical sample had already happened at its price
+// cutoff: last valid entry date = price_cutoff + 1 year - 1 day (2027 release: 2027-12-02),
+// the same in consecutive and PE mode. /AnalyticsYears reports it per release as
+// `last_entry_date` (null = no limit, e.g. the live release), so nothing is hardcoded here.
+// The server rejects later dates (400 date_not_available_in_release); the viewer never
+// offers or moves to them.
+// ---------------------------------------------------------------------------------------
+export const DATE_NOT_AVAILABLE_IN_RELEASE = 'date_not_available_in_release';
+
+let activeLastEntryDate = null;
+
+const isIsoDate = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value);
+
+export const lastEntryDateForYear = (info, year) => {
+  if (!info || !Array.isArray(info.releases) || !year) return null;
+  const release = info.releases.find((r) => Number(r.year) === Number(year));
+  return release && isIsoDate(release.last_entry_date) ? release.last_entry_date.substring(0, 10) : null;
+};
+
+export const setActiveAnalyticsLastEntryDate = (date) => {
+  activeLastEntryDate = isIsoDate(date) ? date.substring(0, 10) : null;
+};
+export const getActiveAnalyticsLastEntryDate = () => activeLastEntryDate;
+
+export const isPastAnalyticsLimit = (date, limit = activeLastEntryDate) =>
+  Boolean(limit) && isIsoDate(date) && date.substring(0, 10) > limit;
+
+// The date itself when allowed, otherwise the release's last valid entry date.
+export const clampDateToAnalyticsLimit = (date, limit = activeLastEntryDate) =>
+  (isPastAnalyticsLimit(date, limit) ? limit : date);
+
+const pad2 = (n) => (Number(n) < 10 ? '0' : '') + Number(n);
+
+// Opportunity-table day list for one month: drop days past the limit.
+// list items are { id, value, label } with the day number as id.
+export const filterDaysOfMonthList = (list, monthNumber, year, limit = activeLastEntryDate) => {
+  if (!Array.isArray(list) || !limit || !year || !monthNumber) return list;
+  const prefix = `${year}-${pad2(monthNumber)}-`;
+  return list.filter((item) => !isPastAnalyticsLimit(prefix + pad2(item.id), limit));
+};
+
+// Month list (Common.monthsOptionsList shape; the month comes from range[0] 'MM-DD' because
+// those ids are offset by one): drop months that are entirely past the limit (their first
+// day is already past it).
+export const filterMonthsOptionsList = (list, year, limit = activeLastEntryDate) => {
+  if (!Array.isArray(list) || !limit || !year) return list;
+  return list.filter((item) => {
+    const first = item && Array.isArray(item.range) && /^\d{2}-\d{2}$/.test(item.range[0]) ? item.range[0] : null;
+    return !first || !isPastAnalyticsLimit(`${year}-${first}`, limit);
+  });
+};
+
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August',
+  'September', 'October', 'November', 'December'];
+
+export const formatLimitDate = (date) => {
+  if (!isIsoDate(date)) return String(date || '');
+  return `${MONTH_NAMES[Number(date.substring(5, 7)) - 1]} ${Number(date.substring(8, 10))}, ${date.substring(0, 4)}`;
+};
+
+// One short sentence for the viewer's note. No em dashes (house rule).
+export const analyticsLimitNoteText = (year, limit) =>
+  `The ${year} analytics year has opportunities through ${formatLimitDate(limit)}. Showing ${formatLimitDate(limit)}.`;
+
+const addDaysIso = (date, days) => {
+  const d = new Date(Date.UTC(Number(date.substring(0, 4)), Number(date.substring(5, 7)) - 1,
+    Number(date.substring(8, 10))));
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().substring(0, 10);
+};
+
+// The trend chart starts a fixed gap before the opportunity start (startDateNudge.js keeps
+// the pair in lockstep). Its ceiling is therefore the limit minus that gap, so a clamped
+// start and a clamped trend start stay paired.
+export const clampTrendStartToAnalyticsLimit = (date, gapDays, limit = activeLastEntryDate) => {
+  if (!limit || !isIsoDate(date)) return date;
+  const ceiling = addDaysIso(limit, -Number(gapDays || 0));
+  return date.substring(0, 10) > ceiling ? ceiling : date;
+};
+
+// Opening or switching into a frozen year whose mapped dates fall past the limit: land the
+// table and the chart on the last valid date. Pure; App.js applies the result.
+export const clampViewToAnalyticsLimit = ({
+  startDate, trendChartStartDate, tableYear, tableMonthNumber, tableDay, gapDays,
+  limit = activeLastEntryDate,
+}) => {
+  const result = {
+    changed: false, startDate, trendChartStartDate, tableMonthNumber, tableDay,
+  };
+  if (!limit) return result;
+  const tableDate = `${tableYear}-${pad2(tableMonthNumber)}-${pad2(tableDay)}`;
+  if (tableYear && tableMonthNumber && tableDay && isPastAnalyticsLimit(tableDate, limit)) {
+    result.tableMonthNumber = Number(limit.substring(5, 7));
+    result.tableDay = Number(limit.substring(8, 10));
+    result.changed = true;
+  }
+  if (isPastAnalyticsLimit(startDate, limit)) {
+    result.startDate = limit;
+    result.trendChartStartDate = addDaysIso(limit, -Number(gapDays || 0));
+    result.changed = true;
+  } else if (trendChartStartDate) {
+    const trend = clampTrendStartToAnalyticsLimit(trendChartStartDate, gapDays, limit);
+    if (trend !== trendChartStartDate) { result.trendChartStartDate = trend; result.changed = true; }
+  }
+  return result;
+};

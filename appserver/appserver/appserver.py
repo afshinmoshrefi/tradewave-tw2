@@ -637,6 +637,60 @@ def _analytics_lock_today():
     return datetime.date(year, today.month, day)
 
 
+DATE_NOT_AVAILABLE_IN_RELEASE = 'date_not_available_in_release'
+
+
+def _analytics_last_entry_date(resolution=None):
+    """Last valid opportunity entry date of the resolved release (datetime.date), or None
+    when the release has no limit (live releases). Frozen releases: price_cutoff + 1 year -
+    1 day, every mode (owner rule 2026-12-07; analytics_datasets.last_entry_date)."""
+    return (resolution or _analytics()).last_entry_date
+
+
+def _analytics_date_past_limit(value, resolution=None):
+    """True when `value` ('YYYY-MM-DD' or date) is after the release's last valid entry
+    date. Unparseable values return False so the route's own validation answers them."""
+    limit = _analytics_last_entry_date(resolution)
+    if limit is None:
+        return False
+    try:
+        if not isinstance(value, datetime.date):
+            value = datetime.date.fromisoformat(str(value)[:10])
+    except (TypeError, ValueError):
+        return False
+    return value > limit
+
+
+def _filter_rows_past_limit(df, resolution=None, column='date'):
+    """Drop opportunity rows whose entry date is after the release limit. The frozen 2027
+    tree still holds Dec 3..31 rows in the N_(N-1) lookback folders (built without the
+    missing 2026 sample); they must never reach a client."""
+    limit = _analytics_last_entry_date(resolution)
+    if limit is None or df is None or df.empty or column not in df.columns:
+        return df
+    return df[df[column].astype(str).str[:10] <= limit.isoformat()]
+
+
+def _date_not_available_response(empty_payload, requested_date, resolution=None):
+    """HTTP 400 for an entry date past the frozen release's limit. Never cached."""
+    resolution = resolution or _analytics()
+    limit = resolution.last_entry_date
+    body = dict(empty_payload)
+    body.update({
+        'error': DATE_NOT_AVAILABLE_IN_RELEASE,
+        'requested_date': str(requested_date)[:10],
+        'last_valid_date': limit.isoformat() if limit else None,
+        'message': _date_not_available_message(resolution.year, limit),
+    })
+    return jsonify(body), 400
+
+
+def _date_not_available_message(year, limit):
+    return (f'The {year} analytics year has opportunities through '
+            f'{limit.isoformat() if limit else ""}. Later dates need price history '
+            f'that had not happened when the {year} data was built.')
+
+
 def _load_dataset_prices(symbol, exchange):
     """Price frame for the resolved release. LIVE releases use get_symbol_csv (which may
     download/refresh into config.csv_folder, as before). A FROZEN release reads its own
@@ -1247,6 +1301,18 @@ def OppList4(resourceID, month, day, year1, year2,day_range,oppListExpanded, app
             'message': str(exc),
         }), exc.status_code
 
+    if _analytics_date_past_limit(table_date, analytics):
+        # Same body as _date_not_available_response, spelled out so the OppList4 response
+        # contract test sees every key OppTable.js reads.
+        _limit = analytics.last_entry_date
+        return jsonify({
+            'OppList': [], 'OppActiveList': [],
+            'error': DATE_NOT_AVAILABLE_IN_RELEASE,
+            'requested_date': table_date.isoformat(),
+            'last_valid_date': _limit.isoformat(),
+            'message': _date_not_available_message(analytics.year, _limit),
+        }), 400
+
     today_date = table_date.isoformat()
     current_year = table_date.year
     # PE folder phase comes from the release. The one exception keeps the EOD warmer's
@@ -1496,6 +1562,9 @@ def OppList4(resourceID, month, day, year1, year2,day_range,oppListExpanded, app
 
         
 
+        # Frozen release: never let a row past the release limit into the table or the cache.
+        opp = _filter_rows_past_limit(opp, analytics)
+
         #----------------------------------------------------------------------------------------------------
         # filter by day range here 12/2/2023
         if day_range_n2 > 0: # second number gott to be bigger
@@ -1580,6 +1649,9 @@ def OppList4(resourceID, month, day, year1, year2,day_range,oppListExpanded, app
     # lingering in cached regular or active opportunity lists.
     opp = _drop_disabled_market_symbols(opp, resourceID)
     oppa = _drop_disabled_market_symbols(oppa, resourceID)
+    # Also on cache hits: a value cached before the release limit existed must not leak.
+    opp = _filter_rows_past_limit(opp, analytics)
+    oppa = _filter_rows_past_limit(oppa, analytics)
 
     # ------------------------------------------------------------------------
     # now we have opp llist - if symbol != '' then filter by symbol 12/4/2023
@@ -1794,6 +1866,8 @@ def OppBySymbol(resourceID, symbol, year1, year2, day_range, top_pct):
             })
 
         opp = pd.read_csv(opp_path, compression='gzip')
+        # Frozen release: rows past the release limit are not opportunities (every mode).
+        opp = _filter_rows_past_limit(opp)
 
         # filter by hold duration (daysOut) when day_range is specified
         if day_range_n2 > 0:
@@ -1818,6 +1892,7 @@ def OppBySymbol(resourceID, symbol, year1, year2, day_range, top_pct):
 
     else:
         opp = pd.DataFrame(json.loads(opp_redis))
+        opp = _filter_rows_past_limit(opp)  # a value cached before the limit existed
 
     atime, wp_userid, ipv4, country_code, zip = get_geo_from_token(token)
     ipv4 = get_remote_address()
@@ -4060,6 +4135,13 @@ def getChartData4(resourceID, date, symbol, daysOut, yrs, cut_off_year=0):
         year = date[:4]
         date = f'{year}-01-02'
 
+    # Frozen release limit (owner rule 2026-12-07): an entry date after the release's last
+    # valid date has an unhappened most-recent sample. Runs after the tier date-lock, so a
+    # locked user whose "today" maps past the limit gets this error, never another date.
+    # Applies to consecutive and PE (pe0-pe3) requests alike. Before the cache key: never cached.
+    if _analytics_date_past_limit(date):
+        return _date_not_available_response({'ChartData4': [], 'stats': {}}, date)
+
     # Echo the canonical inputs actually used for this computation. The client
     # must not treat a silently tier/date-normalized response as proof that the
     # originally requested Tara setup loaded.
@@ -4685,6 +4767,13 @@ def getYearsMetaData2(resourceID, year, month, day):
 
     date = year + '-' + month + '-' + day
     date = datetime.datetime.strptime(date, '%Y-%m-%d').strftime('%Y-%m-%d')
+    if _analytics_date_past_limit(date):
+        # Nothing is offered for a date the frozen release cannot honestly cover. 200 with
+        # the usual empty lists (the viewer treats it as "no lookbacks") plus the limit.
+        limit = _analytics_last_entry_date()
+        return jsonify({'YearsMetaData': [], 'YearsMetaDataPE': [],
+                        'error': DATE_NOT_AVAILABLE_IN_RELEASE,
+                        'last_valid_date': limit.isoformat()})
 
     redis_key_yearsMetaData   = _analytics_key('years_meta_data_' + resourceID + '_' + date)
     redis_key_yearsMetaDataPE = _analytics_key('years_meta_data_PE_' + resourceID + '_' + date)
@@ -5180,6 +5269,9 @@ def get_consolidated_seasonal_chart2(resourceID, symbol, sy, chart_start_date, o
     except (ValueError, TypeError):
         return jsonify({'cons_seas_chart': [], 'error': 'invalid chart date'}), 400
 
+    if _analytics_date_past_limit(opp_start_date):
+        return _date_not_available_response({'cons_seas_chart': []}, opp_start_date)
+
     request_meta = {
         'market': str(resourceID),
         'symbol': str(symbol).upper(),
@@ -5630,6 +5722,11 @@ def dr_report_publish(resourceID,symbol,date,days_hold,years,dir,sharpe_ratio,se
             # inside the request's analytics release year.
             date      = locked_chart_start_date(date, _analytics_lock_today())
             base_year = date[0:4]
+
+    # Frozen release limit (after the date-lock so a locked user gets the clear error).
+    if _analytics_date_past_limit(date):
+        return _date_not_available_response(
+            {'publish_dr_report': DATE_NOT_AVAILABLE_IN_RELEASE}, date)
 
     #--------------------------------------------------------------------------------------------------------
     # Idempotent refresh: if this exact pattern (portfolio+symbol+date+days_hold+years) is

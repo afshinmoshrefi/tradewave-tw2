@@ -11,7 +11,9 @@ import TextBoxS from './TextBoxS'
 import './styles/OppTable.css'
 import { monthsOptionsList, monthsOptionsListS, appserverURL } from './Common'
 // The table's base year is the selected analytics year (analyticsYear.js).
-import { getAnalyticsTodayDate as getTodayDate } from './analyticsYear'
+import {
+  getAnalyticsTodayDate as getTodayDate, DATE_NOT_AVAILABLE_IN_RELEASE, filterMonthsOptionsList, formatLimitDate,
+} from './analyticsYear'
 import { redirectBackFromSeasonals } from './Common'
 import { UserContext } from './UserContext'
 import { FaAngleLeft, FaAngleRight } from "react-icons/fa";
@@ -616,7 +618,12 @@ const OppTable = (props) => {
           .then((opps) => {
             if (oppReqId !== oppReqRef.current) return; // a newer OppList4 request has since started - drop this stale response
             if (opps !== undefined) {
-              if (opps['error'] === 'market_not_in_plan') {
+              if (opps['error'] === DATE_NOT_AVAILABLE_IN_RELEASE) {
+                // Frozen analytics year: the date is past the release's last valid entry date.
+                // The viewer normally never asks for it (App.js clamps); say why if it does.
+                SetInitialMessage(`* This analytics year has opportunities through ${formatLimitDate(opps['last_valid_date'])}.`)
+              }
+              else if (opps['error'] === 'market_not_in_plan') {
                 // Reached only through a signed report link that opened one pattern
                 // in a market above the reader's plan.
                 SetInitialMessage('* This market is on a higher plan. Upgrade to see its patterns.')
@@ -2237,8 +2244,8 @@ const OppTable = (props) => {
         {/* month selection  */}
         {/* mobile portrait takes adavtage of short suffixes */}
         {(rdd.isMobile & rdd.isTablet & browserH < browserW) | (rdd.isMobile & !rdd.isTablet & browserH > browserW)
-          ? <div className='opp-table-controls-items' ><SelectBox optionList={monthsOptionsListS} value={props.oppTableMonth} suffix="" name="months" sbChanged={props.selectboxChanged} /></div>
-          : <div className='opp-table-controls-items' >{tableTitle('Month', monthTooltip)}<SelectBox tooltipContent={props.tooltipSW && !showTableTitles ? 'b,' + monthTooltip : ''} optionList={monthsOptionsList} value={props.oppTableMonth} suffix="" name="months" sbChanged={props.selectboxChanged} /></div>
+          ? <div className='opp-table-controls-items' ><SelectBox optionList={filterMonthsOptionsList(monthsOptionsListS, props.analyticsYear, props.analyticsLastEntryDate)} value={props.oppTableMonth} suffix="" name="months" sbChanged={props.selectboxChanged} /></div>
+          : <div className='opp-table-controls-items' >{tableTitle('Month', monthTooltip)}<SelectBox tooltipContent={props.tooltipSW && !showTableTitles ? 'b,' + monthTooltip : ''} optionList={filterMonthsOptionsList(monthsOptionsList, props.analyticsYear, props.analyticsLastEntryDate)} value={props.oppTableMonth} suffix="" name="months" sbChanged={props.selectboxChanged} /></div>
         }
 
         {/* day of the month 4/29/2022  */}

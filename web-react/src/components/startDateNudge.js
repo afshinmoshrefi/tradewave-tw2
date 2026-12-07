@@ -1,4 +1,5 @@
 import { incrementDate, trend_chart_left_gap_days } from './Common'
+import { getActiveAnalyticsLastEntryDate, isPastAnalyticsLimit } from './analyticsYear'
 
 export const MIN_NUDGE_DAYS_OUT = 2
 export const MAX_NUDGE_DAYS_OUT = 366
@@ -22,6 +23,7 @@ export const resolveStartDateNudge = ({
   daysOut,
   direction,
   consolidatedSeasonalData,
+  lastEntryDate = getActiveAnalyticsLastEntryDate(),
 }) => {
   const currentDaysOut = parseInt(daysOut, 10)
   if (!Number.isInteger(currentDaysOut)) {
@@ -49,6 +51,11 @@ export const resolveStartDateNudge = ({
     && nextStartDate < consolidatedSeasonalData[0][0]
   ) {
     return { ok: false, reason: 'before_loaded_history' }
+  }
+
+  // Frozen analytics year: the start cannot move past the release's last valid entry date.
+  if (direction > 0 && isPastAnalyticsLimit(nextStartDate, lastEntryDate)) {
+    return { ok: false, reason: 'past_release_limit' }
   }
 
   return {

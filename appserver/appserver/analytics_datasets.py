@@ -76,6 +76,35 @@ class AnalyticsDataset:
     def price_csv_path(self, exchange: str, symbol: str) -> str:
         return f'{self.csv_folder}{exchange}/{symbol}.csv'
 
+    def last_entry_date(self, mode: Optional[str] = None) -> Optional[_dt.date]:
+        """Last opportunity entry date this release can honestly offer, or None (no limit).
+
+        Owner rule (2026-12-07): a frozen release's opportunity on date D is valid only if the
+        same calendar date one year earlier had already happened at the price cutoff, i.e. the
+        most recent historical sample is complete. With cutoff C the last valid entry date is
+        C + 1 year - 1 day (2027 release: cutoff 2026-12-03 -> 2027-12-02). The owner
+        clarified that the same limit applies in every mode, PE included, so `mode` is
+        accepted for call-site clarity but does not change the answer. A live release keeps
+        no limit (its prices keep moving with the calendar)."""
+        del mode  # one limit per frozen release, every mode
+        if not self.frozen or not self.price_cutoff:
+            return None
+        cutoff = _dt.date.fromisoformat(str(self.price_cutoff)[:10])
+        try:
+            plus_year = cutoff.replace(year=cutoff.year + 1)
+        except ValueError:  # Feb 29 cutoff -> Mar 1 of the next year
+            plus_year = _dt.date(cutoff.year + 1, 3, 1)
+        return plus_year - _dt.timedelta(days=1)
+
+    def entry_date_valid(self, value) -> bool:
+        """True when `value` (date or 'YYYY-MM-DD...') is on or before last_entry_date()."""
+        limit = self.last_entry_date()
+        if limit is None:
+            return True
+        if not isinstance(value, _dt.date):
+            value = _dt.date.fromisoformat(str(value)[:10])
+        return value <= limit
+
     def public(self) -> dict:
         return {
             'year': self.year,
@@ -84,6 +113,9 @@ class AnalyticsDataset:
             'price_cutoff': self.price_cutoff,
             'pe_phase': self.pe_phase,
             'risk_free': self.risk_free,
+            # None = no limit (live release). Same limit in consecutive and PE mode.
+            'last_entry_date': (self.last_entry_date().isoformat()
+                                if self.last_entry_date() else None),
         }
 
 
@@ -119,6 +151,11 @@ class Resolution:
     @property
     def pe_suffix(self) -> str:
         return f'_PE{self.pe_phase}'
+
+    @property
+    def last_entry_date(self) -> Optional[_dt.date]:
+        """The resolved release's last valid opportunity entry date (None = no limit)."""
+        return self.dataset.last_entry_date()
 
     @property
     def cache_tag(self) -> str:

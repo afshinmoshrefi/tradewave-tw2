@@ -48,6 +48,8 @@ import { twFetch, registerTwFetchAuth } from './twFetch'
 import {
   getAnalyticsTodayDate, keepAnalyticsYearInUrl, nyCurrentYear, readAnalyticsYearFromUrl,
   resolveEffectiveAnalyticsYear, setActiveAnalyticsYear, shiftDateByYears, urlWithAnalyticsYear,
+  analyticsLimitNoteText, clampDateToAnalyticsLimit, clampTrendStartToAnalyticsLimit, clampViewToAnalyticsLimit,
+  filterDaysOfMonthList, isPastAnalyticsLimit, lastEntryDateForYear, setActiveAnalyticsLastEntryDate,
 } from './analyticsYear'
 import ErrorBoundary from './ErrorBoundary'
 import {
@@ -181,13 +183,31 @@ const App = () => {
   })
   const [analyticsYearsInfo, SetAnalyticsYearsInfo] = useState(null) // /AnalyticsYears
   const effectiveAnalyticsYear = resolveEffectiveAnalyticsYear({ explicit: analyticsYear, info: analyticsYearsInfo })
+  // Frozen release limit (analyticsYear.js): last valid entry date of the selected year, from
+  // /AnalyticsYears. null = no limit (live release, or the release list is not loaded yet).
+  const analyticsLastEntryDate = lastEntryDateForYear(analyticsYearsInfo, effectiveAnalyticsYear)
   // Layout effects run before every child's data effect, so each fetch sees the new year.
   useLayoutEffect(() => {
     explicitAnalyticsYearForUrls = analyticsYear
     setActiveAnalyticsYear(effectiveAnalyticsYear)
-  }, [analyticsYear, effectiveAnalyticsYear])
+    setActiveAnalyticsLastEntryDate(analyticsLastEntryDate)
+  }, [analyticsYear, effectiveAnalyticsYear, analyticsLastEntryDate])
 
-  const [startDate, SetStartDate] = useState(getAnalyticsTodayDate());
+  // A short note when the viewer lands on the last valid date instead of the requested one.
+  const [analyticsLimitNote, SetAnalyticsLimitNote] = useState(null)
+
+  // Every start-date write goes through the frozen-release clamp: arrows, drag, the date
+  // input, table rows, copied links, Tara. A value past the limit lands on the limit and
+  // says so; functional updates (the year switch) clamp silently and the switch says so.
+  const [startDate, SetStartDateState] = useState(getAnalyticsTodayDate());
+  const SetStartDate = useCallback((value) => {
+    if (typeof value === 'function') {
+      SetStartDateState((prev) => clampDateToAnalyticsLimit(value(prev)))
+      return
+    }
+    if (isPastAnalyticsLimit(value)) SetAnalyticsLimitNote({ requested: value, at: Date.now() })
+    SetStartDateState(clampDateToAnalyticsLimit(value))
+  }, [])
 
   const [symbol, SetSymbol] = useState("");
   const [company, SetCompany] = useState("");
@@ -620,7 +640,15 @@ const App = () => {
   // its initially set to the current opportunity start date - 14 days
   // if date range is reversed its again set to the reversed opportunity start date - 14
   // it does not   
-  const [trendChartStartDate, SetTrendChartStartDate] = useState('') // this used for the start date and end date of the trend chart
+  const [trendChartStartDate, SetTrendChartStartDateState] = useState('') // this used for the start date and end date of the trend chart
+  // Paired with SetStartDate: never later than the limit minus the trend gap (analyticsYear.js).
+  const SetTrendChartStartDate = useCallback((value) => {
+    if (typeof value === 'function') {
+      SetTrendChartStartDateState((prev) => clampTrendStartToAnalyticsLimit(value(prev), trend_chart_left_gap_days))
+      return
+    }
+    SetTrendChartStartDateState(clampTrendStartToAnalyticsLimit(value, trend_chart_left_gap_days))
+  }, [])
 
   const [initialWindowNum, SetInitialWindowNum] = useState(() => {
     let bottomWindowNumber = getCookie('WindowNumber');
@@ -861,6 +889,17 @@ const App = () => {
 
     var opp_date = getAnalyticsTodayDate().substring(0, 4) + '-' + (monthNum < 10 ? '0' : '') + monthNum.toString() + '-' + tmp_dayOfTheMonth;
     var new_opp_date = incrementDate(opp_date, incnum)
+
+    // Frozen release: the + button stops on the last valid entry date. (monthNum above is the
+    // offset select id, so build the real table date from the month's position.)
+    {
+      const realMonth = monthsOptionsList.findIndex((m) => m.label === oppTableMonth || m.value === oppTableMonth) + 1
+      const tableDate = getAnalyticsTodayDate().substring(0, 4) + '-' + (realMonth < 10 ? '0' : '') + realMonth
+        + '-' + tmp_dayOfTheMonth
+      const target = incnum !== 0 ? incrementDate(tableDate, incnum)
+        : tableDate.substring(0, 8) + (parseInt(newnum) < 10 ? '0' : '') + parseInt(newnum)
+      if (isPastAnalyticsLimit(target)) return false;
+    }
 
 
     if (userDateRange.length === 2) { // this user has restrictions currenlty due to free registered.  
@@ -1967,6 +2006,12 @@ const App = () => {
     const toYear = resolveEffectiveAnalyticsYear({ explicit: next, info: analyticsYearsInfo })
     explicitAnalyticsYearForUrls = next
     setActiveAnalyticsYear(toYear) // late responses for the old year are dropped from now on
+    // The new year's entry-date limit applies to the date shift below (functional updates clamp).
+    const toLimit = lastEntryDateForYear(analyticsYearsInfo, toYear)
+    setActiveAnalyticsLastEntryDate(toLimit)
+    if (fromYear && toYear && fromYear !== toYear && isPastAnalyticsLimit(shiftDateByYears(startDate, fromYear, toYear), toLimit)) {
+      SetAnalyticsLimitNote({ requested: shiftDateByYears(startDate, fromYear, toYear), at: Date.now() })
+    }
     // While a pattern is in the URL, the pattern-link effect pushes the history entry (the
     // year is part of its key). Otherwise push here so back/forward still walk the years.
     const patternOwnsHistory = historyInitialized.current && Boolean(symbol)
@@ -2020,6 +2065,46 @@ const App = () => {
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   })
+
+  // Opening (the release list arrives) or switching into a frozen year whose mapped table
+  // day or chart start falls past the limit: land on the last valid date. A month change by
+  // the user that keeps an invalid day is clamped silently.
+  const prevAnalyticsLimitRef = useRef(null)
+  useEffect(() => {
+    const limit = analyticsLastEntryDate
+    const limitChanged = prevAnalyticsLimitRef.current !== limit
+    prevAnalyticsLimitRef.current = limit
+    if (!limit || !effectiveAnalyticsYear) return
+    const monthIndex = monthsOptionsList.findIndex((m) => m.value === oppTableMonth || m.label === oppTableMonth)
+    const clamp = clampViewToAnalyticsLimit({
+      startDate, trendChartStartDate, tableYear: effectiveAnalyticsYear,
+      tableMonthNumber: monthIndex + 1, tableDay: parseInt(dayOfTheMonth, 10),
+      gapDays: trend_chart_left_gap_days, limit,
+    })
+    if (!clamp.changed) return
+    ReactDOM.unstable_batchedUpdates(() => {
+      if (clamp.tableMonthNumber !== monthIndex + 1) {
+        const month = monthsOptionsList[clamp.tableMonthNumber - 1].value
+        SetOppTableMonth(month)
+        dayOfMonthList(month)
+      }
+      if (String(clamp.tableDay) !== String(parseInt(dayOfTheMonth, 10))) SetDayOfTheMonth(String(clamp.tableDay))
+      if (clamp.startDate !== startDate) SetStartDateState(clamp.startDate)
+      if (clamp.trendChartStartDate !== trendChartStartDate) SetTrendChartStartDateState(clamp.trendChartStartDate)
+      if (limitChanged) SetAnalyticsLimitNote({ requested: startDate, at: Date.now() })
+    })
+  }, [analyticsLastEntryDate, effectiveAnalyticsYear, oppTableMonth, dayOfTheMonth, startDate, trendChartStartDate]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!analyticsLimitNote || !analyticsLastEntryDate) return
+    SetDialogType('info-box')
+    SetDialogProp({
+      title: 'Analytics year',
+      contentText: analyticsLimitNoteText(effectiveAnalyticsYear, analyticsLastEntryDate),
+      button1Text: '', button2Text: 'Close', coverDivColor: 'rgb(222,222,222,0)',
+    })
+    SetInfoBoxVisible(true)
+  }, [analyticsLimitNote]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const changeAnalyticsYear = (value) => applyAnalyticsYear(value)
   const analyticsDataKey = 'ay-' + (effectiveAnalyticsYear || nyCurrentYear())
@@ -2077,7 +2162,11 @@ const App = () => {
     userPremResources, //4/12/2022 - list of users prem resource
     securityTypeList2,
 
-    daysOfMonthList, // 4/30/2022 - switching day of the month to a pulldown
+    // Frozen release: no day past the last valid entry date is offered.
+    daysOfMonthList: filterDaysOfMonthList(daysOfMonthList,
+      monthsOptionsList.findIndex((m) => m.value === oppTableMonth || m.label === oppTableMonth) + 1,
+      effectiveAnalyticsYear, analyticsLastEntryDate), // 4/30/2022 - switching day of the month to a pulldown
+    analyticsLastEntryDate,
     stockScoreCurrent, // 5/17/2022 - true false - when false its historical
     exportImage, // 5/24/2022
     lastPrice, // 6/21/2022

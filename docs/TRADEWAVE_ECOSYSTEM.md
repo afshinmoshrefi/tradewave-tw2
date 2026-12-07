@@ -1670,7 +1670,7 @@ dr_report_publish` (appserver `_ANALYTICS_EMPTY_PAYLOADS`) accept optional `?ana
   `analytics_year` + `release_id` spliced into the JSON body; omitted callers see no body change.
 - `GET /AnalyticsYears` (token) -> `available_years, default_year, default_release_id,
   current_year, operational_year, notice, releases[{year, release_id, price_source,
-  price_cutoff, pe_phase, risk_free}]`.
+  price_cutoff, pe_phase, risk_free, last_entry_date}]` (`last_entry_date` null = no limit).
 - The resolution is bound once per request in `request.environ` by a `before_request` hook, so
   non-dataset routes, nested in-process calls (Study/YearNormal/MonthRank/BuyHold/Scenarios call
   `getChartData4` directly) and worker threads get the omitted-year default. `ResolveSymbol`
@@ -1692,6 +1692,35 @@ dr_report_publish` (appserver `_ANALYTICS_EMPTY_PAYLOADS`) accept optional `?ana
   its `user_reports_*` record; `web/report_renderer.py` passes it to ChartData4/consolidated and
   signs the share link with it (`shared_pattern_link.py` appends `|ay=YYYY`; links without a year
   keep the original six-field message and open only in the omitted-year default release).
+
+**Frozen release entry-date limit (owner rule 2026-12-07):** a frozen release's opportunity on
+date D is valid only if its most recent historical sample (D one year earlier) had already
+happened at the price cutoff. One limit per frozen release, every mode (consecutive AND PE; owner:
+"december 20, 2026 opportunity is available but dec 20, 2027 opportunity cannot be available"):
+`AnalyticsDataset.last_entry_date()` = price_cutoff + 1 year - 1 day (2027: cutoff 2026-12-03 ->
+**2027-12-02**, which is also the last day of the N_N December folders). Live releases have no limit
+(2026-12-20 stays available). Why it is needed: the 2027 `Monthly_Opp_December_N_(N-1)` folders
+(e.g. dj30 10_9, 10_8) and the `_PE3` folders hold 2027-12-03..12-31 rows built without the
+missing 2026 sample; the viewer used to fall back to them. Server (authoritative, appserver
+`_analytics_date_past_limit` / `_filter_rows_past_limit` / `_date_not_available_response`):
+OppList4 table date past the limit -> **400** `{OppList:[], OppActiveList:[],
+error:'date_not_available_in_release', requested_date, last_valid_date, message}` before any cache
+read, and rows past the limit are dropped before caching and again after a cache hit;
+OppBySymbol drops post-limit rows (both modes, also on cache hits); YearsMetaData2 -> 200 with
+empty lists + `error` + `last_valid_date`; ChartData4 (consecutive and pe0-pe3, after the tier
+date-lock, before the cache key) -> 400 `{ChartData4:[], stats:{}, error, requested_date,
+last_valid_date, message}`; consolidated_seasonal_chart2 (by `opp_start_date`) and
+dr_report_publish -> 400 with the same error. A date-locked user whose locked "today" maps past
+the limit gets the error, never another date. Omitted-year callers that resolve to a frozen
+release (after 2027-01-01) get the same limit. Viewer (`analyticsYear.js`): the limit comes from
+`/AnalyticsYears` (`lastEntryDateForYear`, module `setActiveAnalyticsLastEntryDate`); App.js
+wraps `SetStartDate`/`SetTrendChartStartDate` so every write (arrows, drag, date input, row
+click, `?o=` link, Tara, year switch) clamps to the limit (trend start to limit - 14 days, so
+the pair stays matched); an effect lands the table and chart on the limit when the release list
+arrives or the year switches and shows a one-line info note; the day list and month list hide
+invalid days/months (`filterDaysOfMonthList`, `filterMonthsOptionsList` - month ids in
+`monthsOptionsList` are offset by one, use `range`); the day + button and `resolveStartDateNudge`
+stop at the limit; OppTable shows the server's limit message if a 400 still arrives.
 
 **Cache keys:** every dataset redis key now ends `__r<release_id>` (fallback:
 `__r<release_id>@<clock year>`): `opp4_*`, `oppa4_*`, `opp_by_sym_*`, `years_meta_data_*`,
@@ -4466,6 +4495,9 @@ roadmap memories.)
 
 24. **Analytics releases never mix** (2026-12-07, section 6.A): every dataset redis key carries
     the release tag (`_analytics_key`); a frozen release never calls `get_symbol_csv` or writes;
+    a frozen release never serves an opportunity entry date after its `last_entry_date`
+    (price_cutoff + 1 year - 1 day, every mode, derived from the release, never hardcoded) -
+    the server rejects/filters it and the viewer never offers it;
     changing `analytics_year` never widens access (scope guard, date-lock, years cap, admin/service
     bypass and target_date rules run identically for every year - tested); PE folder phase comes
     from the release, never `datetime.now() % 4`; worker threads take the resolution as an

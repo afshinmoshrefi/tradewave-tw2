@@ -97,3 +97,15 @@ test('a cross-year window keeps its end date when the start is nudged', () => {
   expect(result).toMatchObject({ ok: true, startDate: '2025-10-10', daysOut: '272' })
   expect(incrementDate(result.startDate, parseInt(result.daysOut, 10) - 1)).toBe('2026-07-08')
 })
+
+test('a frozen analytics year stops the forward arrow on its last valid entry date', () => {
+  const base = { daysOut: '20', consolidatedSeasonalData: [['2017-01-01', 1]], lastEntryDate: '2027-12-02' }
+  expect(resolveStartDateNudge({ ...base, startDate: '2027-12-02', direction: 1 }))
+    .toMatchObject({ ok: false, reason: 'past_release_limit' })
+  expect(resolveStartDateNudge({ ...base, startDate: '2027-12-01', direction: 1 }))
+    .toMatchObject({ ok: true, startDate: '2027-12-02' })
+  expect(resolveStartDateNudge({ ...base, startDate: '2027-12-02', direction: -1 }))
+    .toMatchObject({ ok: true, startDate: '2027-12-01' })
+  expect(resolveStartDateNudge({ ...base, lastEntryDate: null, startDate: '2026-12-20', direction: 1 }))
+    .toMatchObject({ ok: true, startDate: '2026-12-21' })
+})
