@@ -10,7 +10,7 @@
 import React, { useState, useLayoutEffect, useEffect, useMemo, useRef, useCallback } from "react"
 import ReactDOM from 'react-dom'
 import { parseViewerPatternLink, linkedPatternDirection, linkedPatternShare } from './viewerPatternLink'
-import { getTodayDate, monthsOptionsList, DarkBGColor, LightBGColor } from './Common'
+import { monthsOptionsList, DarkBGColor, LightBGColor } from './Common'
 import * as rdd from 'react-device-detect';
 import LessonBox from './LessonBox'
 import GettingStartedVideoModal from './GettingStartedVideoModal'
@@ -267,13 +267,10 @@ const App = () => {
   const [activeOpportunities, SetActiveOpportunities] = useState([])// 5/2/2024
   const [showActiveOpps, SetShowActiveOpps] = useState(false); // 5/2/2024
 
-  const [oppTableMonth, SetOppTableMonth] = useState(() => {
-    var TodayDate = new Date();
-    var isLeapDay = TodayDate.getMonth() === 1 && TodayDate.getDate() === 29;
-    if (isLeapDay) return 'March'; // skipping feb 29th and going straight to march 1st
-    // console.log('*******************************',monthsOptionsList[TodayDate.getMonth()]['value'])
-    return (monthsOptionsList[TodayDate.getMonth()]['value'])
-  })
+  // The table opens on the market's today (New York), the same clock as the analytics year
+  // and the server's date-lock. getAnalyticsTodayDate already maps Feb 29 to Mar 1.
+  const [oppTableMonth, SetOppTableMonth] = useState(() =>
+    monthsOptionsList[Number(getAnalyticsTodayDate().substring(5, 7)) - 1]['value'])
   const [oppTableYears, SetOppTableYears] = useState("12")
 
 
@@ -298,7 +295,7 @@ const App = () => {
 
   //-------------------------------------------------------------------------------------------------------
   // this is for the day of the month textbox
-  const [dayOfTheMonth, SetDayOfTheMonth] = useState(parseInt(getTodayDate().substring(8, 10)).toString())
+  const [dayOfTheMonth, SetDayOfTheMonth] = useState(parseInt(getAnalyticsTodayDate().substring(8, 10)).toString())
   const [daysOfMonthList, SetDaysOfMonthList] = useState([]) // 4/30/2022 switching opp day to pull down
   //---------------------------------------------------------------
 
@@ -1045,10 +1042,11 @@ const App = () => {
     SetConsolidatedSeasonalData([]);
     SetSymbol('');
     if (retArray[0] === 'F') { // free market -> opp table pinned to today
-      var today = new Date();
-      SetOppTableMonth(monthsOptionsList[today.getMonth()]['value']);
-      dayOfMonthList(monthsOptionsList[today.getMonth()]['value']);
-      SetDayOfTheMonth(String(today.getDate()));
+      const nyToday = getAnalyticsTodayDate(); // market today, same clock as the server lock
+      const nyMonth = monthsOptionsList[Number(nyToday.substring(5, 7)) - 1]['value'];
+      SetOppTableMonth(nyMonth);
+      dayOfMonthList(nyMonth);
+      SetDayOfTheMonth(String(Number(nyToday.substring(8, 10))));
     }
     SetOppTableYears(y1.toString());
     SetOppTablePartialYears(y2.toString());
