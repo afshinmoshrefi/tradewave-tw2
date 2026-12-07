@@ -55,6 +55,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 import ast
 import os
 import pandas as pd
+import bisect
 import datetime
 from datetime import timedelta
 import base64
@@ -693,6 +694,39 @@ def _date_not_available_message(year, limit):
     return (f'The {year} analytics year has opportunities through '
             f'{limit.isoformat() if limit else ""}. Later dates need price history '
             f'that had not happened when the {year} data was built.')
+
+
+# Frozen-release Sharpe2 / avg_profit2 excursion window (owner spec 2026-12-07, matching the
+# analytics engine run-2027-dec03/analytics.py:485-523): the extreme is the max HIGH (long) or
+# min LOW (short) over calendar offsets +5..+daysOut inclusive, counted from the NOMINAL entry
+# date on the engine's filled calendar (Feb 29 removed; a calendar day uses the next trading
+# day's bar, a day past the last row uses the last row). The extreme starts from the +5 bar -
+# no entry-close floor - and the return denominator is the entry close. Same +5 for all 18
+# markets of the 2027 release.
+ENGINE_EXCURSION_MIN_OFFSET = 5
+
+
+def _add_days_without_feb29(iso_date, days):
+    """`iso_date` plus `days` calendar days on a calendar that has no Feb 29."""
+    current = datetime.date.fromisoformat(str(iso_date)[:10])
+    one = datetime.timedelta(days=1)
+    for _ in range(int(days)):
+        current += one
+        if current.month == 2 and current.day == 29:
+            current += one
+    return current.isoformat()
+
+
+def _engine_excursion_rows(dates_list, nominal_entry, days_out):
+    """Positional (first, last) rows of the engine's excursion window. The calendar days
+    +5..+days_out map to the trading days from the first one on/after +5 through the first one
+    on/after +days_out (the mapping is monotone, so the union is that contiguous range)."""
+    last = len(dates_list) - 1
+    start = _add_days_without_feb29(nominal_entry, ENGINE_EXCURSION_MIN_OFFSET)
+    end = _add_days_without_feb29(nominal_entry, days_out)
+    first_row = min(bisect.bisect_left(dates_list, start), last)
+    last_row = min(bisect.bisect_left(dates_list, end), last)
+    return first_row, last_row
 
 
 def _load_dataset_prices(symbol, exchange):
@@ -4466,6 +4500,13 @@ def getChartData4(resourceID, date, symbol, daysOut, yrs, cut_off_year=0):
         p_full = 100 * (c1 - c0) / c0
         p_low = 100 * (low - c0) / c0
         p_high = 100 * (high - c0) / c0
+        # Frozen release: Sharpe2 / avg_profit2 use the engine's excursion window (see
+        # ENGINE_EXCURSION_MIN_OFFSET). The displayed per-year MFE/MAE (ph/pl) is unchanged.
+        if _analytics_dataset().frozen and daysout >= ENGINE_EXCURSION_MIN_OFFSET:
+            _ex_first, _ex_last = _engine_excursion_rows(dates_list, d_start_0, daysout)
+            _ex_window = df.iloc[_ex_first:_ex_last + 1]
+            p_high = 100 * (_ex_window['high'].max() - c0) / c0
+            p_low = 100 * (_ex_window['low'].min() - c0) / c0
 
         pctArray.append(p_full)
         pctArray_low.append(p_low)
@@ -4674,6 +4715,7 @@ def getChartData4(resourceID, date, symbol, daysOut, yrs, cut_off_year=0):
         'Std Dev': str(round(profit_stdev, 2)) + '%',
         'Sharpe Ratio': str(round(sharpe_ratio, 2)),
         'Sharpe Ratio2': str(round(sharpe_ratio2, 2)),
+        'Avg Profit2': str(round(avgProfit2, 2)) + '%',
         'Trend Long': lscore,
         'Trend Short': sscore,
         'Trend Long1': lscore1,

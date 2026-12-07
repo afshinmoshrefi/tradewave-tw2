@@ -1699,7 +1699,13 @@ happened at the price cutoff. One limit per frozen release, every mode (consecut
 "december 20, 2026 opportunity is available but dec 20, 2027 opportunity cannot be available"):
 `AnalyticsDataset.last_entry_date()` = price_cutoff + 1 year (2027: cutoff 2026-12-03 ->
 **2027-12-03**; the cutoff day has a real close - analytics engine review 2026-12-07; the N_N
-December folders end 2027-12-02 only because a Dec 3 entry has a zero return, so no win). Live releases have no limit
+December folders end 2027-12-02 only because a Dec 3 entry has a zero return, so no win).
+Frozen-release Sharpe2 / avg_profit2 (2026-12-07, engine run-2027-dec03/analytics.py:485-523):
+the per-year excursion is the max HIGH (long) / min LOW (short) over calendar offsets
++5..+daysOut from the NOMINAL entry date on a Feb-29-free filled calendar (a calendar day uses the
+next trading day's bar; past the last row, the last row), extreme initialised from the +5 bar (no
+entry-close floor), divided by the entry close (`ENGINE_EXCURSION_MIN_OFFSET`, all 18 markets).
+The displayed per-year MFE/MAE keeps the day+1 window; stats add `Avg Profit2`. Live release unchanged. Live releases have no limit
 (2026-12-20 stays available). Why it is needed: the 2027 `Monthly_Opp_December_N_(N-1)` folders
 (e.g. dj30 10_9, 10_8) and the `_PE3` folders hold 2027-12-04..12-31 rows built without the
 missing 2026 sample; the viewer used to fall back to them. Server (authoritative, appserver

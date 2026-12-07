@@ -38,7 +38,7 @@ def engine():
     # The analytics release backing the request (analytics_datasets.py). Its risk-free rate
     # is the one the release's opportunity tables were built with.
     analytics = SimpleNamespace(logic_year=2026, year=2026, release_id='tw2026-live', explicit=True,
-                                dataset=SimpleNamespace(risk_free=4))
+                                dataset=SimpleNamespace(risk_free=4, frozen=False))
     namespace = {
         'app': app, 'request': request, 'jsonify': jsonify, 'datetime': datetime,
         'long_return_pct': __import__('holding_returns').long_return_pct,

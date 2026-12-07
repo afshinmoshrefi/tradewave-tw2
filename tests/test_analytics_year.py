@@ -553,13 +553,41 @@ def test_real_ko_2027_chart_uses_frozen_prices_and_release_rate(real_server, mon
 
 
 @needs_real
-@pytest.mark.xfail(strict=True, reason='Sharpe2 1.51 is not reproduced: the frozen prices and 4.32 give 1.53. '
-                   'The chart excursion highs average 6.04 vs the table avg_profit2 6.01, so the gap is the '
-                   'excursion window definition, not the dataset or the rate.')
 def test_real_ko_2027_sharpe2_matches_table(real_server):
+    """Engine excursion window (analytics.py:485-523): max high over calendar offsets
+    +5..+22 from the nominal entry, Feb 29 removed, no entry-close floor. Table row
+    dj30 Monthly_Opp_July_5_5/2027-07-15 KO 22: sharpe 0.79, sharpe2 1.51, avg_profit2 6.01.
+    Only 2025 differs from the day+1 window (2025-07-18 high is offset +3)."""
     api = real_server
     _, body = _get(api, '/ChartData4/0/2027-07-15/KO/22/5', _token(api), analytics_year='2027', exact_window='1')
-    assert body['stats']['Sharpe Ratio2'] == '1.51'
+    stats = body['stats']
+    assert (stats['Sharpe Ratio'], stats['Sharpe Ratio2'], stats['Avg Profit2']) == ('0.79', '1.51', '6.01%')
+    # The displayed per-year MFE is unchanged: 2025 still shows the Jul 18 high (1.93%).
+    assert next(r for r in body['ChartData4'] if r['year'] == 2025)['pct'].split(',')[1] == '1.93'
+
+
+@needs_real
+def test_real_ko_2027_300d_sharpe2_matches_table(real_server):
+    api = real_server
+    _, body = _get(api, '/ChartData4/0/2027-07-15/KO/300/5', _token(api), analytics_year='2027', exact_window='1')
+    assert (body['stats']['Sharpe Ratio'], body['stats']['Sharpe Ratio2']) == ('1.44', '1.49')
+
+
+@needs_real
+def test_live_release_sharpe2_window_is_unchanged(real_server):
+    api = real_server
+    _, body = _get(api, '/ChartData4/0/2026-07-15/KO/300/5', _token(api), analytics_year='2026', exact_window='1')
+    assert body['stats']['Sharpe Ratio2'] == '1.54'   # 2026 table row; live window unchanged
+
+
+def test_engine_excursion_rows_skip_feb29_and_clamp_to_the_last_row():
+    import importlib
+    api = importlib.import_module('appserver')
+    assert api._add_days_without_feb29('2028-02-25', 5) == '2028-03-02'   # Feb 29 skipped
+    assert api._add_days_without_feb29('2027-07-15', 22) == '2027-08-06'
+    dates = ['2025-07-15', '2025-07-16', '2025-07-17', '2025-07-18', '2025-07-21', '2025-08-06']
+    assert api._engine_excursion_rows(dates, '2025-07-15', 22) == (4, 5)    # +5 = Sun Jul 20 -> Mon Jul 21
+    assert api._engine_excursion_rows(dates[:5], '2025-07-15', 300) == (4, 4)  # past the data -> last row
 
 
 @needs_real
