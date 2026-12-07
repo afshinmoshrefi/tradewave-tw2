@@ -316,10 +316,10 @@ const MobileLayoutL = (props) => {
 
                     {/* Order = bottomSlides.js LANDSCAPE_SLIDES: the table, then the portrait pages. */}
                     <SwiperSlide data-phone-slide="opp_table">
-                        <OppTable {...tableProps} chartTo={chartTo} />
+                        <OppTable key={props.analyticsDataKey} {...tableProps} chartTo={chartTo} />
                     </SwiperSlide>
                     <SwiperSlide data-phone-slide="bar_chart">
-                        <SeasonalBarChart {...carouselProps} chartTo={chartTo} />
+                        <SeasonalBarChart key={props.analyticsDataKey} {...carouselProps} chartTo={chartTo} />
                     </SwiperSlide>
                     <SwiperSlide data-phone-slide="seasonal_chart">
                         <SeasonalChart {...carouselProps} chartTitle="Seasonal Chart" chartData={props.consolidatedSeasonalData} chartTo={chartTo} />
@@ -347,7 +347,7 @@ const MobileLayoutL = (props) => {
                         <button type="button" className="phone-page-help" aria-label="What is this page?" onClick={() => openPhoneHelp('price_chart')}>
                             <BsQuestionCircle size={18} aria-hidden="true" />
                         </button>
-                        <StockLineChart {...carouselProps} chartTo={chartTo} />
+                        <StockLineChart key={props.analyticsDataKey} {...carouselProps} chartTo={chartTo} />
                     </SwiperSlide>
                     <SwiperSlide data-phone-slide="cumulative_return">
                         <div className="report-div-mp">

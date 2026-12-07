@@ -45,6 +45,10 @@ import { userAccessToSelectedSecurity } from './Common'
 import { getCookie, setCookie } from './Common'
 import { lsGet, lsSet, lsRemove, clearUserStorage } from './Common'
 import { twFetch, registerTwFetchAuth } from './twFetch'
+import {
+  getAnalyticsTodayDate, keepAnalyticsYearInUrl, nyCurrentYear, readAnalyticsYearFromUrl,
+  resolveEffectiveAnalyticsYear, setActiveAnalyticsYear, shiftDateByYears, urlWithAnalyticsYear,
+} from './analyticsYear'
 import ErrorBoundary from './ErrorBoundary'
 import {
   resolveOpportunityRecurrence,
@@ -91,6 +95,15 @@ SwiperCore.use([Pagination, Navigation, Virtual]);
 if (rdd.isMobile && !rdd.isTablet) {
   tippy.setDefaultProps({ touch: ['hold', 500] });
 }
+
+
+// Analytics year (analyticsYear.js): the tab's explicitly chosen year rides on every URL the
+// app writes, so pattern links, query scrubs, refresh and back/forward keep it.
+let explicitAnalyticsYearForUrls = null
+const historyReplace = (state, title, url) =>
+  window.history.replaceState(state, title, keepAnalyticsYearInUrl(url, explicitAnalyticsYearForUrls))
+const historyPush = (state, title, url) =>
+  window.history.pushState(state, title, keepAnalyticsYearInUrl(url, explicitAnalyticsYearForUrls))
 
 const App = () => {
 
@@ -158,7 +171,23 @@ const App = () => {
   const [maxAvailableYears, SetMaxAvailableYears] = useState(0)
   const [janDecDateRange, SetJanDecDateRange] = useState(false);
 
-  const [startDate, SetStartDate] = useState(getTodayDate());
+  // Analytics year: explicit only when the URL names one (?analytics_year=YYYY). The module
+  // state is primed here, before any date below is derived from it.
+  const [analyticsYear, SetAnalyticsYear] = useState(() => {
+    const fromUrl = readAnalyticsYearFromUrl(window.location.search)
+    explicitAnalyticsYearForUrls = fromUrl
+    setActiveAnalyticsYear(fromUrl)
+    return fromUrl
+  })
+  const [analyticsYearsInfo, SetAnalyticsYearsInfo] = useState(null) // /AnalyticsYears
+  const effectiveAnalyticsYear = resolveEffectiveAnalyticsYear({ explicit: analyticsYear, info: analyticsYearsInfo })
+  // Layout effects run before every child's data effect, so each fetch sees the new year.
+  useLayoutEffect(() => {
+    explicitAnalyticsYearForUrls = analyticsYear
+    setActiveAnalyticsYear(effectiveAnalyticsYear)
+  }, [analyticsYear, effectiveAnalyticsYear])
+
+  const [startDate, SetStartDate] = useState(getAnalyticsTodayDate());
 
   const [symbol, SetSymbol] = useState("");
   const [company, SetCompany] = useState("");
@@ -691,7 +720,13 @@ const App = () => {
   const [queryStringApplied, SetQueryStringApplied] = useState(() => !new URLSearchParams(window.location.search).has('o'));
   const [linkedPattern, SetLinkedPattern] = useState(null);
   const askHandledRef = useRef(false);  // one-shot guard for home-page ?ask= deep-link
-  const arrivedViaPatternLink = useRef(window.location.search.length > 0 && window.location.search !== '?set=on');
+  const arrivedViaPatternLink = useRef((() => {
+    // ?analytics_year=YYYY alone is a dataset choice, not a pattern link.
+    const params = new URLSearchParams(window.location.search);
+    params.delete('analytics_year');
+    const rest = params.toString();
+    return rest.length > 0 && rest !== 'set=on';
+  })());
   const historyInitialized = useRef(false);  // true after first URL is written
   const isPopstateNav = useRef(false);       // true when navigating via back/forward
   const prevPatternKey = useRef('');          // tracks symbol|startDate to detect deliberate changes
@@ -827,7 +862,7 @@ const App = () => {
 
     // console.log('dayofthemonth=', dayOfTheMonth, typeof (dayOfTheMonth))
 
-    var opp_date = getTodayDate().substring(0, 4) + '-' + (monthNum < 10 ? '0' : '') + monthNum.toString() + '-' + tmp_dayOfTheMonth;
+    var opp_date = getAnalyticsTodayDate().substring(0, 4) + '-' + (monthNum < 10 ? '0' : '') + monthNum.toString() + '-' + tmp_dayOfTheMonth;
     var new_opp_date = incrementDate(opp_date, incnum)
 
 
@@ -1030,7 +1065,7 @@ const App = () => {
     SetLineChartYear(0);
     SetRowIndexClicked(-1);
     if (window.location.search.length > 0) {
-      window.history.replaceState(null, '', window.location.pathname);
+      historyReplace(null, '', window.location.pathname);
       queryStringLoadedRef.current = true;
       SetQueryStringApplied(true);
       historyInitialized.current = false;
@@ -1088,7 +1123,7 @@ const App = () => {
 
         // Clear querystring so stale pattern URL doesn't snap back to the old group
         if (window.location.search.length > 0) {
-          window.history.replaceState(null, '', window.location.pathname);
+          historyReplace(null, '', window.location.pathname);
           queryStringLoadedRef.current = true;
           SetQueryStringApplied(true);
           historyInitialized.current = false;
@@ -1756,7 +1791,7 @@ const App = () => {
 
         // Clear querystring so stale pattern URL doesn't snap back to the old group
         if (window.location.search.length > 0) {
-          window.history.replaceState(null, '', window.location.pathname);
+          historyReplace(null, '', window.location.pathname);
           queryStringLoadedRef.current = true;
           SetQueryStringApplied(true);
           historyInitialized.current = false;
@@ -1910,7 +1945,92 @@ const App = () => {
   };
   const chartDirection = linkedPatternDirection(linkedPattern, linkedViewFields);
   const sharedPatternAuth = linkedPatternShare(linkedPattern, linkedViewFields);
+  //-------------------------------------------------------------------------------
+  // Analytics year selector (analyticsYear.js). The installed releases come from the
+  // appserver; the choice lives in the URL; switching keeps market, month/day, symbol and
+  // lookback, moves the dates into the new year (Feb 29 -> Feb 28 when needed), clears the
+  // old year's data and remounts the data panels (analyticsDataKey) so every request -
+  // and twFetch's stale-response drop - runs against the new year.
+  //-------------------------------------------------------------------------------
+  useEffect(() => {
+    if (!token || token.length === 0) return undefined
+    let live = true
+    twFetch(`${appserverURL()}/AnalyticsYears?token=${token}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((info) => { if (live && info && Array.isArray(info.available_years)) SetAnalyticsYearsInfo(info) })
+      .catch(() => { /* selector stays hidden; requests keep the server default */ })
+    return () => { live = false }
+  }, [token])
+
+  const applyAnalyticsYear = (nextExplicit, { fromHistory = false } = {}) => {
+    const next = nextExplicit ? Number(nextExplicit) : null
+    if (next === analyticsYear) return
+    const fromYear = effectiveAnalyticsYear
+    const toYear = resolveEffectiveAnalyticsYear({ explicit: next, info: analyticsYearsInfo })
+    explicitAnalyticsYearForUrls = next
+    setActiveAnalyticsYear(toYear) // late responses for the old year are dropped from now on
+    // While a pattern is in the URL, the pattern-link effect pushes the history entry (the
+    // year is part of its key). Otherwise push here so back/forward still walk the years.
+    const patternOwnsHistory = historyInitialized.current && Boolean(symbol)
+    if (!fromHistory && !patternOwnsHistory) {
+      window.history.pushState({ twAnalyticsYear: next }, '', urlWithAnalyticsYear(window.location.href, next))
+    }
+    // Back/forward onto a pattern entry: the pattern popstate handler restores its dates.
+    const datesRestoredByPattern = fromHistory && Boolean(window.history.state && window.history.state.tw)
+    ReactDOM.unstable_batchedUpdates(() => {
+      SetAnalyticsYear(next)
+      if (fromYear && toYear && fromYear !== toYear) {
+        if (!datesRestoredByPattern) {
+          SetStartDate((d) => shiftDateByYears(d, fromYear, toYear))
+          SetTrendChartStartDate((d) => (d ? shiftDateByYears(d, fromYear, toYear) : d)) // keep the pair together
+        }
+        if (String(dayOfTheMonth) === '29' && oppTableMonth === 'February') {
+          const leap = (toYear % 4 === 0 && toYear % 100 !== 0) || toYear % 400 === 0
+          if (!leap) SetDayOfTheMonth('28')
+        }
+        SetOpportunities([])
+        SetActiveOpportunities([])
+        SetSeasonalBarChartData([])
+        SetTradeDetailData([])
+        SetConsolidatedSeasonalData([])
+        SetMaxYearsConsolidatedSeasonalData([])
+        SetLineChartYear(0)
+      }
+    })
+  }
+
+  // An explicit year this server does not have: explain, then fall back to the default.
+  useEffect(() => {
+    if (!analyticsYearsInfo || !analyticsYear) return
+    if (analyticsYearsInfo.available_years.indexOf(analyticsYear) !== -1) return
+    const fallback = resolveEffectiveAnalyticsYear({ explicit: null, info: analyticsYearsInfo })
+    SetDialogType('info-box')
+    SetDialogProp({
+      title: 'Analytics year',
+      contentText: `Analytics year ${analyticsYear} is not available here. Showing ${fallback}.`,
+      button1Text: '', button2Text: 'Close', coverDivColor: 'rgb(222,222,222,0)',
+    })
+    SetInfoBoxVisible(true)
+    explicitAnalyticsYearForUrls = null
+    window.history.replaceState(window.history.state, '', urlWithAnalyticsYear(window.location.href, null))
+    applyAnalyticsYear(null, { fromHistory: true })
+  }, [analyticsYearsInfo, analyticsYear]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Back/forward: the URL is the source of truth for this tab's year.
+  useEffect(() => {
+    const onPop = () => applyAnalyticsYear(readAnalyticsYearFromUrl(window.location.search), { fromHistory: true })
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  })
+
+  const changeAnalyticsYear = (value) => applyAnalyticsYear(value)
+  const analyticsDataKey = 'ay-' + (effectiveAnalyticsYear || nyCurrentYear())
+
   const chartProps = {
+    analyticsYear: effectiveAnalyticsYear,
+    analyticsYearsInfo,
+    changeAnalyticsYear,
+    analyticsDataKey,
     chartDirection,
     sharedPatternAuth,
     startDate,
@@ -3220,7 +3340,7 @@ const App = () => {
         // scrub only the ?ask= param, preserving any others (e.g. ?o=) so a refresh won't re-ask
         askParams.delete('ask');
         const remaining = askParams.toString();
-        window.history.replaceState({}, '', window.location.pathname + (remaining ? '?' + remaining : ''));
+        historyReplace({}, '', window.location.pathname + (remaining ? '?' + remaining : ''));
         if (!rdd.isMobile) {
           // desktop: open Tara and hand the question to the Chatbot to auto-send
           SetShowChatbot(true);
@@ -3243,7 +3363,7 @@ const App = () => {
 
       if (queryString === '?set=on') { // with this querystring when tradewave-viewer is envoked, it automatically open settings window
         // remove the querystring 
-        window.history.replaceState(null, '', window.location.href.split('?')[0]);
+        historyReplace(null, '', window.location.href.split('?')[0]);
         // turn on the settings window
 
 
@@ -3272,7 +3392,7 @@ const App = () => {
             urlParams.delete('o');
             urlParams.delete('direction');
             const remaining = urlParams.toString();
-            window.history.replaceState(null, '', window.location.pathname + (remaining ? '?' + remaining : ''));
+            historyReplace(null, '', window.location.pathname + (remaining ? '?' + remaining : ''));
             queryStringLoadedRef.current = true;
             SetQueryStringApplied(true);
             return;
@@ -3404,25 +3524,25 @@ const App = () => {
     const shareSuffix = sharedPatternAuth ? '&s=' + sharedPatternAuth.share : '';
     const newUrl = window.location.pathname + '?o=' + encodeURIComponent(b64) + viewSuffix + directionSuffix + shareSuffix;
 
-    const patternKey = symbol + '|' + startDate;
+    const patternKey = symbol + '|' + startDate + '|' + (analyticsYear || '');  // a year switch is a new history entry
 
     if (!historyInitialized.current) {
       // first URL write: replace, don't add history entry
-      window.history.replaceState({ tw: b64 }, '', newUrl);
+      historyReplace({ tw: b64 }, '', newUrl);
       historyInitialized.current = true;
     } else if (isPopstateNav.current) {
       // back/forward navigation: don't push, just update URL to match state
       isPopstateNav.current = false;
     } else if (patternKey !== prevPatternKey.current && prevPatternKey.current !== '') {
       // deliberate pattern change (symbol or date changed): push new history entry
-      window.history.pushState({ tw: b64 }, '', newUrl);
+      historyPush({ tw: b64 }, '', newUrl);
     } else {
       // minor tweak (days out, years, etc.): update current entry
-      window.history.replaceState({ tw: b64 }, '', newUrl);
+      historyReplace({ tw: b64 }, '', newUrl);
     }
 
     prevPatternKey.current = patternKey;
-  }, [symbol, startDate, daysOut, seasonalYears, PEselected, selectedSecurity, Object.keys(resourceObj).length, queryStringApplied, chartDirection, sharedPatternAuth?.share])
+  }, [symbol, startDate, daysOut, seasonalYears, PEselected, selectedSecurity, Object.keys(resourceObj).length, queryStringApplied, chartDirection, sharedPatternAuth?.share, analyticsYear])
 
   //-------------------------------------------------------------------------------
   // Handle browser back/forward button to restore previous patterns
@@ -3441,7 +3561,7 @@ const App = () => {
       const history_years = restoredLink.years;
 
       isPopstateNav.current = true;
-      prevPatternKey.current = sym + '|' + date1;
+      prevPatternKey.current = sym + '|' + date1 + '|' + (readAnalyticsYearFromUrl(window.location.search) || '');
 
       ReactDOM.unstable_batchedUpdates(() => {
       SetLinkedPattern(restoredLink);

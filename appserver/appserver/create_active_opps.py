@@ -104,13 +104,9 @@ def get_folder_for_date_seasonal_years(resourceID, seasonal_years, seasonal_year
             config.available_resources_path[resourceID].replace('_symbols.csv','') + '/opportunities/'
         )
 
-    opp_mode = normalize_opp_mode(opp_mode)
-
-    available_resources_folder = (
-        config.available_resources_path[resourceID]
-        .replace('_symbols.csv','')
-        + '/opportunities/'
-    )
+    # (2026-12) A second unconditional assignment used to follow here and silently
+    # discarded the caller's resourceFolder, so active rows always came from the live
+    # tree. The analytics-year releases need the caller's release folder to win.
 
     m = int(date[5:7])
     month_name = calendar.month_name[m]

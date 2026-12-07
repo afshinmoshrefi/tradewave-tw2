@@ -1818,7 +1818,7 @@ const DesktopLayout = (props) => {
 
                 <div ref={oppChatContainerRef} className='opp_table_div' style={{ backgroundColor: tc.panelBg }}>
                     <div style={{ flex: 100 - chatbotHeightPct, minHeight: 0, width: '100%', overflow: 'hidden' }} >
-                        <OppTable {...props} onChatbotResizeMouseDown={handleResizerMouseDown} />
+                        <OppTable key={props.analyticsDataKey} {...props} onChatbotResizeMouseDown={handleResizerMouseDown} />
                     </div>
 
                     {props.showChatbot && (
@@ -1914,7 +1914,7 @@ const DesktopLayout = (props) => {
 
             <div ref={rightContentRef} id='right-content' style={{ backgroundColor: tc.panelBg, flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
                 <div className='seasonal-barchart-parent' style={{ height: `${topChartHeightPct}%`, flexShrink: 0 }}>
-                    <SeasonalBarChart {...props} chartTo={chartTo} leftNavWidthPct={isLeftNavCollapsed ? 0 : leftNavWidthPct} />
+                    <SeasonalBarChart key={props.analyticsDataKey} {...props} chartTo={chartTo} leftNavWidthPct={isLeftNavCollapsed ? 0 : leftNavWidthPct} />
                 </div>
 
                 <div
@@ -1979,6 +1979,7 @@ const DesktopLayout = (props) => {
                         )}
                         <SwiperSlide>
                             <StockLineChart
+                                key={props.analyticsDataKey}
                                 {...props}
                                 chartTo={chartTo}
                                 priceChartType={priceChartType}

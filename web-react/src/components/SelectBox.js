@@ -333,7 +333,7 @@ const SelectBox = ({ optionList, value, name, suffix, sbChanged, tooltipContent,
     if (isPhone) {
         selectFontSize = '16px'
         const mainScreenWidth = {
-            months: 'auto', day: 'auto', years: 'auto', partialYears: 'auto',
+            months: 'auto', day: 'auto', years: 'auto', partialYears: 'auto', analyticsYear: 'auto',
             daysout: 'auto', PEselection: 'auto',
             analysisActions: '6.4em', monthsAndQtrs: '8.6em',
             ...(phonePortrait ? { securityTypeList: '100%', filter: '100%' } : {}),

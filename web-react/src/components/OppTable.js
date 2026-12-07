@@ -9,7 +9,9 @@ import SelectBox from './SelectBox'
 import TextBoxS from './TextBoxS'
 // import TextBoxInc from './TextBoxInc'
 import './styles/OppTable.css'
-import { monthsOptionsList, monthsOptionsListS, appserverURL, getTodayDate } from './Common'
+import { monthsOptionsList, monthsOptionsListS, appserverURL } from './Common'
+// The table's base year is the selected analytics year (analyticsYear.js).
+import { getAnalyticsTodayDate as getTodayDate } from './analyticsYear'
 import { redirectBackFromSeasonals } from './Common'
 import { UserContext } from './UserContext'
 import { FaAngleLeft, FaAngleRight } from "react-icons/fa";
@@ -241,7 +243,7 @@ const OppTable = (props) => {
   const [metaLoading, SetMetaLoading] = useState(false)
 
   const [PELabel, SetPELabel] = useState(() => {
-    const remainder = new Date().getFullYear() % 4;
+    const remainder = Number(getTodayDate().slice(0, 4)) % 4; // the analytics year's PE phase
     switch (remainder) {
       case 0:
         return 'PE';
@@ -2131,6 +2133,11 @@ const OppTable = (props) => {
   const dayTooltip = 'Change opportunities day of the month to see active trades, for backtesting or future analysis'
   const yearsTooltip = 'You can change the number of analysis years for the TradeWave opportunities. Current Historical Years Setting ' + props.oppTableYears + ' years'
   const probabilityTooltip = 'TradeWave Probability: Select minimum # of years to filter opportunities in the list. This changes the probability of profitability in the list of opportunities. Currently set to : ' + (parseInt(props.oppTablePartialYears) > 0 && parseInt(props.oppTableYears) > 0 ? Math.round((100 * parseInt(props.oppTablePartialYears) / parseInt(props.oppTableYears))).toString() + '%' : '')
+  const analyticsYearOptions = (props.analyticsYearsInfo && Array.isArray(props.analyticsYearsInfo.available_years))
+    ? props.analyticsYearsInfo.available_years.map((y) => ({ id: String(y), value: String(y), label: String(y) }))
+    : []
+  const analyticsYearTooltip = 'Analytics year: the dataset the table and charts use. Each year has its own opportunity tables, symbol lists and prices.'
+
   const tableTitle = (title, tooltip, fullTitle = title) => showTableTitles && (
     <Tippy placement="bottom" disabled={!props.tooltipSW} content={<div theme="tw">{tooltip}</div>}>
       <span className="tw-toolbar-title" aria-label={fullTitle}>{title}</span>
@@ -2207,6 +2214,23 @@ const OppTable = (props) => {
         {effectiveShortDates && props.opportunities.length > 0 && props.opportunities[0].date && (
           <div className='opp-table-controls-items' style={{ backgroundColor: 'transparent', opacity: 0.7 }}>
             <span style={{ fontSize: '11px', color: 'white' }}>{props.opportunities[0].date.substring(0, 4)}</span>
+          </div>
+        )}
+
+        {/* Analytics year: which dataset release backs the table and the charts (shown
+            only when this server has more than one). Distinct from the lookback years. */}
+        {analyticsYearOptions.length > 1 && (
+          <div className='opp-table-controls-items'>
+            {tableTitle('Analytics year', analyticsYearTooltip)}
+            <SelectBox
+              tooltipContent={props.tooltipSW && !showTableTitles ? 'b,' + analyticsYearTooltip : ''}
+              optionList={analyticsYearOptions}
+              value={props.analyticsYear || ''}
+              suffix=""
+              name="analyticsYear"
+              ariaLabel="Analytics year"
+              sbChanged={(e) => props.changeAnalyticsYear && props.changeAnalyticsYear(e.target.value)}
+            />
           </div>
         )}
 

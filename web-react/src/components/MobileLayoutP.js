@@ -315,7 +315,7 @@ const MobileLayoutP = (props) => {
 
                     {/* Order = bottomSlides.js MOBILE_SLIDES (owner 2026-12-05: match desktop). */}
                     <SwiperSlide data-phone-slide="bar_chart">
-                        <SeasonalBarChart {...carouselProps} chartTo={chartTo} phoneControlsOpen={phoneControlsOpen} SetPhoneControlsOpen={phoneControlsInTitle ? SetPhoneControlsOpen : undefined} phoneControlsHost={phoneControlsHost} />
+                        <SeasonalBarChart key={props.analyticsDataKey} {...carouselProps} chartTo={chartTo} phoneControlsOpen={phoneControlsOpen} SetPhoneControlsOpen={phoneControlsInTitle ? SetPhoneControlsOpen : undefined} phoneControlsHost={phoneControlsHost} />
                     </SwiperSlide>
                     <SwiperSlide data-phone-slide="seasonal_chart">
                         <SeasonalChart {...carouselProps} chartTitle="Seasonal Chart" chartData={props.consolidatedSeasonalData} chartTo={chartTo} />
@@ -341,7 +341,7 @@ const MobileLayoutP = (props) => {
                         <button type="button" className="phone-page-help" aria-label="What is this page?" onClick={() => openPhoneHelp('price_chart')}>
                             <BsQuestionCircle size={18} aria-hidden="true" />
                         </button>
-                        <StockLineChart {...carouselProps} chartTo={chartTo} />
+                        <StockLineChart key={props.analyticsDataKey} {...carouselProps} chartTo={chartTo} />
                     </SwiperSlide>
                     <SwiperSlide data-phone-slide="cumulative_return">
                         <div className="report-div-mp">
@@ -359,7 +359,7 @@ const MobileLayoutP = (props) => {
 
             {/* The indicator strip takes its height from the table, never from a chart. */}
             <div className="p-bottom-content" style={{ position: 'relative', height: `calc(${FEATURES.phonePatternSummary ? '55%' : '57%'} - var(--phone-page-indicator-h))` }}>
-                <OppTable {...props} />
+                <OppTable key={props.analyticsDataKey} {...props} />
                 {/* Tara takes the table's place; the table stays mounted underneath so
                     its state (and the loaded chart) does not reset when Tara closes. */}
                 {(taraOpen || (taraHasOpened && props.chatbotEnabled)) && (

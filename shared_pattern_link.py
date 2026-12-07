@@ -26,40 +26,48 @@ SHARE_VERSION = "tw-shared-pattern-v1"
 SHARE_SIG_RE = re.compile(r"^[0-9a-f]{32}$")
 
 
-def _message(resource_id, symbol, date, days, years) -> bytes:
-    return "|".join((
+def _message(resource_id, symbol, date, days, years, analytics_year=None) -> bytes:
+    fields = [
         SHARE_VERSION,
         str(resource_id).strip(),
         str(symbol or "").strip().upper(),
         str(date or "").strip(),
         str(int(str(days).strip())),
         str(years or "").strip().lower(),
-    )).encode()
+    ]
+    # Analytics year (2026-12): a link made under an explicit analytics year signs that year
+    # too, so it opens only in that release. Links without a year keep the original
+    # six-field message byte for byte, so every published link still verifies.
+    if analytics_year is not None and str(analytics_year).strip() != "":
+        fields.append("ay=" + str(int(str(analytics_year).strip())))
+    return "|".join(fields).encode()
 
 
-def sign_shared_pattern(secret, resource_id, symbol, date, days, years) -> str:
+def sign_shared_pattern(secret, resource_id, symbol, date, days, years, analytics_year=None) -> str:
     """Return the 32-hex share signature for one link (days = the link's UI days)."""
     if not secret:
         raise ValueError("share signing secret is not configured")
     root = secret.encode() if isinstance(secret, str) else secret
     key = hmac.new(root, (SHARE_VERSION + "-key").encode(), hashlib.sha256).digest()
-    return hmac.new(key, _message(resource_id, symbol, date, days, years),
+    return hmac.new(key, _message(resource_id, symbol, date, days, years, analytics_year),
                     hashlib.sha256).hexdigest()[:32]
 
 
-def verify_shared_pattern(secret, signature, resource_id, symbol, date, days, years) -> bool:
+def verify_shared_pattern(secret, signature, resource_id, symbol, date, days, years,
+                          analytics_year=None) -> bool:
     """True only when `signature` was made by sign_shared_pattern for these exact fields."""
     if not secret or not isinstance(signature, str) or not SHARE_SIG_RE.match(signature):
         return False
     try:
-        expected = sign_shared_pattern(secret, resource_id, symbol, date, days, years)
+        expected = sign_shared_pattern(secret, resource_id, symbol, date, days, years, analytics_year)
     except (TypeError, ValueError):
         return False
     return hmac.compare_digest(expected, signature)
 
 
 def shared_chart_request_allowed(secret, args, resource_id, symbol, date, days_out,
-                                 years, cut_off_year=0, today_year=None) -> bool:
+                                 years, cut_off_year=0, today_year=None,
+                                 analytics_year=None, accept_unversioned=True) -> bool:
     """Whether one ChartData4 request is the signed shared view (or its Buy & Hold baseline).
 
     `args` holds the query string: share, share_date, share_days, report_completed_years.
@@ -73,6 +81,11 @@ def shared_chart_request_allowed(secret, args, resource_id, symbol, date, days_o
     A trim year (cut_off_year) only removes old years, so any value is accepted.
     The research filters entry_years / excursion_dates are never part of the shared
     view and turn the bypass off.
+
+    `analytics_year` is the request's resolved analytics release year. A link signed with a
+    year verifies only for that year. A link signed without one (every link published before
+    the selector) verifies only when `accept_unversioned` - the caller passes True when the
+    request resolves to the release such a link always opened (the omitted-year default).
     """
     share = args.get("share")
     share_date = args.get("share_date")
@@ -86,8 +99,16 @@ def shared_chart_request_allowed(secret, args, resource_id, symbol, date, days_o
         engine_days = int(str(days_out))
     except (TypeError, ValueError):
         return False
-    if not verify_shared_pattern(secret, share, resource_id, symbol, share_date,
-                                 share_days, years):
+    signed = (
+        analytics_year is not None
+        and verify_shared_pattern(secret, share, resource_id, symbol, share_date,
+                                  share_days, years, analytics_year)
+    ) or (
+        accept_unversioned
+        and verify_shared_pattern(secret, share, resource_id, symbol, share_date,
+                                  share_days, years)
+    )
+    if not signed:
         return False
     if str(date) == str(share_date) and engine_days + 1 == int(str(share_days)):
         return True

@@ -1123,7 +1123,8 @@ def test_default_chartdata4_output_is_byte_identical_without_excursion_dates(cha
         assert row["entry_trade_date"] <= row["high_date"] <= row["exit_trade_date"]
         assert row["low_day"] >= 1 and row["high_day"] >= 1
     # The opt-in response is cached under its own key and never replaces the default one.
-    assert any(key.endswith("_excursion_dates") for key in set(redis.values) - default_keys)
+    # (every dataset key ends with its analytics release tag: ..._excursion_dates__r<release>)
+    assert any("_excursion_dates__r" in key for key in set(redis.values) - default_keys)
 
     again_bytes, again, _ = chart_engine(path)                  # served from the default cache key
     assert again_bytes == baseline_bytes

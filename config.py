@@ -762,11 +762,20 @@ max_opportunities_loggedin_free = 5  # Explorer/Ripple per-query cap
 
 
 free_return = 4.0  # use 3 month treasury bill yield in % - changed it to 4% from 1.5% starting jan 1, 2023
-# Risk-free rate per chart ENTRY YEAR, matching the rate each year's opportunity tables
-# were built with. Years not listed use free_return. 2027: data/2027/config.py +
-# manifest.json free_rate (13-week T-bill, 2026-12-03). Add the next year when its
-# dataset is generated; never change a listed year after its tables are published.
-free_return_by_entry_year = {2027: 4.32}
+
+# === ANALYTICS YEAR DATASETS (the "Analytics year" selector) ===
+# One entry per analytics year; appserver/appserver/analytics_datasets.py builds the registry
+# lazily from this dict. The operational release is the live tree (refreshed daily). A release
+# with a `manifest` supplies its own release id, PE phase, risk-free rate and price cutoff from
+# data/<year>/manifest.json + config.py (single source: the generator), and is registered only
+# when that manifest exists on this box. Adding a year = one entry here. Never edit a published
+# release's values; publish a new release instead.
+ANALYTICS_OPERATIONAL_YEAR = 2026
+ANALYTICS_DATASETS = {
+    2026: {'release_id': 'tw2026-live', 'data_root': ddir, 'csv_folder': csv_folder,
+           'price_source': 'live', 'pe_phase': 2, 'risk_free': free_return},
+    2027: {'data_root': ddir + '2027/', 'manifest': 'manifest.json', 'price_source': 'frozen'},
+}
 min_required_years = 5 # this is the minimum required years of data for a security to do seasonal analytics on tradewave
 max_days_missing   = 14 # maximum number of days missing from data before its considered not traded
 

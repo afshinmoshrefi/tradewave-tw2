@@ -175,6 +175,8 @@ def test_lock_keeps_every_window_date_and_forces_the_rest_to_today():
 def test_appserver_lock_and_opplist_use_the_shared_window():
     src = (ROOT / "appserver" / "appserver" / "appserver.py").read_text()
     assert "datesListDates = opportunity_window_dates(table_date)" in src
-    assert "date = locked_chart_start_date(date, request_today)" in src
-    assert "date      = locked_chart_start_date(date, _market_today())" in src
+    # The lock's "today" is New York today inside the request's analytics release year
+    # (appserver._analytics_lock_today; identical to _market_today() for the current year).
+    assert "date = locked_chart_start_date(date, _analytics_lock_today())" in src
+    assert "date      = locked_chart_start_date(date, _analytics_lock_today())" in src
     assert "date = todayDate\n" not in src

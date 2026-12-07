@@ -35,13 +35,16 @@ def engine():
         date = datetime.date.fromisoformat(value)
         year = date.year + n
         return date.replace(year=year, day=min(date.day, calendar.monthrange(year, date.month)[1])).isoformat()
+    # The analytics release backing the request (analytics_datasets.py). Its risk-free rate
+    # is the one the release's opportunity tables were built with.
+    analytics = SimpleNamespace(logic_year=2026, year=2026, release_id='tw2026-live', explicit=True,
+                                dataset=SimpleNamespace(risk_free=4))
     namespace = {
         'app': app, 'request': request, 'jsonify': jsonify, 'datetime': datetime,
         'long_return_pct': __import__('holding_returns').long_return_pct,
         'calendar': calendar, 'statistics': statistics, 'json': json,
         'config': SimpleNamespace(exchange_mapping={'2':'test'}, csv_folder='/unused/',
-                                  min_required_years=1, free_return=4, chart_data_expire_time=60,
-                                  free_return_by_entry_year={}),
+                                  min_required_years=1, free_return=4, chart_data_expire_time=60),
         'jwt': SimpleNamespace(decode=lambda *a, **k: {'is_admin':True}),
         '_market_today': lambda: datetime.date(2026,9,7),
         'is_hundred_year_chart_request': lambda *a, **k: False,
@@ -51,6 +54,12 @@ def engine():
         '_singleflight_cache_values': lambda keys: [None]*len(keys),
         'stockscore_with_availability': lambda *a: (0,0,0,0,False),
         'get_symbol_csv': lambda *a: df.copy(),
+        '_load_dataset_prices': lambda *a: df.copy(),
+        '_analytics': lambda: analytics,
+        '_analytics_dataset': lambda: analytics.dataset,
+        '_analytics_key': lambda key: key,
+        '_analytics_registry': lambda: SimpleNamespace(get=lambda year: None),
+        '_analytics_lock_today': lambda: datetime.date(2026,9,7),
         'num_years_in_df': lambda data: data.date.str[:4].nunique(),
         'inc_date_day': inc_day, 'inc_date_year': inc_year,
         'custom_year_filter': lambda year, pe, *args: year % 4 == int(pe[-1]),
@@ -69,6 +78,7 @@ def engine():
                 return {**response[0].get_json(), '_status': response[1]}
             return response.get_json()
     run.config = namespace['config']
+    run.analytics = analytics
     return df, run
 
 
@@ -205,7 +215,7 @@ def _set_ko_path(df, column_returns):
 
 def test_sharpe_uses_full_precision_close_returns_ko_case(engine):
     df, run = engine
-    run.config.free_return_by_entry_year = {2026: 4.32}
+    run.analytics.dataset.risk_free = 4.32  # the 2027-style release rate
     _set_ko_path(df, [{'close': r, 'high': r, 'low': r} for r in KO_RETURNS])
     data = run(date='2026-07-15', days=23, years='5', extra='&entry_years=' + ','.join(map(str, KO_YEARS)))
     full = _expected_sharpe(KO_RETURNS, 4.32, 22)
@@ -220,7 +230,7 @@ def test_sharpe_uses_full_precision_close_returns_ko_case(engine):
 
 def test_sharpe2_uses_full_precision_high_returns(engine):
     df, run = engine
-    run.config.free_return_by_entry_year = {2026: 4.32}
+    run.analytics.dataset.risk_free = 4.32  # the 2027-style release rate
     # Closes stay flat; the excursion highs carry the KO returns.
     _set_ko_path(df, [{'high': r} for r in KO_RETURNS])
     data = run(date='2026-07-15', days=23, years='5', extra='&entry_years=' + ','.join(map(str, KO_YEARS)))
@@ -232,7 +242,7 @@ def test_sharpe2_uses_full_precision_high_returns(engine):
 
 def test_sharpe2_uses_full_precision_low_returns_on_short(engine):
     df, run = engine
-    run.config.free_return_by_entry_year = {2026: 4.32}
+    run.analytics.dataset.risk_free = 4.32  # the 2027-style release rate
     # Short side: Sharpe2 reads the negated lows. Lows fall by the KO returns.
     _set_ko_path(df, [{'low': -r} for r in KO_RETURNS])
     data = run(date='2026-07-15', days=23, years='5', direction='short',
@@ -243,15 +253,14 @@ def test_sharpe2_uses_full_precision_low_returns_on_short(engine):
         [str(round(-r, 2)) for r in KO_RETURNS]
 
 
-def test_risk_free_rate_follows_entry_year_dataset(engine):
+def test_risk_free_rate_follows_the_analytics_release(engine):
     df, run = engine
     _set_ko_path(df, [{'close': r, 'high': r, 'low': r} for r in KO_RETURNS])
     query = dict(date='2026-07-15', days=23, years='5', extra='&entry_years=' + ','.join(map(str, KO_YEARS)))
-    run.config.free_return_by_entry_year = {2027: 4.32}  # another year: default rate
-    data = run(**query)
+    data = run(**query)  # the live release rate (config.free_return)
     assert data['stats']['Risk Free Rate'] == 4
     assert data['stats']['Sharpe Ratio'] == str(round(_expected_sharpe(KO_RETURNS, 4, 22), 2))
-    run.config.free_return_by_entry_year = {2026: 4.32}
+    run.analytics.dataset.risk_free = 4.32  # a release built with 4.32 (2027: manifest free_rate)
     data = run(**query)
     assert data['stats']['Risk Free Rate'] == 4.32
     assert data['stats']['Sharpe Ratio'] == '0.79'

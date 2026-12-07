@@ -90,9 +90,16 @@ def convert_param_base64(financial_group_id, symbol, date1, days_hold, history_y
 # Data fetchers - call appserver via local URL
 # ──────────────────────────────────────────────────────────────────────────────
 
-def get_chart_data(id, opp_date, symbol, days_out, years, zero_last_year, appserver_token):
+def _analytics_year_query(analytics_year):
+    """'&analytics_year=YYYY' for a report saved under an explicit analytics year, else ''.
+    Reports without one keep the appserver's omitted-year default (unchanged behavior)."""
+    return f"&analytics_year={int(analytics_year)}" if analytics_year else ""
+
+
+def get_chart_data(id, opp_date, symbol, days_out, years, zero_last_year, appserver_token, analytics_year=None):
     today_date = datetime.datetime.now().strftime("%Y-%m-%d")
-    url = f"{config.appserver_url}/ChartData4/{id}/{opp_date}/{symbol}/{days_out}/{years}?token={appserver_token}"
+    url = (f"{config.appserver_url}/ChartData4/{id}/{opp_date}/{symbol}/{days_out}/{years}?token={appserver_token}"
+           + _analytics_year_query(analytics_year))
     result = requests.get(url, timeout=30).json()
     current_year = int(today_date[:4])
     if result['ChartData4'] and result['ChartData4'][-1]['year'] == current_year and zero_last_year:
@@ -101,7 +108,7 @@ def get_chart_data(id, opp_date, symbol, days_out, years, zero_last_year, appser
     return result
 
 
-def get_seasonal_chart_data(id, symbol, years, opp_start_date, token, chart_start_date=None):
+def get_seasonal_chart_data(id, symbol, years, opp_start_date, token, chart_start_date=None, analytics_year=None):
     """
     chart_start_date is where the trend chart begins (visual frame).
     opp_start_date is where the highlighted box on the chart starts (the pattern itself).
@@ -110,7 +117,8 @@ def get_seasonal_chart_data(id, symbol, years, opp_start_date, token, chart_star
     """
     if chart_start_date is None:
         chart_start_date = opp_start_date
-    url = f"{config.appserver_url}/consolidated_seasonal_chart2/{id}/{symbol}/{years}/{chart_start_date}/{opp_start_date}?token={token}"
+    url = (f"{config.appserver_url}/consolidated_seasonal_chart2/{id}/{symbol}/{years}/{chart_start_date}/{opp_start_date}?token={token}"
+           + _analytics_year_query(analytics_year))
     result = requests.get(url, timeout=30).json()
     labels = [x[0] for x in result['cons_seas_chart']]
     sea_vals = [x[1] for x in result['cons_seas_chart']]
@@ -289,7 +297,7 @@ HTML_PAGE_TEMPLATE = """<!DOCTYPE html>
 HTML_TABLE_TEMPLATE = """
 <p class="report-intro">
   Based on <span class="hl">{intro_years_phrase}</span>, TradeWave identified a recurring <span class="hl">{direction_word}</span> seasonal pattern in <span class="hl">{company} ({symbol})</span> between <span class="hl">{date_range_human}</span>. The charts and statistics below show the consistency, risk profile, and year-by-year performance of holding this trade across each historical cycle.
-  <br><a class="cta" href="/{wave_viewer_path}?o={param}&amp;s={share}">Load on Wave Viewer</a>
+  <br><a class="cta" href="/{wave_viewer_path}?o={param}&amp;s={share}{analytics_year_link}">Load on Wave Viewer</a>
 </p>
 <p class="report-meta">Generated {report_date}</p>
 
@@ -439,6 +447,7 @@ def render(report_dict, appserver_token, post_title, post_slug):
     days_hold   = str(report_dict['days_hold'])
     years       = report_dict['years']
     opp_dir     = report_dict['direction']
+    analytics_year = report_dict.get('analytics_year')  # set only when saved under an explicit year
 
     days_hold_corrected = str(int(days_hold) - 1)
     date2 = inc_date_day(date1, int(days_hold_corrected))
@@ -456,7 +465,8 @@ def render(report_dict, appserver_token, post_title, post_slug):
     sea_img = f"{REPORT_URL_BASE}/{post_slug}/trend-chart-{post_slug}.png"
 
     # ── Fetch chart data from appserver ──
-    cdata = get_chart_data(resource_id, date1, symbol, days_hold_corrected, years, False, appserver_token)
+    cdata = get_chart_data(resource_id, date1, symbol, days_hold_corrected, years, False, appserver_token,
+                           analytics_year=analytics_year)
 
     # ── Company name lookup ──
     company = symbol
@@ -485,7 +495,8 @@ def render(report_dict, appserver_token, post_title, post_slug):
                             0.005, 0.01, txt1, 0.99, 0.01, txt2_cum, (14, 6), fontsize)
 
     # ── Generate seasonals/trend chart ──
-    labels, sea_vals = get_seasonal_chart_data(resource_id, symbol, years, date1, appserver_token)
+    labels, sea_vals = get_seasonal_chart_data(resource_id, symbol, years, date1, appserver_token,
+                                               analytics_year=analytics_year)
     txt2_sea = f'{symbol} {years} Year TradeWave Trend Chart'
     txt3_sea = f'{date1} to {date2}'
     create_seasonals_chart(bar_label, labels, sea_vals, date1, date2, opp_dir, f_seachart,
@@ -531,7 +542,9 @@ def render(report_dict, appserver_token, post_title, post_slug):
         'trend_short'       : cdata['stats'].get('Trend Short', '-'),
         'param'             : convert_param_base64(resource_id, symbol, date1, days_hold, years_updated),
         # Signed so any reader can open this exact pattern, on any plan (shared_pattern_link.py).
-        'share'             : sign_shared_pattern(config.APPSERVER_JWT_SECRET, resource_id, symbol, date1, days_hold, years_updated),
+        'share'             : sign_shared_pattern(config.APPSERVER_JWT_SECRET, resource_id, symbol, date1, days_hold, years_updated,
+                                                  analytics_year=analytics_year),
+        'analytics_year_link': f'&amp;analytics_year={int(analytics_year)}' if analytics_year else '',
         'domain_root'       : DOMAIN_ROOT,
         'wave_viewer_path'  : WAVE_VIEWER_PATH,
         'intro_years_phrase': _intro_years_phrase(years),

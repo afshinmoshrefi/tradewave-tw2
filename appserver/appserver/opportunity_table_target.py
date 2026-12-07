@@ -53,6 +53,8 @@ def resolve_opportunity_table_date(
     requested_target_date: Optional[str],
     is_service_account: bool,
     now: Optional[dt.datetime] = None,
+    year: Optional[int] = None,
+    require_year: Optional[int] = None,
 ) -> dt.date:
     """Return the calendar date OppList4 should read.
 
@@ -60,10 +62,15 @@ def resolve_opportunity_table_date(
     accepted from a JWT minted for a service account, only for New York today
     or tomorrow, and only when its month/day agrees with the route.  No trading
     calendar adjustment is made: TradeWave table dates are calendar dates.
+
+    ``year`` is the analytics year whose table the route month/day names (default: the New
+    York calendar year, the pre-registry behavior). ``require_year`` is set when the caller
+    chose an analytics year explicitly: a target_date outside that year is rejected rather
+    than silently reading another release's table.
     """
 
     local_today = _new_york_now(now).date()
-    route_date = _route_month_day(month, day, local_today.year)
+    route_date = _route_month_day(month, day, int(year) if year else local_today.year)
     requested = str(requested_target_date or "").strip()
     if not requested:
         return route_date
@@ -97,6 +104,11 @@ def resolve_opportunity_table_date(
         raise OpportunityTableTargetError(
             "target_date_route_mismatch",
             "The route month/day must match target_date.",
+        )
+    if require_year is not None and target.year != int(require_year):
+        raise OpportunityTableTargetError(
+            "target_date_outside_analytics_year",
+            "target_date must fall inside the requested analytics_year.",
         )
     return target
 

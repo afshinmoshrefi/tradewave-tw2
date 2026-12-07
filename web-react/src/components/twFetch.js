@@ -24,6 +24,14 @@
 //      (status is 0 for a network-level error).
 //   skipAuthRetry: true      - for the login handshake itself (a 401 there
 //      means the LTK is dead; re-running the handshake would loop).
+//
+// Analytics year (analyticsYear.js): every appserver DATASET route gets the tab's active
+// ?analytics_year=YYYY appended here, so no call site can miss it. A response that lands
+// after the tab switched to another year (or that echoes another year) rejects with an
+// AbortError, which every caller already ignores - a late 2026 answer can never paint
+// over a 2027 view.
+
+import { getActiveAnalyticsYear, isStaleAnalyticsResponse, withAnalyticsYear } from './analyticsYear';
 
 const MAX_RETRIES = 3;
 const BASE_DELAY_MS = 600;
@@ -85,8 +93,17 @@ const backoffMs = (retries, res) => {
 const swapUrlToken = (url, newToken) =>
   url.replace(/([?&]token=)[^&]*/, `$1${encodeURIComponent(newToken)}`);
 
-export const twFetch = (url, options = {}) => {
+const staleAnalyticsError = () => {
+  const err = new DOMException('Stale analytics year response', 'AbortError');
+  err.staleAnalyticsYear = true;
+  return err;
+};
+
+export const twFetch = (rawUrl, options = {}) => {
   const { onRetry, skipAuthRetry, ...fetchOptions } = options;
+  const requestedYear = getActiveAnalyticsYear();
+  const url = withAnalyticsYear(rawUrl, requestedYear);
+  const appendedYear = url !== rawUrl ? requestedYear : null;
   const method = (fetchOptions.method || 'GET').toUpperCase();
   const retryableStatuses = method === 'GET' ? RETRYABLE_GET : RETRYABLE_MUTATE;
 
@@ -124,5 +141,8 @@ export const twFetch = (url, options = {}) => {
       }
     );
 
-  return attempt(url, 0, false);
+  return attempt(url, 0, false).then((res) => {
+    if (isStaleAnalyticsResponse(appendedYear, res)) throw staleAnalyticsError();
+    return res;
+  });
 };

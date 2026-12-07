@@ -47,7 +47,7 @@
 ###############################################################
 
 
-from flask import Flask, jsonify, request, session, make_response, Blueprint, g, after_this_request
+from flask import Flask, jsonify, request, session, make_response, Blueprint, g, after_this_request, has_request_context
 from flask_cors import CORS
 from flask_limiter import Limiter, HEADERS
 from flask_limiter.util import get_remote_address
@@ -88,6 +88,7 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 import config
 import config_autotrade
+import analytics_datasets
 from featured_patterns import is_hundred_year_chart_request
 from shared_pattern_link import shared_chart_request_allowed
 from pprint import pprint
@@ -517,12 +518,12 @@ def get_resource_folder_from_token(token, resourceID):
 
     # print('......resourceName=',resourceName,data)
 
-    rf = ''
-    for r in available_resources.keys():
-        if resourceName == available_resources[r]:
-            rf = available_resources_path[r].replace('_symbols.csv', '')
-# why isn't there a break under rf = ?
-    return rf+'/'
+    if not resourceName:
+        return '/'
+    # Analytics year (2026-12): the market folder comes from the request's resolved release
+    # (analytics_datasets.py). Market exposure stays config.available_resources; only the
+    # release directory differs. Outside a dataset route this is the omitted-year default.
+    return _analytics_dataset().resource_folder(resourceID, available_resources_path)
 # -------------------------------------------------------------------------------
 # SERVER-SIDE tier enforcement helpers (audit 2026-06-30 G1/G2/G3/G4).
 # The appserver is the only component with the data; the React dropdown +
@@ -561,6 +562,133 @@ def _market_today():
         return datetime.datetime.now(ZoneInfo('America/New_York')).date()
     except Exception:
         return datetime.date.today()
+
+
+# -------------------------------------------------------------------------------
+# ANALYTICS YEAR (2026-12): which dataset release backs a request.
+# Registry + resolution rules: analytics_datasets.py (declarations in config.ANALYTICS_DATASETS).
+# Dataset-dependent routes accept an optional ?analytics_year=YYYY. The before_request hook
+# resolves it ONCE per request and stores the Resolution in request.environ (per request
+# context, so an in-process nested request - e.g. Study calling ChartData4 - never inherits it).
+# Omitted -> the current America/New_York year's release if installed, else the operational
+# release. An unknown explicit year -> 400 analytics_year_unavailable with the route's usual
+# empty-payload keys. Every dataset response carries X-TW-Analytics-Year / X-TW-Release-Id;
+# an explicit request also gets analytics_year + release_id in the JSON body, so the client
+# can drop stale responses. Gateway/MCP/scheduled callers omit the param and see no body change.
+# -------------------------------------------------------------------------------
+_ANALYTICS_ENV_KEY = 'tw.analytics_resolution'
+_ANALYTICS_EMPTY_PAYLOADS = {
+    'OppList4': {'OppList': [], 'OppActiveList': []},
+    'OppBySymbol': {'OppBySymbol': []},
+    'getYearsMetaData2': {'YearsMetaData': [], 'YearsMetaDataPE': []},
+    'getChartData4': {'ChartData4': [], 'stats': {}},
+    'getHistory2': {'ChartHistorical2': []},
+    'getStockMetaData': {'StockMetaData': 'Not Found'},
+    'getListSymbols': {'AllowedSymbols': {}},
+    'resolveSymbol': {'matches': []},
+    'get_consolidated_seasonal_chart2': {'cons_seas_chart': []},
+    'dr_report_publish': {'publish_dr_report': 'analytics_year_unavailable'},
+}
+
+
+def _analytics_registry():
+    return analytics_datasets.get_registry(config)
+
+
+def _resolve_analytics(requested):
+    return _analytics_registry().resolve(requested, _market_today())
+
+
+def _analytics():
+    """The Resolution for this request (bound by the hook on dataset routes); anywhere else -
+    non-dataset routes, nested in-process requests, background threads - the omitted-year
+    default, i.e. exactly what a caller that never sends analytics_year gets."""
+    if has_request_context():
+        bound = request.environ.get(_ANALYTICS_ENV_KEY)
+        if bound is not None:
+            return bound
+    return _resolve_analytics(None)
+
+
+def _analytics_dataset():
+    return _analytics().dataset
+
+
+def _analytics_key(key, resolution=None):
+    """Append the release tag to a dataset-dependent redis key. Two users on different
+    releases can never share a cached value. Pass `resolution` from worker threads (they
+    have no request context)."""
+    return f'{key}__r{(resolution or _analytics()).cache_tag}'
+
+
+def _analytics_symbols_path(resource_id, resolution=None):
+    return (resolution or _analytics()).dataset.symbols_path(resource_id, available_resources_path)
+
+
+def _analytics_lock_today():
+    """'Today' for the tier date-lock inside the resolved release: NY today's month/day in the
+    release year (Feb 29 -> Feb 28 when that year has none). For the current-year release it
+    is exactly _market_today(), so the lock grants the same one window per day in every year."""
+    today = _market_today()
+    year = _analytics().logic_year
+    if year == today.year:
+        return today
+    day = min(today.day, calendar.monthrange(year, today.month)[1])
+    return datetime.date(year, today.month, day)
+
+
+def _load_dataset_prices(symbol, exchange):
+    """Price frame for the resolved release. LIVE releases use get_symbol_csv (which may
+    download/refresh into config.csv_folder, as before). A FROZEN release reads its own
+    snapshot read-only and NEVER calls the downloader or writes; a missing file is an empty
+    frame (the callers already treat that as no data)."""
+    dataset = _analytics_dataset()
+    if not dataset.frozen:
+        return get_symbol_csv(symbol, exchange)
+    path = dataset.price_csv_path(exchange, symbol)
+    real = os.path.realpath(path)
+    if not real.startswith(os.path.realpath(dataset.csv_folder) + os.sep) or not os.path.isfile(real):
+        return pd.DataFrame()
+    return pd.read_csv(real, index_col=0)
+
+
+@app.before_request
+def _bind_analytics_year():
+    if request.endpoint not in _ANALYTICS_EMPTY_PAYLOADS:
+        return None
+    try:
+        resolution = _resolve_analytics(request.args.get('analytics_year'))
+    except analytics_datasets.AnalyticsYearUnavailable as exc:
+        body = dict(_ANALYTICS_EMPTY_PAYLOADS[request.endpoint])
+        body.update({'error': 'analytics_year_unavailable', 'requested': exc.requested,
+                     'available_years': exc.available_years})
+        return jsonify(body), 400
+    request.environ[_ANALYTICS_ENV_KEY] = resolution
+    return None
+
+
+@app.after_request
+def _echo_analytics_year(response):
+    resolution = request.environ.get(_ANALYTICS_ENV_KEY)
+    if resolution is None:
+        return response
+    response.headers['X-TW-Analytics-Year'] = str(resolution.year)
+    response.headers['X-TW-Release-Id'] = resolution.release_id
+    if resolution.notice:
+        response.headers['X-TW-Analytics-Notice'] = resolution.notice
+    exposed = response.headers.get('Access-Control-Expose-Headers', '')
+    extra = 'X-TW-Analytics-Year, X-TW-Release-Id, X-TW-Analytics-Notice'
+    response.headers['Access-Control-Expose-Headers'] = f'{exposed}, {extra}' if exposed else extra
+    if (resolution.explicit and response.mimetype == 'application/json'
+            and not response.direct_passthrough):
+        body = response.get_data()
+        stripped = body.lstrip()
+        if stripped.startswith(b'{'):
+            inner = stripped[1:].lstrip()
+            echo = json.dumps({'analytics_year': resolution.year,
+                               'release_id': resolution.release_id})[1:-1].encode()
+            response.set_data(b'{' + echo + (b'' if inner.startswith(b'}') else b',') + inner)
+    return response
 
 
 def _is_date_locked(userlevel, resourceID, is_admin=False):
@@ -1004,6 +1132,24 @@ def getResourcesObj():
     })
 
 #--------------------------------------------------------------------------------------------------------------------------------------------------------------------
+# Analytics year selector (2026-12): the releases installed on THIS box and the omitted-year
+# default, so the client can offer the "Analytics year" control and explain a fallback.
+@app.route('/AnalyticsYears', methods=['GET'])
+@check_for_token
+def analytics_years():
+    registry = _analytics_registry()
+    resolution = _resolve_analytics(None)  # the omitted-year default, whatever the tab chose
+    return jsonify({
+        'available_years': list(registry.available_years),
+        'default_year': resolution.year,
+        'default_release_id': resolution.release_id,
+        'current_year': resolution.current_year,
+        'operational_year': registry.operational_year,
+        'notice': resolution.notice,
+        'releases': [registry.datasets[y].public() for y in registry.available_years],
+    })
+
+#--------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
 @app.route('/', methods=['GET'])
 @app.route('/<string:token>', methods=['GET'])
@@ -1083,12 +1229,15 @@ def OppList4(resourceID, month, day, year1, year2,day_range,oppListExpanded, app
     # print('data=',data)
     userid = data['user']            # userid 0 is not logged-in
     userlevel = data['user_level']   # userlevel = '1' is free Ripple
+    analytics = _analytics()
     try:
         table_date = resolve_opportunity_table_date(
             month=month,
             day=day,
             requested_target_date=requested_target_date,
             is_service_account=data.get('is_service_account') is True,
+            year=analytics.logic_year,
+            require_year=analytics.year if analytics.explicit else None,
         )
     except OpportunityTableTargetError as exc:
         return jsonify({
@@ -1100,7 +1249,12 @@ def OppList4(resourceID, month, day, year1, year2,day_range,oppListExpanded, app
 
     today_date = table_date.isoformat()
     current_year = table_date.year
-    pe_phase = current_year % 4
+    # PE folder phase comes from the release. The one exception keeps the EOD warmer's
+    # omitted-year Dec 31 -> Jan 1 target_date call exactly as before (phase of the target year).
+    if requested_target_date and not analytics.explicit:
+        pe_phase = current_year % 4
+    else:
+        pe_phase = analytics.pe_phase
 
     folder_suffix = f"_PE{pe_phase}" if mode == "pe" else ""
     redis_suffix  = f"_PE{pe_phase}" if mode == "pe" else "_CON"
@@ -1191,8 +1345,8 @@ def OppList4(resourceID, month, day, year1, year2,day_range,oppListExpanded, app
         u = '1'
 
     # redis_key_opp = 'opp4_' + resourceID+'_'+month+'_'+day+'_'+year1+'_'+year2+'_' + oppListExpanded + '_' + u  # username 0 is non-loggedin 1 is loggedin - opportunities opp
-    redis_key_opp  = 'opp4_'  + resourceID+'_'+month+'_'+day+'_'+year1+'_'+year2+'_' +day_range+'_'+oppListExpanded + '_' + u + redis_suffix # username 0 is non-loggedin 1 is loggedin - opportunities opp
-    redis_key_oppa = 'oppa4_' + resourceID+'_'+month+'_'+day+'_'+year1+'_'+year2+'_' +day_range+'_'+oppListExpanded + '_' + u + redis_suffix # username 0 is non-loggedin 1 is loggedin - opportunities opp
+    redis_key_opp  = _analytics_key('opp4_'  + resourceID+'_'+month+'_'+day+'_'+year1+'_'+year2+'_' +day_range+'_'+oppListExpanded + '_' + u + redis_suffix) # username 0 is non-loggedin 1 is loggedin - opportunities opp
+    redis_key_oppa = _analytics_key('oppa4_' + resourceID+'_'+month+'_'+day+'_'+year1+'_'+year2+'_' +day_range+'_'+oppListExpanded + '_' + u + redis_suffix) # username 0 is non-loggedin 1 is loggedin - opportunities opp
     
 
     opp_redis, oppa_redis = _singleflight_cache_values(
@@ -1593,8 +1747,7 @@ def OppBySymbol(resourceID, symbol, year1, year2, day_range, top_pct):
     if _scope_err is not None:
         return _scope_err
 
-    current_year = int(datetime.datetime.now().strftime("%Y"))
-    pe_phase     = current_year % 4
+    pe_phase     = _analytics().pe_phase  # PE folder phase comes from the release
 
     folder_suffix = f"_PE{pe_phase}" if mode == "pe" else ""
     redis_suffix  = f"_PE{pe_phase}" if mode == "pe" else "_CON"
@@ -1625,7 +1778,7 @@ def OppBySymbol(resourceID, symbol, year1, year2, day_range, top_pct):
 
     # top_pct is not part of the cache key - the full deduped+sorted list is cached,
     # and the top_pct slice is applied at serve time
-    redis_key = f'opp_by_sym_{resourceID}_{symbol}_{year1}_{year2}_{day_range}{redis_suffix}'
+    redis_key = _analytics_key(f'opp_by_sym_{resourceID}_{symbol}_{year1}_{year2}_{day_range}{redis_suffix}')
     opp_redis = redis_client.get(redis_key)
 
     if opp_redis is None:
@@ -3861,9 +4014,14 @@ def getChartData4(resourceID, date, symbol, daysOut, yrs, cut_off_year=0):
         # open that ONE exact view (and its Buy & Hold baseline), on any plan. The
         # signature covers market, symbol, date, days and years (shared_pattern_link.py),
         # so every other view in the market still follows the plan gates below.
+        _share_analytics = _analytics()
         shared_report_pattern = shared_chart_request_allowed(
             config.APPSERVER_JWT_SECRET, request.args, resourceID, symbol, date,
             daysOut, yrs, cut_off_year, today_year=today_year,
+            analytics_year=_share_analytics.year,
+            accept_unversioned=(
+                _share_analytics.release_id == _resolve_analytics(None).release_id
+            ),
         )
         public_exact_view = public_hundred_year_pattern or shared_report_pattern
         if (
@@ -3881,17 +4039,19 @@ def getChartData4(resourceID, date, symbol, daysOut, yrs, cut_off_year=0):
             # It still allows every date today's opportunity table shows (Sat/Sun/Mon on a
             # weekend, the holiday window), or a weekend row click draws nothing (TW-BUG-0038).
             if _is_date_locked(_ulevel, resourceID):
-                date = locked_chart_start_date(date, request_today)
+                date = locked_chart_start_date(date, _analytics_lock_today())
             # Years cap: clamp the chart lookback to the tier max (same cap as the opp table),
             # before the redis cache key below is built from `yrs`.
             yrs = _clamp_yrs(yrs, _years_cap(_ulevel, False))
 
     start_date_year = int(date[:4])
 
-    # Handle case where start date is dragged to future year
+    # Handle case where start date is dragged to future year. "This year" is the analytics
+    # release year (the clock year for the current-year release, so unchanged there).
+    analytics_year = _analytics().logic_year
     exact_window = request.args.get('exact_window') == '1'
-    if start_date_year > today_year and not exact_window:
-        date = f'{today_year}-{date[5:]}'
+    if start_date_year > analytics_year and not exact_window:
+        date = f'{analytics_year}-{date[5:]}'
 
     currentYear = datetime.datetime.strptime(date, '%Y-%m-%d').year
 
@@ -3978,6 +4138,7 @@ def getChartData4(resourceID, date, symbol, daysOut, yrs, cut_off_year=0):
     _excursion_dates = request.args.get('excursion_dates') == '1'
     if _excursion_dates:
         redis_key_chartdata += '_excursion_dates'
+    redis_key_chartdata = _analytics_key(redis_key_chartdata)
 
     # Activity logging
     token = request.args.get("token")
@@ -4002,9 +4163,9 @@ def getChartData4(resourceID, date, symbol, daysOut, yrs, cut_off_year=0):
     # Load symbol data
     # ----------------------------------------------
     exchange = config.exchange_mapping[resourceID]
-    fn_csv = config.csv_folder + exchange + '/' + symbol + '.csv'
 
-    result = get_symbol_csv(symbol, exchange)
+    # Release prices: live (download/refresh as before) or the frozen snapshot, read-only.
+    result = _load_dataset_prices(symbol, exchange)
 
     if isinstance(result, str) and 'Not Traded' in result:
         return jsonify({'ChartData4': [], 'stats': {}, 'request': _effective_request})
@@ -4375,9 +4536,14 @@ def getChartData4(resourceID, date, symbol, daysOut, yrs, cut_off_year=0):
     medianProfit = statistics.median(pctArray)
     profit_stdev = statistics.stdev(pctArray) if len(pctArray) > 1 else 0
 
-    # Sharpe ratios. The rate follows the entry year's opportunity dataset so the chart
-    # matches the table (2027 tables use 4.32; 2026 and earlier use free_return).
-    risk_free_rate = config.free_return_by_entry_year.get(currentYear, config.free_return)
+    # Sharpe ratios. The rate is the analytics release's own rate (analytics_datasets.py:
+    # 2026 live = config.free_return, 2027 = its manifest free_rate) so the chart matches
+    # the opportunity table that release was built with. A caller that omits analytics_year
+    # (gateway, MCP, generators) keeps the entry-year rule it had: the rate of the release
+    # registered for the chart's entry year, else the resolved release's rate.
+    _rate_analytics = _analytics()
+    _rate_release = None if _rate_analytics.explicit else _analytics_registry().get(currentYear)
+    risk_free_rate = (_rate_release or _rate_analytics.dataset).risk_free
     if profit_stdev > 0:
         sharpe_ratio = (avgProfit - risk_free_rate * (daysout / 365)) / profit_stdev
     else:
@@ -4510,8 +4676,8 @@ def getYearsMetaData2(resourceID, year, month, day):
     date = year + '-' + month + '-' + day
     date = datetime.datetime.strptime(date, '%Y-%m-%d').strftime('%Y-%m-%d')
 
-    redis_key_yearsMetaData   = 'years_meta_data_' + resourceID + '_' + date
-    redis_key_yearsMetaDataPE = 'years_meta_data_PE_' + resourceID + '_' + date
+    redis_key_yearsMetaData   = _analytics_key('years_meta_data_' + resourceID + '_' + date)
+    redis_key_yearsMetaDataPE = _analytics_key('years_meta_data_PE_' + resourceID + '_' + date)
 
     redis_ylst   = redis_client.get(redis_key_yearsMetaData)
     redis_ylstPE = redis_client.get(redis_key_yearsMetaDataPE)
@@ -4693,7 +4859,7 @@ def getHistory2(resourceID, symbol, d0, d1):
 
     # print(resourceID, symbol, d0, d1)
 
-    redis_key_history = 'history_v2_'+resourceID+'_'+symbol+'_'+d0+'_'+d1
+    redis_key_history = _analytics_key('history_v2_'+resourceID+'_'+symbol+'_'+d0+'_'+d1)
     redis_history = redis_client.get(redis_key_history)
 
     # --------------------------------------------------------------------
@@ -4712,11 +4878,9 @@ def getHistory2(resourceID, symbol, d0, d1):
 
     # fn_csv = resourceFolder+'csv/'+symbol+".csv"
     exchange = config.exchange_mapping[resourceID] # should return US for nasdaq or sp500
-    fn_csv = config.csv_folder+exchange+'/'+symbol+'.csv'
 
-   
-    # df = pd.read_csv(fn_csv)[['date', 'close', 'volume']]
-    result = get_symbol_csv(symbol,exchange)  # new way to getting the csv 7/21/2025
+    # analytics release prices (live, or the frozen snapshot read-only)
+    result = _load_dataset_prices(symbol,exchange)
     if isinstance(result, str) and 'Not Traded' in result:
         return jsonify({'ChartHistorical2': []}) # error typically about the symbol is not traded
     else:
@@ -4743,7 +4907,7 @@ def getHistory2(resourceID, symbol, d0, d1):
 @check_for_token
 def getStockMetaData(resourceID, symbol):
 
-    redis_key_stockMetaData = 'stock_meta_data_'+resourceID+'_'+symbol
+    redis_key_stockMetaData = _analytics_key('stock_meta_data_'+resourceID+'_'+symbol)
     # redis_key_max_num_days  = 'maxdays_'+resourceID  # 11/29/2021 adding this one a bad way because don't want a new api
 
     redis_stock_datelist = redis_client.get(redis_key_stockMetaData)
@@ -4763,7 +4927,7 @@ def getStockMetaData(resourceID, symbol):
     resourceFolder = get_resource_folder_from_token(token, resourceID)
 
     exchange = config.exchange_mapping[resourceID] # should return US for nasdaq or sp500
-    result = get_symbol_csv(symbol,exchange)  # new way to getting the csv 7/21/2025
+    result = _load_dataset_prices(symbol,exchange)  # analytics release prices (frozen = read-only)
     
     if isinstance(result, str) and 'Not Traded' in result:
         return jsonify({'StockMetaData': result}) # error typically about the symbol is not traded
@@ -4786,24 +4950,33 @@ def getStockMetaData(resourceID, symbol):
 # guard and NO activity log. Used by getListSymbols (which adds the guard + miss-only log) and by
 # resolveSymbol (which must probe markets the caller is NOT entitled to). Same Redis key/TTL.
 # --------------------------------------------------------------------------------------------------------------------------------------------------------------------
-def _symbols_for_market(resourceID):
+def _list_symbols_key(resourceID, resolution=None):
+    return _analytics_key('list_symbols_' + str(resourceID), resolution)
+
+
+def _symbols_for_market(resourceID, resolution=None):
+    # Membership is per analytics release: the release's own <name>_symbols.csv files (and
+    # its own optional csv/symbols/symbols_<EXCHANGE>.csv override). Worker threads must pass
+    # the caller's `resolution` (no request context there).
+    resolution = resolution or _analytics()
     resourceID = str(resourceID)
-    redis_key_list_symbols = 'list_symbols_' + resourceID
+    redis_key_list_symbols = _list_symbols_key(resourceID, resolution)
     redis_symbols = redis_client.get(redis_key_list_symbols)
     if redis_symbols is not None:
         return json.loads(redis_symbols)
 
     exchange = config.exchange_mapping[resourceID]  # e.g. 'US' for nasdaq/sp500
+    dataset = resolution.dataset
 
     # Optional per-exchange override file; otherwise union every market CSV of this exchange.
-    all_symbols_file_path = '/home/flask/data/csv/symbols/symbols_' + exchange + '.csv'
+    all_symbols_file_path = dataset.csv_folder + 'symbols/symbols_' + exchange + '.csv'
     if os.path.exists(all_symbols_file_path):
         df = pd.read_csv(all_symbols_file_path, dtype=str)
     else:
         df = pd.DataFrame(columns=['symbols', 'name'])
         for k in config.exchange_mapping:
-            if config.exchange_mapping[k] == exchange:
-                df = pd.concat([df, pd.read_csv(available_resources_path[k], dtype=str)])
+            if config.exchange_mapping[k] == exchange and k in available_resources_path:
+                df = pd.concat([df, pd.read_csv(_analytics_symbols_path(k, resolution), dtype=str)])
         df = df.drop_duplicates('symbols')
         df = df[['symbols', 'name']]
         df.columns = ['symbol', 'name']
@@ -4830,7 +5003,7 @@ def getListSymbols(resourceID):  # for now not using resourceID, maybe later
     if _scope_err is not None:
         return _scope_err
 
-    redis_key_list_symbols = 'list_symbols_' + resourceID
+    redis_key_list_symbols = _list_symbols_key(resourceID)
     # Activity log only on a cache MISS (unchanged behavior); _symbols_for_market (re)caches on miss.
     if redis_client.get(redis_key_list_symbols) is None:
         token = request.args.get("token")
@@ -4860,14 +5033,15 @@ def resolveSymbol(symbol):
     if not sym:
         return jsonify({'symbol': sym, 'matches': []})
 
-    redis_key = 'resolve_symbol_' + sym
+    analytics = _analytics()  # captured: _probe runs in worker threads without a request context
+    redis_key = _analytics_key('resolve_symbol_' + sym, analytics)
     cached = redis_client.get(redis_key)
     if cached is not None:
         return jsonify(json.loads(cached))
 
     def _probe(rid):
         try:
-            d = _symbols_for_market(rid)
+            d = _symbols_for_market(rid, analytics)
         except Exception as e:
             logging.warning(f'resolveSymbol: market {rid} lookup failed: {e}')
             return None
@@ -5005,7 +5179,7 @@ def get_consolidated_seasonal_chart2(resourceID, symbol, sy, chart_start_date, o
     }
 
     # Construct a unique cache key
-    redis_key_seasonal_chart = (
+    redis_key_seasonal_chart = _analytics_key(
         f'seasonal_chart_{resourceID}_{symbol}_{sy}_{chart_start_date}_{opp_start_date}'
     )
     logging.debug(f"Generated cache key: {redis_key_seasonal_chart}")
@@ -5034,8 +5208,7 @@ def get_consolidated_seasonal_chart2(resourceID, symbol, sy, chart_start_date, o
 
         # If not found in any cache, process the seasonal chart
         exchange = config.exchange_mapping[resourceID]
-        fn_csv = config.csv_folder + exchange + '/' + symbol + '.csv'
-        result = get_symbol_csv(symbol, exchange)
+        result = _load_dataset_prices(symbol, exchange)  # analytics release prices
 
         if isinstance(result, str) and 'Not Traded' in result:
             return jsonify({'cons_seas_chart': [], 'request': request_meta})
@@ -5127,7 +5300,7 @@ def get_consolidated_seasonal_chart2(resourceID, symbol, sy, chart_start_date, o
         df2['year'] = df2['date'].str[0:4]
         years = list(set(df2['year']))
         years.sort()
-        current_year = datetime.datetime.now().year
+        current_year = _analytics().logic_year  # the analytics release year (clock year for the current release)
 
         # Adjust seasonal_years if it exceeds available data
         first_available_year = int(df['date'].iloc[0][:4])
@@ -5139,8 +5312,7 @@ def get_consolidated_seasonal_chart2(resourceID, symbol, sy, chart_start_date, o
 
         y2 = y1 + seasonal_years - 1
 
-        todayDate = datetime.datetime.today().strftime('%Y-%m-%d')
-        curYear = todayDate[:4]
+        curYear = str(current_year)
 
         d1 = chart_start_date
         d2 = inc_date_day(d1, 364)
@@ -5444,8 +5616,9 @@ def dr_report_publish(resourceID,symbol,date,days_hold,years,dir,sharpe_ratio,se
         if str(resourceID) not in config.level_access_hierarchy.get(user_level, ['0']):
             return jsonify({'publish_dr_report': 'market_not_in_plan'}), 403
         if _is_date_locked(user_level, resourceID):
-            # Same rule as the chart lock: today's table window, New York date (TW-BUG-0038).
-            date      = locked_chart_start_date(date, _market_today())
+            # Same rule as the chart lock: today's table window, New York date (TW-BUG-0038),
+            # inside the request's analytics release year.
+            date      = locked_chart_start_date(date, _analytics_lock_today())
             base_year = date[0:4]
 
     #--------------------------------------------------------------------------------------------------------
@@ -5565,6 +5738,11 @@ def dr_report_publish(resourceID,symbol,date,days_hold,years,dir,sharpe_ratio,se
         'sm_post'     : 'np',         # valuses are 'np':not posted    'del': posted and deleted  'pos':posted
         'status'      : '0'  # using this to allow user to checkbox to mark a opportunity in a portfolio for attention or followup  - initially its 0 or 1 but later 2, 3, 4, ...
     }
+    # Analytics year (2026-12): a report saved under an explicitly chosen analytics year keeps
+    # that year (int) so the rendered report, its charts and its signed Wave Viewer link use the
+    # same release. Absent = the omitted-year default (every record saved before the selector).
+    if _analytics().explicit:
+        date_range_report_dict['analytics_year'] = _analytics().year
 
     
     #------------------------------------------------------------------

@@ -12,7 +12,9 @@ import Tippy from '@tippyjs/react'
 import { monthsAndQtrs, monthsAndQtrsMenu, analysisActionsMenu, maxDaysOut, minDaysOut } from './Common'
 import { redirectBackFromSeasonals } from './Common'
 import { appserverURL } from './Common'
-import { getTodayDate } from './Common'
+// The viewer's "today" is today's calendar day inside the selected analytics year
+// (identical to Common.getTodayDate for the current-year release).
+import { getAnalyticsTodayDate as getTodayDate } from './analyticsYear'
 import { twFetch } from './twFetch'
 import { UserContext } from './UserContext'
 import { BsFillCaretUpFill, BsFillCaretDownFill, BsQuestionCircle, BsPlus, BsBell, BsBellFill, BsX } from "react-icons/bs";
@@ -1262,7 +1264,7 @@ const SeasonalBarChart = (props) => {
 
   //-----------------------------------------------------------------------------------------------------------------------
   function isCurrentYearLeap() {
-    const currentYear = new Date().getFullYear();
+    const currentYear = Number(getTodayDate().slice(0, 4));
     return (currentYear % 4 === 0 && currentYear % 100 !== 0) || (currentYear % 400 === 0);
   }
 
@@ -2256,9 +2258,8 @@ const SeasonalBarChart = (props) => {
         }
 
 
-        // get current year
-        var d = new Date();
-        var y = d.getFullYear();
+        // get current year (the selected analytics year)
+        var y = Number(getTodayDate().slice(0, 4));
         // get the date range selected
         var date0 = y + '-' + monthsAndQtrs[i]['range'][0]
         var date1;

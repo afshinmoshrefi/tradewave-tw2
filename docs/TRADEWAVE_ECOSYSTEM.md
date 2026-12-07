@@ -1638,6 +1638,87 @@ persistent (reports/portfolios/watchlists), db3 news. Reads CSV under
 
 ---
 
+### 6.A Analytics year datasets (the "Analytics year" selector, 2026-12-07)
+
+One appserver serves several **analytics releases**, one per analytics year. Each release is a
+complete dataset tree: opportunity tables, opp_by_symbol, opp_meta, symbol lists and prices.
+
+| Year | release_id | Tree | Prices | PE folders | Risk-free |
+|---|---|---|---|---|---|
+| 2026 (operational) | `tw2026-live` | `/home/flask/data/<market>/`, `/home/flask/data/<name>_symbols.csv` | live `/home/flask/data/csv/` (downloaded + refreshed daily) | `_PE2` | `config.free_return` 4.0 |
+| 2027 | `tw2027-<manifest original_sha256[:12]>` | `/home/flask/data/2027/` (same layout) | **frozen** `/home/flask/data/2027/csv/` (cutoff 2026-12-03), read-only | `_PE3` | manifest `free_rate` 4.32 |
+
+**Registry (single source):** declarations in `config.ANALYTICS_DATASETS` +
+`config.ANALYTICS_OPERATIONAL_YEAR`; `appserver/appserver/analytics_datasets.py` builds them
+lazily (first use; reads only `manifest.json` + the release `config.py`, never loads data). A
+release with a `manifest` takes its release id, PE phase, rate and price cutoff from the release's
+own files, and is registered only when the manifest exists on that box (staging/prod without
+`data/2027/` simply do not offer 2027). A malformed non-operational release is logged and skipped;
+a broken operational release fails fast. Adding 2025 = one dict entry. Market exposure is still
+`config.available_resources` (15 markets) - a release only changes the directory.
+
+**Request contract (dataset routes):** `OppList4, OppBySymbol, YearsMetaData2, ChartData4,
+ChartHistorical2, StockMetaData, GetListSymbols, ResolveSymbol, consolidated_seasonal_chart2,
+dr_report_publish` (appserver `_ANALYTICS_EMPTY_PAYLOADS`) accept optional `?analytics_year=YYYY`.
+- Explicit + registered -> that release. Explicit + unknown -> **400**
+  `{<route's empty keys>, error:'analytics_year_unavailable', requested, available_years}`.
+- Omitted -> the America/New_York calendar year's release if installed, else the operational
+  release (fallback, with a notice; the fallback keeps the legacy clock-year table year/PE phase).
+  Before 2027-01-01 the omitted path is the pre-registry behavior. Clock = `_market_today()`.
+- Every dataset response carries headers `X-TW-Analytics-Year`, `X-TW-Release-Id`
+  (+ `X-TW-Analytics-Notice` on fallback), exposed to CORS. Explicit requests also get
+  `analytics_year` + `release_id` spliced into the JSON body; omitted callers see no body change.
+- `GET /AnalyticsYears` (token) -> `available_years, default_year, default_release_id,
+  current_year, operational_year, notice, releases[{year, release_id, price_source,
+  price_cutoff, pe_phase, risk_free}]`.
+- The resolution is bound once per request in `request.environ` by a `before_request` hook, so
+  non-dataset routes, nested in-process calls (Study/YearNormal/MonthRank/BuyHold/Scenarios call
+  `getChartData4` directly) and worker threads get the omitted-year default. `ResolveSymbol`
+  passes the resolution into its probe threads explicitly.
+- Per route: market folder = release (`get_resource_folder_from_token`); OppList4 table year =
+  release year (`resolve_opportunity_table_date(year=, require_year=)`; Feb 29 in a non-leap
+  release = 400 `invalid_table_date`; an explicit year rejects a service `target_date` outside it);
+  PE suffix = release phase (OppList4, OppBySymbol); ChartData4 future-date clamp, consolidated
+  chart years and the tier date-lock use the release year (`_analytics_lock_today()` = NY today's
+  month/day in that year, Feb 29 -> Feb 28); symbol membership = the release's own symbol files.
+- Frozen prices: `_load_dataset_prices()` reads `<release csv>/<EXCHANGE>/<SYM>.csv` read-only,
+  refuses paths outside the release and never calls `get_symbol_csv` (which downloads/writes into
+  `config.csv_folder`). Live releases still use `get_symbol_csv`.
+- Left on live/default data on purpose: StockLastPrice, getStockPriceByDate, realtime quotes and
+  the OppList4 `prices` map, MLScoreBatch/MLScorePending, stockscore/trend scores, VIX, chatbot
+  (Tara), Study/YearNormal/MonthRank/BuyHold/portfolio scenarios, dr_report_list prices,
+  watchlist detect, risk_profile/AutoTrade/Tradier, login symbol lists, blog titles.
+- Reports + share links: a report saved under an explicit year stores `analytics_year` (int) in
+  its `user_reports_*` record; `web/report_renderer.py` passes it to ChartData4/consolidated and
+  signs the share link with it (`shared_pattern_link.py` appends `|ay=YYYY`; links without a year
+  keep the original six-field message and open only in the omitted-year default release).
+
+**Cache keys:** every dataset redis key now ends `__r<release_id>` (fallback:
+`__r<release_id>@<clock year>`): `opp4_*`, `oppa4_*`, `opp_by_sym_*`, `years_meta_data_*`,
+`years_meta_data_PE_*`, `chartdata_v5_*`, `history_v2_*`, `stock_meta_data_*`, `list_symbols_*`,
+`resolve_symbol_*`, `seasonal_chart_*` (also the file-cache name). Two users on different
+releases never share a value.
+
+**React:** `web-react/src/components/analyticsYear.js` (URL state `?analytics_year=YYYY` only when
+chosen; default = NY year if installed else server default; no cookie/localStorage, so tabs are
+independent). `twFetch.js` appends the active year to the dataset routes above and rejects a
+response for another year as an `AbortError` (stale drop). App.js fetches `/AnalyticsYears`,
+keeps the year on every history write (`historyReplace/historyPush`), handles popstate, and on a
+switch shifts startDate + trendChartStartDate together by the year delta, clears the old year's
+data and remounts OppTable/SeasonalBarChart/StockLineChart via `key={analyticsDataKey}`. The
+"Analytics year" select sits in the OppTable control row before Month (all layouts, hidden when
+only one year is installed). The viewer's "today" (`getAnalyticsTodayDate`) is today's calendar
+day inside the selected year. Raw-`fetch` portfolio/AutoTrade/calendar call sites
+(PopulatePortfolio, PortfolioTradeReport, AutoTrade, AddGC) do not send the year.
+
+**Known gaps (2026-12-07):** the frozen 2027 release has no prices after 2026-12-03, so once the
+omitted default rolls to 2027 (2027-01-01 ET) every omitted caller (gateway/MCP, scorecard,
+daily pick, home page) gets the frozen release - no realized 2027 prices for current-year
+overlays or grading until that is decided. The 2026 release points at the live tree, which the
+daily pipeline keeps rewriting. KO 2027-07-15/22d/5y reproduces Sharpe 0.79 and avg 2.85 but
+Sharpe2 is 1.53 vs the table's 1.51 (chart excursion highs 6.04 vs table avg_profit2 6.01: an
+excursion-window definition difference, xfail-tracked in `tests/test_analytics_year.py`).
+
 ## 7. TW2 React app (`web-react/`, served at `/app/`)
 
 ### Portfolio holdings and historical scenarios (September 27, 2026)
@@ -2629,9 +2710,11 @@ include entry zero, including one-interval holds; averages and compounded return
 fractional percentage points. ChartData4 keeps per-year close/high/low returns at full precision
 for every statistic (mean, sample stdev, both Sharpe ratios) and rounds only the displayed `pct`
 strings and final stats (2026-12-07: per-year rounding showed KO 2027-07-15/22d/5y Sharpe 0.80 vs
-the table's 0.79). Chart Sharpe uses `config.free_return_by_entry_year` for the entry year
-(2027: 4.32, the rate the 2027 tables were built with) and `free_return` (4.0) otherwise; the stat
-`Risk Free Rate` echoes the rate used, and the gateway's evidence Sharpe follows it. Cache versions
+the table's 0.79). Chart Sharpe uses the analytics release's own rate (section 6.A: 2026 live =
+`free_return` 4.0, 2027 = its manifest `free_rate` 4.32); a caller that omits `analytics_year`
+keeps the entry-year rule (the rate of the release registered for the chart's entry year). The
+temporary `config.free_return_by_entry_year` is gone. The stat `Risk Free Rate` echoes the rate
+used, and the gateway's evidence Sharpe follows it. Cache versions
 are `chartdata_v5`, `gw:opp-evidence:v4` and `tw:api:scan-core:v6` (all bumped 2026-12-07) so older semantics cannot return after deployment.
 
 **Scan-core lifetime (2026-12-05, Tara "what's best today?" speed).** A cold cross-market
@@ -4380,6 +4463,14 @@ roadmap memories.)
     user: do not write `user_reports_*` from Tara code, or the record, quotas and report
     render drift from the + icon. (e) Tara does not delete, move, rename or create lists
     until the owner approves it.
+
+24. **Analytics releases never mix** (2026-12-07, section 6.A): every dataset redis key carries
+    the release tag (`_analytics_key`); a frozen release never calls `get_symbol_csv` or writes;
+    changing `analytics_year` never widens access (scope guard, date-lock, years cap, admin/service
+    bypass and target_date rules run identically for every year - tested); PE folder phase comes
+    from the release, never `datetime.now() % 4`; worker threads take the resolution as an
+    argument. Do not hardcode a year's rate/phase in code - add it to `config.ANALYTICS_DATASETS`
+    or the release manifest.
 
 ---
 
