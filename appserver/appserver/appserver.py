@@ -3965,7 +3965,7 @@ def getChartData4(resourceID, date, symbol, daysOut, yrs, cut_off_year=0):
     # ----------------------------------------------
     # Redis cache key
     # ----------------------------------------------
-    redis_key_chartdata = f'chartdata_v4_{resourceID}_{symbol}_{date}_{daysOut}_{yrs}_{cut_off_year}'
+    redis_key_chartdata = f'chartdata_v5_{resourceID}_{symbol}_{date}_{daysOut}_{yrs}_{cut_off_year}'
     if _comparison_direction:
         redis_key_chartdata += f'_comparison_{_comparison_direction}'
     if _report_completed_years:
@@ -4201,14 +4201,18 @@ def getChartData4(resourceID, date, symbol, daysOut, yrs, cut_off_year=0):
                     high_date = None
                     low_date = None
 
-        # Calculate percentages
+        # Calculate percentages. The displayed per-year values stay at two decimals;
+        # the statistics arrays keep full precision so mean, sample stdev and both
+        # Sharpe ratios match the opportunity table (rounding each year first moved
+        # KO 2027-07-15/22d/5y from 0.79 to 0.80).
         ph = round(100 * (high - c0) / c0, 2)
         pl = round(100 * (low - c0) / c0, 2)
         p = long_return_pct(c0, c1)
-        p_low = round(100 * (low - c0) / c0, 2)
-        p_high = round(100 * (high - c0) / c0, 2)
+        p_full = 100 * (c1 - c0) / c0
+        p_low = 100 * (low - c0) / c0
+        p_high = 100 * (high - c0) / c0
 
-        pctArray.append(p)
+        pctArray.append(p_full)
         pctArray_low.append(p_low)
         pctArray_high.append(p_high)
 

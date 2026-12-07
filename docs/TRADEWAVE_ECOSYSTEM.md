@@ -2626,7 +2626,10 @@ before listing cannot snap to the first quote and fabricate history, EXCEPT a st
 calendar days before the first quote, which snaps forward like any holiday start (2026-12-04:
 SPX data starts Tue 1928-01-03, so a Jan 1 window dropped 1928; SPX all history = 98 full years). Engine excursions
 include entry zero, including one-interval holds; averages and compounded returns retain
-fractional percentage points. Cache versions are `chartdata_v4` (bumped 2026-12-04 for the first-year snap), `gw:opp-evidence:v3`, and
+fractional percentage points. ChartData4 keeps per-year close/high/low returns at full precision
+for every statistic (mean, sample stdev, both Sharpe ratios) and rounds only the displayed `pct`
+strings and final stats (2026-12-07: per-year rounding showed KO 2027-07-15/22d/5y Sharpe 0.80 vs
+the table's 0.79). Cache versions are `chartdata_v5` (bumped 2026-12-07 for full-precision stats), `gw:opp-evidence:v3`, and
 `tw:api:scan-core:v5` so older semantics cannot return after deployment.
 
 **Scan-core lifetime (2026-12-05, Tara "what's best today?" speed).** A cold cross-market

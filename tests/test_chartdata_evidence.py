@@ -67,6 +67,7 @@ def engine():
             if isinstance(response, tuple):
                 return {**response[0].get_json(), '_status': response[1]}
             return response.get_json()
+    run.config = namespace['config']
     return df, run
 
 
@@ -132,7 +133,9 @@ def test_average_and_cumulative_keep_fractional_percentage_points(engine):
     df, run = engine
     df.loc[df.date == '2025-09-30', ['close','high']] = [101.23,103]
     data = run()
-    assert data['stats']['Avg Profit - All'] == '0.2%'
+    # 1.23 / 6 = 0.205 at full precision (1.2300000000000013 from the float prices),
+    # which now rounds to 0.21 instead of the old per-year-rounded 0.2.
+    assert data['stats']['Avg Profit - All'] == '0.21%'
     assert data['stats']['Cumulative Return'] == '1.23%'
 
 
@@ -176,3 +179,64 @@ def test_start_far_before_the_first_quote_is_still_skipped(engine):
     _, run = engine
     data = run(date='2026-12-20', days=10, years='99')
     assert data['ChartData4'][0]['year'] == 2020   # 2019-12-20 is 13 days early: skipped
+
+
+# KO long, 2027-07-15, 22-day hold, five consecutive years: annual returns from the
+# frozen prices. Rounding each year to 0.01 before the statistics moved the chart's
+# Sharpe from 0.7949 (table: 0.79) to 0.80.
+KO_RETURNS = [5.336518288957426, 0.2162590189159097, 7.317596167970408,
+              0.6250488319399894, 0.7520344078502772]
+KO_YEARS = [2021, 2022, 2023, 2024, 2025]
+
+
+def _expected_sharpe(values, rate, daysout):
+    return (statistics.mean(values) - rate * daysout / 365) / statistics.stdev(values)
+
+
+def _set_ko_path(df, column_returns):
+    """Hold entry at 100 on Jul 15; every later session in the window carries each column's return."""
+    for year, returns in zip(KO_YEARS, column_returns):
+        entry = df.date[df.date >= f'{year}-07-15'].iloc[0]  # weekend starts snap forward
+        window = (df.date > entry) & (df.date <= f'{year}-08-31')
+        for column, value in returns.items():
+            df.loc[window, column] = 100 * (1 + value / 100)
+
+
+def test_sharpe_uses_full_precision_close_returns_ko_case(engine):
+    df, run = engine
+    run.config.free_return = 4.32
+    _set_ko_path(df, [{'close': r, 'high': r, 'low': r} for r in KO_RETURNS])
+    data = run(date='2026-07-15', days=23, years='5', extra='&entry_years=' + ','.join(map(str, KO_YEARS)))
+    full = _expected_sharpe(KO_RETURNS, 4.32, 22)
+    rounded = _expected_sharpe([round(r, 2) for r in KO_RETURNS], 4.32, 22)
+    assert full == pytest.approx(0.7949508941, abs=1e-9)
+    assert round(rounded, 2) == 0.80  # the old per-year rounding bug
+    assert data['stats']['Sharpe Ratio'] == '0.79'
+    # Displayed per-year returns keep two decimals.
+    assert [row['pct'].split(',')[0] for row in data['ChartData4']] == \
+        [str(round(r, 2)) for r in KO_RETURNS]
+
+
+def test_sharpe2_uses_full_precision_high_returns(engine):
+    df, run = engine
+    run.config.free_return = 4.32
+    # Closes stay flat; the excursion highs carry the KO returns.
+    _set_ko_path(df, [{'high': r} for r in KO_RETURNS])
+    data = run(date='2026-07-15', days=23, years='5', extra='&entry_years=' + ','.join(map(str, KO_YEARS)))
+    assert data['stats']['Trade Dir'] == 'long'
+    assert data['stats']['Sharpe Ratio2'] == '0.79'
+    assert [row['pct'].split(',')[1] for row in data['ChartData4']] == \
+        [str(round(r, 2)) for r in KO_RETURNS]
+
+
+def test_sharpe2_uses_full_precision_low_returns_on_short(engine):
+    df, run = engine
+    run.config.free_return = 4.32
+    # Short side: Sharpe2 reads the negated lows. Lows fall by the KO returns.
+    _set_ko_path(df, [{'low': -r} for r in KO_RETURNS])
+    data = run(date='2026-07-15', days=23, years='5', direction='short',
+               extra='&entry_years=' + ','.join(map(str, KO_YEARS)))
+    assert data['stats']['Trade Dir'] == 'short'
+    assert data['stats']['Sharpe Ratio2'] == '0.79'
+    assert [row['pct'].split(',')[2] for row in data['ChartData4']] == \
+        [str(round(-r, 2)) for r in KO_RETURNS]
