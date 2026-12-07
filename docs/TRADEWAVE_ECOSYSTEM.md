@@ -1697,10 +1697,11 @@ dr_report_publish` (appserver `_ANALYTICS_EMPTY_PAYLOADS`) accept optional `?ana
 date D is valid only if its most recent historical sample (D one year earlier) had already
 happened at the price cutoff. One limit per frozen release, every mode (consecutive AND PE; owner:
 "december 20, 2026 opportunity is available but dec 20, 2027 opportunity cannot be available"):
-`AnalyticsDataset.last_entry_date()` = price_cutoff + 1 year - 1 day (2027: cutoff 2026-12-03 ->
-**2027-12-02**, which is also the last day of the N_N December folders). Live releases have no limit
+`AnalyticsDataset.last_entry_date()` = price_cutoff + 1 year (2027: cutoff 2026-12-03 ->
+**2027-12-03**; the cutoff day has a real close - analytics engine review 2026-12-07; the N_N
+December folders end 2027-12-02 only because a Dec 3 entry has a zero return, so no win). Live releases have no limit
 (2026-12-20 stays available). Why it is needed: the 2027 `Monthly_Opp_December_N_(N-1)` folders
-(e.g. dj30 10_9, 10_8) and the `_PE3` folders hold 2027-12-03..12-31 rows built without the
+(e.g. dj30 10_9, 10_8) and the `_PE3` folders hold 2027-12-04..12-31 rows built without the
 missing 2026 sample; the viewer used to fall back to them. Server (authoritative, appserver
 `_analytics_date_past_limit` / `_filter_rows_past_limit` / `_date_not_available_response`):
 OppList4 table date past the limit -> **400** `{OppList:[], OppActiveList:[],
@@ -4496,7 +4497,7 @@ roadmap memories.)
 24. **Analytics releases never mix** (2026-12-07, section 6.A): every dataset redis key carries
     the release tag (`_analytics_key`); a frozen release never calls `get_symbol_csv` or writes;
     a frozen release never serves an opportunity entry date after its `last_entry_date`
-    (price_cutoff + 1 year - 1 day, every mode, derived from the release, never hardcoded) -
+    (price_cutoff + 1 year, every mode, derived from the release, never hardcoded) -
     the server rejects/filters it and the viewer never offers it;
     changing `analytics_year` never widens access (scope guard, date-lock, years cap, admin/service
     bypass and target_date rules run identically for every year - tested); PE folder phase comes

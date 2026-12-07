@@ -138,7 +138,7 @@ export const isStaleAnalyticsResponse = (requestedYear, res) => {
 // ---------------------------------------------------------------------------------------
 // Frozen release entry-date limit (owner rule 2026-12-07). A frozen release can only offer
 // an opportunity whose most recent historical sample had already happened at its price
-// cutoff: last valid entry date = price_cutoff + 1 year - 1 day (2027 release: 2027-12-02),
+// cutoff: last valid entry date = price_cutoff + 1 year (2027 release: 2027-12-03),
 // the same in consecutive and PE mode. /AnalyticsYears reports it per release as
 // `last_entry_date` (null = no limit, e.g. the live release), so nothing is hardcoded here.
 // The server rejects later dates (400 date_not_available_in_release); the viewer never

@@ -80,9 +80,10 @@ class AnalyticsDataset:
         """Last opportunity entry date this release can honestly offer, or None (no limit).
 
         Owner rule (2026-12-07): a frozen release's opportunity on date D is valid only if the
-        same calendar date one year earlier had already happened at the price cutoff, i.e. the
-        most recent historical sample is complete. With cutoff C the last valid entry date is
-        C + 1 year - 1 day (2027 release: cutoff 2026-12-03 -> 2027-12-02). The owner
+        same calendar date one year earlier had already happened at the price cutoff. With
+        cutoff C the last valid entry date is C + 1 year (2027 release: cutoff 2026-12-03 ->
+        2027-12-03; the cutoff day has a real close, confirmed by the analytics engine review
+        2026-12-07; a Feb 29 cutoff maps to Feb 28). The owner
         clarified that the same limit applies in every mode, PE included, so `mode` is
         accepted for call-site clarity but does not change the answer. A live release keeps
         no limit (its prices keep moving with the calendar)."""
@@ -91,10 +92,9 @@ class AnalyticsDataset:
             return None
         cutoff = _dt.date.fromisoformat(str(self.price_cutoff)[:10])
         try:
-            plus_year = cutoff.replace(year=cutoff.year + 1)
-        except ValueError:  # Feb 29 cutoff -> Mar 1 of the next year
-            plus_year = _dt.date(cutoff.year + 1, 3, 1)
-        return plus_year - _dt.timedelta(days=1)
+            return cutoff.replace(year=cutoff.year + 1)
+        except ValueError:  # Feb 29 cutoff -> Feb 28 of the next year
+            return _dt.date(cutoff.year + 1, 2, 28)
 
     def entry_date_valid(self, value) -> bool:
         """True when `value` (date or 'YYYY-MM-DD...') is on or before last_entry_date()."""

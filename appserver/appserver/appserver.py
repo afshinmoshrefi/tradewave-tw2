@@ -646,8 +646,8 @@ DATE_NOT_AVAILABLE_IN_RELEASE = 'date_not_available_in_release'
 
 def _analytics_last_entry_date(resolution=None):
     """Last valid opportunity entry date of the resolved release (datetime.date), or None
-    when the release has no limit (live releases). Frozen releases: price_cutoff + 1 year -
-    1 day, every mode (owner rule 2026-12-07; analytics_datasets.last_entry_date)."""
+    when the release has no limit (live releases). Frozen releases: price_cutoff + 1 year,
+    every mode (owner rule 2026-12-07; analytics_datasets.last_entry_date)."""
     return (resolution or _analytics()).last_entry_date
 
 

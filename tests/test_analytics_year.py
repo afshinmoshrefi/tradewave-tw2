@@ -396,8 +396,8 @@ def test_frozen_price_reader_refuses_paths_outside_the_release(tmp_server):
 def test_future_release_date_is_not_clamped_into_the_clock_year(tmp_server):
     api = tmp_server[0]
     token = _token(api)
-    _, explicit = _get(api, '/ChartData4/0/2027-12-02/KO/40/5', token, analytics_year='2027')
-    assert explicit['request']['entry_date'] == '2027-12-02'           # December -> January window
+    _, explicit = _get(api, '/ChartData4/0/2027-12-03/KO/40/5', token, analytics_year='2027')
+    assert explicit['request']['entry_date'] == '2027-12-03'           # December -> January window
     _, jan1 = _get(api, '/ChartData4/0/2027-01-01/KO/20/5', token, analytics_year='2027')
     assert jan1['request']['entry_date'] == '2027-01-02'               # Jan 1 rule unchanged
     _, omitted = _get(api, '/ChartData4/0/2027-12-20/KO/20/5', token)
@@ -589,7 +589,7 @@ def test_real_live_release_still_excludes_the_open_window(real_server):
 
 # --------------------------------------------------------------------------------------------
 # frozen release entry-date limit (owner rule 2026-12-07): last valid entry date =
-# price_cutoff + 1 year - 1 day, the same in consecutive and PE mode; live releases unchanged
+# price_cutoff + 1 year, the same in consecutive and PE mode; live releases unchanged
 # --------------------------------------------------------------------------------------------
 def _limit_rows(folder, dates, sharpe=1.0):
     for day in dates:
@@ -613,7 +613,7 @@ def limit_server(tmp_server, trees):
     _limit_rows(live_opp / 'Monthly_Opp_December_10_9_PE2', ['2026-12-20'])
     for suffix in ('', '_PE3'):
         _write_gz_csv(frozen / 'dj30' / 'opp_by_symbol' / 'KO' / f'10_9{suffix}.csv.gz', pd.DataFrame({
-            'LorS': ['l', 'l', 'l'], 'date': ['2027-11-30', '2027-12-02', '2027-12-07'], 'daysOut': [10, 10, 10],
+            'LorS': ['l', 'l', 'l'], 'date': ['2027-11-30', '2027-12-03', '2027-12-07'], 'daysOut': [10, 10, 10],
             'sym': ['KO'] * 3, 'sharpe_ratio': [1.0, 2.0, 3.0], 'avg_profit': [1.0] * 3, 'median_profit': [1.0] * 3,
             'avg_profit2': [2.0] * 3, 'sharpe_ratio2': [1.0] * 3}))
     _write_gz_csv(_live / 'dj30' / 'opp_by_symbol' / 'KO' / '10_9.csv.gz', pd.DataFrame({
@@ -626,12 +626,12 @@ def limit_server(tmp_server, trees):
 def test_registry_derives_the_last_entry_date_from_the_cutoff(trees):
     registry = _registry(trees[2])
     frozen = registry.get(2027)
-    assert frozen.last_entry_date() == datetime.date(2027, 12, 2)
-    assert frozen.last_entry_date('consecutive') == frozen.last_entry_date('pe') == datetime.date(2027, 12, 2)
-    assert frozen.public()['last_entry_date'] == '2027-12-02'
-    assert frozen.entry_date_valid('2027-12-02') and not frozen.entry_date_valid('2027-12-03')
+    assert frozen.last_entry_date() == datetime.date(2027, 12, 3)
+    assert frozen.last_entry_date('consecutive') == frozen.last_entry_date('pe') == datetime.date(2027, 12, 3)
+    assert frozen.public()['last_entry_date'] == '2027-12-03'
+    assert frozen.entry_date_valid('2027-12-03') and not frozen.entry_date_valid('2027-12-04')
     assert registry.get(2026).last_entry_date() is None and registry.get(2026).public()['last_entry_date'] is None
-    assert registry.resolve('2027', datetime.date(2026, 12, 7)).last_entry_date == datetime.date(2027, 12, 2)
+    assert registry.resolve('2027', datetime.date(2026, 12, 7)).last_entry_date == datetime.date(2027, 12, 3)
     leap = ads.AnalyticsDataset(2029, 'x', '/a/', '/a/csv/', ads.FROZEN, '2028-02-29', 1, 4.0)
     assert leap.last_entry_date() == datetime.date(2029, 2, 28)
 
@@ -639,7 +639,7 @@ def test_registry_derives_the_last_entry_date_from_the_cutoff(trees):
 def test_analytics_years_reports_each_release_limit(limit_server):
     api = limit_server[0]
     _, body = _get(api, '/AnalyticsYears', _token(api))
-    assert {r['year']: r['last_entry_date'] for r in body['releases']} == {2026: None, 2027: '2027-12-02'}
+    assert {r['year']: r['last_entry_date'] for r in body['releases']} == {2026: None, 2027: '2027-12-03'}
 
 
 @pytest.mark.parametrize('mode', ['consecutive', 'pe'])
@@ -650,7 +650,7 @@ def test_opp_list_past_the_limit_is_a_clear_error(limit_server, mode, lookback):
     response, body = _get(api, f'/OppList4/0/December/7/{lookback}/-/0/0', _token(api),
                           analytics_year='2027', mode=mode)
     assert response.status_code == 400
-    assert body['error'] == 'date_not_available_in_release' and body['last_valid_date'] == '2027-12-02'
+    assert body['error'] == 'date_not_available_in_release' and body['last_valid_date'] == '2027-12-03'
     assert body['OppList'] == [] and body['OppActiveList'] == [] and body['requested_date'] == '2027-12-07'
     assert set(fake.values) == keys_before                       # nothing cached
 
@@ -667,8 +667,8 @@ def test_opp_list_window_never_returns_rows_past_the_limit(limit_server, monkeyp
     api, fake, _ = limit_server
     with api.app.test_request_context('/'):
         api.request.environ[api._ANALYTICS_ENV_KEY] = api._resolve_analytics('2027')
-        frame = pd.DataFrame({'date': ['2027-12-02', '2027-12-03'], 'sym': ['KO', 'KO']})
-        assert list(api._filter_rows_past_limit(frame)['date']) == ['2027-12-02']
+        frame = pd.DataFrame({'date': ['2027-12-03', '2027-12-04'], 'sym': ['KO', 'KO']})
+        assert list(api._filter_rows_past_limit(frame)['date']) == ['2027-12-03']
         api.request.environ[api._ANALYTICS_ENV_KEY] = api._resolve_analytics('2026')
         frame = pd.DataFrame({'date': ['2026-12-20'], 'sym': ['KO']})
         assert list(api._filter_rows_past_limit(frame)['date']) == ['2026-12-20']
@@ -686,7 +686,7 @@ def test_omitted_year_after_rollover_follows_the_frozen_limit(limit_server, cloc
     api = limit_server[0]
     clock['today'] = datetime.date(2027, 1, 5)
     response, body = _get(api, '/OppList4/0/December/7/10/9/-/0/0', _token(api))
-    assert response.status_code == 400 and body['last_valid_date'] == '2027-12-02'
+    assert response.status_code == 400 and body['last_valid_date'] == '2027-12-03'
     assert 'analytics_year' not in body                         # omitted callers: no echo keys
 
 
@@ -694,7 +694,7 @@ def test_omitted_year_after_rollover_follows_the_frozen_limit(limit_server, cloc
 def test_opp_by_symbol_drops_rows_past_the_limit(limit_server, mode):
     api = limit_server[0]
     _, b27 = _get(api, '/OppBySymbol/0/KO/10/9/-/100', _token(api), analytics_year='2027', mode=mode)
-    assert sorted(r[0] for r in b27['OppBySymbol']) == ['2027-11-30', '2027-12-02']
+    assert sorted(r[0] for r in b27['OppBySymbol']) == ['2027-11-30', '2027-12-03']
     _, b26 = _get(api, '/OppBySymbol/0/KO/10/9/-/100', _token(api), analytics_year='2026')
     assert sorted(r[0] for r in b26['OppBySymbol']) == ['2026-12-02', '2026-12-20']
 
@@ -715,7 +715,7 @@ def test_years_metadata_offers_nothing_past_the_limit(limit_server):
     response, body = _get(api, '/YearsMetaData2/0/2027/12/7', _token(api), analytics_year='2027')
     assert response.status_code == 200
     assert body['YearsMetaData'] == [] and body['YearsMetaDataPE'] == []
-    assert body['error'] == 'date_not_available_in_release' and body['last_valid_date'] == '2027-12-02'
+    assert body['error'] == 'date_not_available_in_release' and body['last_valid_date'] == '2027-12-03'
     _, ok = _get(api, '/YearsMetaData2/0/2027/7/15', _token(api), analytics_year='2027')
     assert ok['YearsMetaData'] == [['5', '5'], ['27', '5']]
 
@@ -727,10 +727,10 @@ def test_chart_past_the_limit_is_400_with_last_valid_date(limit_server, yrs):
     response, body = _get(api, f'/ChartData4/0/2027-12-20/KO/20/{yrs}', _token(api), analytics_year='2027')
     assert response.status_code == 400
     assert body['ChartData4'] == [] and body['stats'] == {}
-    assert body['error'] == 'date_not_available_in_release' and body['last_valid_date'] == '2027-12-02'
+    assert body['error'] == 'date_not_available_in_release' and body['last_valid_date'] == '2027-12-03'
     assert set(fake.values) == keys_before
-    ok, okb = _get(api, '/ChartData4/0/2027-12-02/KO/20/5', _token(api), analytics_year='2027')
-    assert ok.status_code == 200 and okb['request']['entry_date'] == '2027-12-02'
+    ok, okb = _get(api, '/ChartData4/0/2027-12-03/KO/20/5', _token(api), analytics_year='2027')
+    assert ok.status_code == 200 and okb['request']['entry_date'] == '2027-12-03'
 
 
 def test_chart_live_release_december_20_is_unchanged(limit_server):
@@ -746,7 +746,7 @@ def test_date_locked_user_past_the_limit_is_pinned_to_the_last_valid_date(limit_
     explorer = _token(api, level='1', admin=False)
     response, body = _get(api, '/ChartData4/0/2027-07-15/KO/22/5', explorer, analytics_year='2027')
     assert response.status_code == 200
-    assert body['request']['entry_date'] == '2027-12-02'      # same last valid window the viewer shows
+    assert body['request']['entry_date'] == '2027-12-03'      # same last valid window the viewer shows
     _, live = _get(api, '/ChartData4/0/2026-07-15/KO/22/5', explorer, analytics_year='2026')
     assert live['request']['entry_date'] == '2026-12-07'      # the live release keeps its lock
 
@@ -756,7 +756,7 @@ def test_consolidated_chart_past_the_limit_is_rejected(limit_server):
     response, body = _get(api, '/consolidated_seasonal_chart2/0/KO/5/2027-01-02/2027-12-20', _token(api),
                           analytics_year='2027')
     assert response.status_code == 400 and body['cons_seas_chart'] == []
-    assert body['last_valid_date'] == '2027-12-02'
+    assert body['last_valid_date'] == '2027-12-03'
 
 
 def test_report_publish_past_the_limit_is_rejected(limit_server):
@@ -766,7 +766,7 @@ def test_report_publish_past_the_limit_is_rejected(limit_server):
     body = response.get_json()
     assert response.status_code == 400
     assert body['publish_dr_report'] == 'date_not_available_in_release'
-    assert body['last_valid_date'] == '2027-12-02'
+    assert body['last_valid_date'] == '2027-12-03'
 
 
 @needs_real
@@ -779,11 +779,11 @@ def test_real_2027_december_7_is_rejected_and_december_2_works(real_server, mode
         pytest.skip(f'{folder} not installed')
     response, body = _get(api, f'/OppList4/0/December/7/{lookback}/-/0/0', _token(api),
                           analytics_year='2027', mode=mode)
-    assert response.status_code == 400 and body['last_valid_date'] == '2027-12-02'
+    assert response.status_code == 400 and body['last_valid_date'] == '2027-12-03'
     response, body = _get(api, f'/OppList4/0/December/2/{lookback}/-/0/0', _token(api),
                           analytics_year='2027', mode=mode)
     assert response.status_code == 200
-    assert all(row[0] <= '2027-12-02' for row in body['OppList'] + body['OppActiveList'])
+    assert all(row[0] <= '2027-12-03' for row in body['OppList'] + body['OppActiveList'])
 
 
 @needs_real
@@ -802,4 +802,16 @@ def test_real_2027_opp_by_symbol_has_no_rows_past_the_limit(real_server):
     api = real_server
     for mode in ('consecutive', 'pe'):
         _, body = _get(api, '/OppBySymbol/0/KO/10/9/-/100', _token(api), analytics_year='2027', mode=mode)
-        assert body['OppBySymbol'] and max(r[0] for r in body['OppBySymbol']) <= '2027-12-02', mode
+        assert body['OppBySymbol'] and max(r[0] for r in body['OppBySymbol']) <= '2027-12-03', mode
+
+
+def test_cutoff_anniversary_is_the_last_valid_day(limit_server):
+    """Engine review 2026-12-07: the cutoff day (2026-12-03) has a real close, so 2027-12-03 is
+    still valid and 2027-12-04 is the first invalid day (owner rule: the prior-year date must
+    have happened)."""
+    api = limit_server[0]
+    ok, body = _get(api, '/OppList4/0/December/3/10/9/-/0/0', _token(api), analytics_year='2027')
+    assert ok.status_code == 200 and '2027-12-03' in {r[0] for r in body['OppList']}
+    assert all(r[0] <= '2027-12-03' for r in body['OppList'])
+    bad, body = _get(api, '/OppList4/0/December/4/10/9/-/0/0', _token(api), analytics_year='2027')
+    assert bad.status_code == 400 and body['last_valid_date'] == '2027-12-03'

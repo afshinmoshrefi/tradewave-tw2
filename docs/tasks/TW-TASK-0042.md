@@ -16,7 +16,7 @@ An "Analytics year" control beside the viewer's market/date controls switches ev
 - KO Dow 30 2027-07-15 22d 5y: table 0.79 / chart 0.79 (frozen prices, 4.32). Sharpe2 table 1.51 vs chart 1.53: the engine's excursion-high window differs; the engine source is not on the box (owner PC). Tracked as strict xfail `test_real_ko_2027_sharpe2_matches_table`.
 - KO 2027-07-15 300d 5y: table 1.44 / 1.49. The engine counted the 2026 window still open at the 2026-12-03 cutoff at the cutoff close (avg 11.16, median 12.06 reproduce exactly). The chart now does the same for frozen releases only and marks the row `truncated_at_cutoff`. Live 2026 unchanged (table 1.48 = chart 1.48).
 - No frozen 2026 price snapshot exists. The 2026 release reads the live, daily re-adjusted price files, so exact replay of the 2026 tables is not possible; a 2026 chart for a window that has since completed includes that year (e.g. KO 2026-07-15 22d: table 0.53, chart 0.71 with 2026 added) - pre-existing behaviour.
-- The 2027 N_N tables end 2027-12-02, but the N_(N-1) and `_PE3` December folders hold 2027-12-03..12-31 rows built without the 2026 sample, and the viewer showed them (e.g. 2027-12-07 on 10/9). Owner rule 2026-12-07: a frozen release offers no entry date after price_cutoff + 1 year - 1 day (2027-12-02), in consecutive and PE mode alike; the live release is unchanged.
+- The 2027 N_N tables end 2027-12-02, but the N_(N-1) and `_PE3` December folders hold 2027-12-04..12-31 rows built without the 2026 sample, and the viewer showed them (e.g. 2027-12-07 on 10/9). Owner rule 2026-12-07: a frozen release offers no entry date after price_cutoff + 1 year (2027-12-03; analytics engine review 2026-12-07: the cutoff day has a real close), in consecutive and PE mode alike; the live release is unchanged.
 
 ## Acceptance and Regression Checks
 
@@ -30,7 +30,7 @@ An "Analytics year" control beside the viewer's market/date controls switches ev
 
 - Branch `claude/frozen-year-valid-dates-20261207` (from origin/main 5fde9b29). Not activated on dev (owner reviews and activates).
 - Server: `AnalyticsDataset.last_entry_date()` + `/AnalyticsYears` `releases[].last_entry_date`; OppList4/ChartData4/consolidated_seasonal_chart2/dr_report_publish -> 400 `date_not_available_in_release` with `last_valid_date`; OppBySymbol and OppList4 rows filtered; YearsMetaData2 empty. Contract: ecosystem section 6.A, invariant 24.
-- Viewer: clamped start/trend setters, open/switch landing on 2027-12-02 with a one-line note, filtered day/month lists, + button and start-date arrow stop at the limit.
+- Viewer: clamped start/trend setters, open/switch landing on 2027-12-03 with a one-line note, filtered day/month lists, + button and start-date arrow stop at the limit.
 - Tests: `tests/test_analytics_year.py` limit tests (tmp trees + real 2027 dj30 data); React `analyticsYear.test.js`, `startDateNudge.test.js`.
 
 ## Implementation and Handoff
