@@ -634,7 +634,11 @@ def _analytics_lock_today():
     if year == today.year:
         return today
     day = min(today.day, calendar.monthrange(year, today.month)[1])
-    return datetime.date(year, today.month, day)
+    mapped = datetime.date(year, today.month, day)
+    # A frozen release ends at its last valid entry date; the lock's "today" stops there too,
+    # so a date-locked user sees and opens the same last valid window as the viewer shows.
+    limit = _analytics_last_entry_date()
+    return min(mapped, limit) if limit is not None else mapped
 
 
 DATE_NOT_AVAILABLE_IN_RELEASE = 'date_not_available_in_release'

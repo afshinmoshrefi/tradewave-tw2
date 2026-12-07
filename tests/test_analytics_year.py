@@ -740,13 +740,13 @@ def test_chart_live_release_december_20_is_unchanged(limit_server):
         assert response.status_code == 200 and body['request']['entry_date'] == '2026-12-20'
 
 
-def test_date_locked_user_past_the_limit_gets_the_clear_error(limit_server, clock):
+def test_date_locked_user_past_the_limit_is_pinned_to_the_last_valid_date(limit_server, clock):
     api = limit_server[0]
-    clock['today'] = datetime.date(2026, 12, 7)               # locked today in 2027 = 2027-12-07
+    clock['today'] = datetime.date(2026, 12, 7)               # today in 2027 = 2027-12-07, past the limit
     explorer = _token(api, level='1', admin=False)
     response, body = _get(api, '/ChartData4/0/2027-07-15/KO/22/5', explorer, analytics_year='2027')
-    assert response.status_code == 400 and body['error'] == 'date_not_available_in_release'
-    assert body['requested_date'] == '2027-12-07' and body['last_valid_date'] == '2027-12-02'
+    assert response.status_code == 200
+    assert body['request']['entry_date'] == '2027-12-02'      # same last valid window the viewer shows
     _, live = _get(api, '/ChartData4/0/2026-07-15/KO/22/5', explorer, analytics_year='2026')
     assert live['request']['entry_date'] == '2026-12-07'      # the live release keeps its lock
 
