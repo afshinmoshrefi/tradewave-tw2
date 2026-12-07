@@ -141,6 +141,10 @@
 
 /* Trend chart zoom (owner 2026-12-07): margin around the pattern window. */
 .tw-trend-zoom {
+  /* The title box next to it is wider than its text and overlaps this row:
+     stay on top so the select gets the click (owner 2026-12-07: "nothing happens"). */
+  position: relative;
+  z-index: 5;
   display: inline-flex;
   align-items: center;
   gap: 4px;
