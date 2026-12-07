@@ -1,0 +1,34 @@
+.tw-publish-cover {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.45);
+}
+.tw-publish-dialog {
+  width: min(380px, 92vw);
+  border-radius: 10px;
+  padding: 16px 18px;
+  font-size: 14px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+}
+.tw-publish-dark { background: rgb(30, 27, 42); color: #eee; border: 1px solid #3a3550; }
+.tw-publish-light { background: #fff; color: #222; border: 1px solid #ccc; }
+.tw-publish-top { display: flex; align-items: center; justify-content: space-between; }
+.tw-publish-top h3 { margin: 0; font-size: 17px; }
+.tw-publish-close {
+  border: none; background: transparent; color: inherit; font-size: 22px; line-height: 1; cursor: pointer;
+}
+.tw-publish-dialog fieldset { border: none; margin: 10px 0 0; padding: 0; }
+.tw-publish-dialog legend { font-weight: 700; margin-bottom: 4px; padding: 0; }
+.tw-publish-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; cursor: pointer; }
+.tw-publish-note { margin: 8px 0 0; opacity: 0.8; font-size: 13px; }
+.tw-publish-status { margin: 10px 0 0; font-weight: 600; }
+.tw-publish-actions { margin-top: 14px; display: flex; justify-content: flex-end; }
+.tw-publish-primary {
+  border: none; border-radius: 6px; padding: 8px 14px; font-weight: 700; cursor: pointer;
+  background: #6b3fc4; color: #fff;
+}
+.tw-publish-primary:disabled { opacity: 0.55; cursor: default; }

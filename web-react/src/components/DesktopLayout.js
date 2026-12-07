@@ -44,6 +44,12 @@ import { getCookie, setCookie, appserverURL, lsGet, lsSet } from './Common';
 import { LEFT_PANEL_COLLAPSED_KEY, resolveLeftPanelCollapsed } from './leftPanelState';
 import { LiaToggleOffSolid, LiaToggleOnSolid } from "react-icons/lia";
 import { DarkBGColor, LightBGColor, themeColors } from './Common'
+import { Chart as ChartJS } from 'chart.js'
+import PublishExportDialog from './PublishExportDialog'
+import {
+    PUBLISH_BACKGROUNDS, captureDom, chartCanvasAtScale, composePublishImage, downloadCanvasPng,
+    publishFileName, publishTitles, wait,
+} from './publishExport'
 import { tierHasAI } from './Common'
 import { BAR_CHART_EXCURSION_STYLES } from './barChartExcursion'
 import { TOOLTIP_ENABLED_KEY } from './tooltipPreference'
@@ -57,7 +63,6 @@ import {
     resolveBottomSlidePresentation,
     supportsAIScoreSlide,
 } from './bottomSlides';
-import { downloadCanvasAsJpeg } from './imageDownload';
 import { LEGACY_SEVEN_DAY_LESSONS_ENABLED } from './onboarding';
 
 
@@ -448,31 +453,93 @@ const DesktopLayout = (props) => {
         props.SetExportImage(true);
     };
 
+    // Download icon (owner 2026-12-07): choose the screen and/or each chart on its own,
+    // publish quality, on white or black. publishExport.js has the drawing.
+    const [publishOpen, SetPublishOpen] = useState(false);
+    const [publishBusy, SetPublishBusy] = useState(false);
+    const [publishStatus, SetPublishStatus] = useState('');
     useEffect(() => {
         if (props.exportImage) {
-            setTimeout(() => {
-                import("html2canvas")
-                    .then(module => {
-                        const captureElement = module.default || module;
-                        return captureElement(document.getElementById("right-content"), {
-                            allowTaint: true,
-                            useCORS: true
-                        });
-                    })
-                    .then(canvas => {
-                        return downloadCanvasAsJpeg(canvas, props.downloadImageName);
-                    })
-                    .then(() => {
-                        props.SetShowWatermark(false);
-                    })
-                    .catch(err => {
-                        console.log('Export image error:', err);
-                        props.SetShowWatermark(false);
-                    });
-            }, 2000);
+            SetPublishStatus('');
+            SetPublishOpen(true);
+            props.SetShowWatermark(false);
         }
         props.SetExportImage(false);
     }, [props.exportImage]);
+
+    const setThemeForExport = (theme) => {
+        props.SetUITheme(theme);
+        props.SetBackgroundColor(theme === 'light' ? LightBGColor : DarkBGColor);
+    };
+
+    // The biggest drawn Chart.js canvas inside an element (a slide or the bar chart panel).
+    const chartCanvasIn = (element) => {
+        if (!element) return null;
+        const canvases = [...element.querySelectorAll('canvas')].filter(canvas => ChartJS.getChart(canvas));
+        return canvases.sort((a, b) => (b.width * b.height) - (a.width * a.height))[0] || null;
+    };
+
+    const runPublishExport = async (chosen, background) => {
+        const startTheme = props.UITheme;
+        const swiper = swiperRef.current || props.swiper;
+        const startSlide = swiper ? swiper.activeIndex : 0;
+        const wantTheme = PUBLISH_BACKGROUNDS[background].theme;
+        const info = { symbol: props.symbol, company: props.company, startDate: props.startDate, daysOut: props.daysOut, years: props.seasonalYears };
+        const titles = publishTitles(info);
+        const slideOf = name => {
+            const index = getBottomSlideIndex(name, { hasAIScores });
+            return index >= 0 && swiper ? { index, element: swiper.slides[index] } : null;
+        };
+        SetPublishBusy(true);
+        let done = 0;
+        const failed = [];
+        try {
+            if (startTheme !== wantTheme) setThemeForExport(wantTheme);
+            props.SetShowWatermark(true);
+            await wait(900); // the charts redraw in the chosen colors
+            for (const part of chosen) {
+                SetPublishStatus(`Making picture ${done + 1} of ${chosen.length}...`);
+                try {
+                    let image = null;
+                    if (part === 'screen') {
+                        image = await captureDom(document.getElementById('right-content'), background, 2);
+                        image = composePublishImage(image, titles.screen, background, 2);
+                    } else if (part === 'bar') {
+                        const source = chartCanvasAtScale(chartCanvasIn(document.querySelector('.seasonal-barchart-parent')));
+                        image = source && composePublishImage(source, titles.bar, background);
+                    } else if (part === 'trend' || part === 'price') {
+                        const slide = slideOf(part === 'trend' ? 'trend_chart' : 'price_chart');
+                        const source = slide && chartCanvasAtScale(chartCanvasIn(slide.element));
+                        image = source && composePublishImage(source, titles[part], background);
+                    } else if (part === 'stats') {
+                        const slide = slideOf('wave_stats');
+                        if (slide) {
+                            swiper.slideTo(slide.index, 0);
+                            await wait(500);
+                            const table = slide.element.querySelector('.trade-detail') || slide.element;
+                            image = composePublishImage(await captureDom(table, background), titles.stats, background);
+                        }
+                    }
+                    if (image) await downloadCanvasPng(image, publishFileName(info, part, background));
+                    else failed.push(part);
+                } catch (err) {
+                    console.log('Publish export error:', part, err);
+                    failed.push(part);
+                }
+                done += 1;
+                await wait(350); // browsers drop downloads that come too close together
+            }
+        } finally {
+            if (swiper && swiper.activeIndex !== startSlide) swiper.slideTo(startSlide, 0);
+            if (startTheme !== wantTheme) setThemeForExport(startTheme);
+            props.SetShowWatermark(false);
+            SetPublishBusy(false);
+        }
+        const names = { screen: 'the screen', bar: 'the bar chart', trend: 'the trend chart', stats: 'the stats table', price: 'the price chart' };
+        SetPublishStatus(failed.length
+            ? `Could not make ${failed.map(part => names[part]).join(', ')}. The other pictures are downloaded.`
+            : `Done. ${chosen.length} ${chosen.length === 1 ? 'picture' : 'pictures'} downloaded.`);
+    };
 
     useEffect(() => {
         let resizeFrame = null;
@@ -1991,6 +2058,15 @@ const DesktopLayout = (props) => {
 
 
             </div>
+            {publishOpen && (
+                <PublishExportDialog
+                    UITheme={props.UITheme}
+                    busy={publishBusy}
+                    status={publishStatus}
+                    onDownload={runPublishExport}
+                    onClose={() => SetPublishOpen(false)}
+                />
+            )}
             {showAIScoresGuide && (
                 <AIScoresPopup onClose={() => SetShowAIScoresGuide(false)} iconRect={null} />
             )}
