@@ -127,3 +127,17 @@ describe('twFetch', () => {
     expect(global.fetch.mock.calls[0][0]).toBe('/appserver/ChartData4/0/x?token=t');
   });
 });
+
+describe('getAnalyticsTodayDate uses one clock (New York) for year, month and day', () => {
+  afterEach(() => setActiveAnalyticsYear(null));
+  it('shows Dec 31 at 23:59 ET even when the browser clock (UTC) is already Jan 1', () => {
+    const now = new Date('2027-01-01T04:59:00Z');
+    setActiveAnalyticsYear(nyCurrentYear(now)); // 2026
+    expect(getAnalyticsTodayDate(now)).toBe('2026-12-31');
+  });
+  it('shows Jan 1 of the new year two minutes later', () => {
+    const now = new Date('2027-01-01T05:01:00Z');
+    setActiveAnalyticsYear(nyCurrentYear(now)); // 2027
+    expect(getAnalyticsTodayDate(now)).toBe('2027-01-01');
+  });
+});

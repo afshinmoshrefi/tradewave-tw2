@@ -77,11 +77,23 @@ export const shiftDateByYears = (date, fromYear, toYear) => {
   return remapDateToYear(date, Number(date.substring(0, 4)) + (Number(toYear) - Number(fromYear)));
 };
 
-// Local "today" (same rule as Common.getTodayDate: Feb 29 maps to Mar 1)...
-const localTodayDate = (now = new Date()) => {
-  const yyyy = now.getFullYear();
-  const mm = String(now.getMonth() + 1).padStart(2, '0');
-  const dd = String(now.getDate()).padStart(2, '0');
+// The market's "today" in New York (same Feb 29 -> Mar 1 rule as Common.getTodayDate). Year,
+// month and day all come from the SAME clock as nyCurrentYear: mixing the New York year with
+// the browser's local month/day showed 2026-01-01 to a UTC browser at 23:59 ET on Dec 31.
+const nyTodayDate = (now = new Date()) => {
+  let yyyy; let mm; let dd;
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit',
+    }).formatToParts(now);
+    const get = (type) => (parts.find((p) => p.type === type) || {}).value;
+    yyyy = get('year'); mm = get('month'); dd = get('day');
+  } catch (e) { /* very old browsers: local date below */ }
+  if (!yyyy || !mm || !dd) {
+    yyyy = String(now.getFullYear());
+    mm = String(now.getMonth() + 1).padStart(2, '0');
+    dd = String(now.getDate()).padStart(2, '0');
+  }
   if (mm === '02' && dd === '29') return `${yyyy}-03-01`;
   return `${yyyy}-${mm}-${dd}`;
 };
@@ -90,7 +102,7 @@ const localTodayDate = (now = new Date()) => {
 // 2027 release opens on the same calendar day of 2027. Identical to getTodayDate() whenever
 // the active year is the current one.
 export const getAnalyticsTodayDate = (now = new Date()) => {
-  const today = localTodayDate(now);
+  const today = nyTodayDate(now);
   return activeYear ? remapDateToYear(today, activeYear) : today;
 };
 
