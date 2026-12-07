@@ -18,11 +18,12 @@ import { BsDownload, BsPencilSquare } from 'react-icons/bs';
 import { UIcolors, themeColors } from './Common';
 import { opp_dashboard_dialog_content } from './Common';
 import { BsFillCircleFill } from "react-icons/bs";
-import { brand, trend_chart_left_gap_days } from './Common'
+import { brand, trend_chart_left_gap_days, setTrendChartLeftGap } from './Common'
 import { peCycleAfterYearDelta } from './viewerCycleState'
 import { getTrendChartResizeTooltips } from './trendChartResizeTooltips'
 import { trendChartStartDateFor } from './startDateNudge'
 import { rightResizeDays } from './trendRightResize'
+import { TREND_ZOOM_OPTIONS, cleanTrendZoom, loadTrendZoom, saveTrendZoom, trendZoomRange } from './trendZoom'
 
 // Outline + hint colour for the draggable trend window on phones.
 const TREND_DRAG_ACCENT = 'rgba(0, 220, 255, 0.9)';
@@ -58,6 +59,11 @@ const SeasonalChart = (props) => {
     });
     const [x0, SetX0] = useState(0);
     const [x1, SetX1] = useState(0);
+    // Zoom: margin days shown on each side of the window (0 = the full chart).
+    const [zoomDays, SetZoomDays] = useState(loadTrendZoom);
+    const zoomRange = trendZoomRange(x0, x1, Array.isArray(props.chartData) ? props.chartData.length : 0, zoomDays);
+    const zoomedRef = useRef(false);
+    zoomedRef.current = Boolean(zoomRange);
 
     const [oppDivLTWH, SetOppDivLTWH] = useState([0, 0, 0, 0, 0]); // dimensions of the div overlay on opp-window
 
@@ -288,6 +294,10 @@ const SeasonalChart = (props) => {
 
     // Update pixelsPerDay when a larger opportunity window is seen
     const updatePixelsPerDay = (oppWidth, daysOut) => {
+        // A zoomed chart has many more pixels per day; never save that as the full-chart
+        // ratio (the drags read the live ratio from the chart either way).
+        if (zoomedRef.current) return false;
+
         // Skip updates during opportunity loading unless window is larger than before
         if (opportunityLoading.current && oppWidth <= maxOpportunityWidth.current) {
             return false;
@@ -561,6 +571,8 @@ const SeasonalChart = (props) => {
                         return this.getLabelForValue(val).substring(5);
                     },
                 },
+                // Zoom: only the window and its margins (the y axis fits the visible days).
+                ...(zoomRange ? { min: zoomRange.min, max: zoomRange.max } : {}),
                 // min:data['datasets'][1]['data'][0][0].substring(5)
                 // min: data?.['datasets']?.[1]?.['data']?.[0]?.[0]?.substring(5) ?? currentYear+'-01-01'
             }
@@ -586,6 +598,11 @@ const SeasonalChart = (props) => {
         onResize: function (chart, size) {
             needsRepositioning.current = true;
             if (overlayAlwaysOn) return; // placeOverlayFromChart runs after the redraw
+            if (zoomedRef.current) {
+                // The saved ratio is for the full chart; the next hover places the window again.
+                SetOppDivLTWH([0, 0, 0, 0, 0]);
+                return;
+            }
 
             // Schedule a redraw of the opportunity window
             setTimeout(() => {
@@ -1207,6 +1224,21 @@ const SeasonalChart = (props) => {
 
     }, [props.swiper, oppDivLTWH[2], props.symbol, props.janDecDateRange, browserW, props.daysOut]);
 
+    const zoomChanged = (event) => {
+        const days = cleanTrendZoom(event.target.value);
+        saveTrendZoom(days);
+        SetZoomDays(days);
+        // A wider margin needs more days on the left: move the trend start with the gap
+        // (the request gate derives the same start from the same gap) and reload.
+        if (setTrendChartLeftGap(days) && !props.janDecDateRange && props.startDate) {
+            props.SetTrendChartStartDate(trendChartStartDateFor(props.startDate));
+            props.SetConsolidatedSeasonalData([]);
+        }
+        // The window overlay is placed again on the next hover (or redraw on phones).
+        SetOppDivLTWH([0, 0, 0, 0, 0]);
+        lastValidPosition.current = { x: 0, y: 0, width: 0, height: 0 };
+    };
+
     const jandecChanged = () => {
         let val = Number(props.seasonalYears) ? true : false;
         val = true;
@@ -1382,12 +1414,26 @@ const SeasonalChart = (props) => {
                     }
 
                     {props.seasonalBarChartData.length > 0 ?
-                        <div style={{ fontSize: globalTextSize, marginLeft: '3vw', paddingRight: '3vw' }}>
+                        <div style={{ fontSize: globalTextSize, marginLeft: '3vw', paddingRight: '1.5vw' }}>
                             <CheckBox tooltipContent={props.tooltipSW ? 'b,By default, the Trend Chart date range starts 2 months ago from today rounded to the first of the month.  When checkbox is selected, seasonal chart dates range is from Jan 1 to dec 31.' : ''} label="Jan-Dec" cbChanged={jandecChanged} checked={props.janDecDateRange} />
                         </div>
                         :
                         <div style={{ fontSize: globalTextSize }}>
                         </div>
+                    }
+                    {props.seasonalBarChartData.length > 0 ?
+                        <Tippy disabled={!props.tooltipSW} placement={'bottom'} content={
+                            <div theme="tw">Zoom the Trend Chart to the pattern window, with this much time shown before and after it.</div>
+                        }>
+                            <label className="tw-trend-zoom" style={{ fontSize: globalTextSize, color: tc.tickColor }}>
+                                <span>Zoom</span>
+                                <select aria-label="Trend chart zoom" value={String(zoomDays)} onChange={zoomChanged}>
+                                    {TREND_ZOOM_OPTIONS.map(option => <option key={option.days} value={String(option.days)}>{option.label}</option>)}
+                                </select>
+                            </label>
+                        </Tippy>
+                        :
+                        null
                     }
 
                 </div>

@@ -131,6 +131,15 @@ Two symbols: `/Study` also takes optional `then_symbol` and `then_resourceID` (d
 the WHEN symbol and market). THEN engine calls and group statistics use them, and the access
 mode is decided from both markets.
 
+Trend chart zoom (owner 2026-12-07, for article/blog images): a "Zoom" select above the
+trend chart (Full, +/- 2 weeks, 1/2/3 months; `web-react/src/components/trendZoom.js`,
+localStorage `tw_trend_zoom_days`). View only: x-axis min/max = window indexes +/- margin
+(Chart.js 3 then fits the y axis to the visible days); the edge drags read the live
+pixels-per-day from the chart, and a zoomed ratio is never saved to the `sc_ratio_txt` cookie.
+`Common.trend_chart_left_gap_days` is now an exported `let` (live binding) = max(14, zoom
+margin), changed only by `setTrendChartLeftGap`; every trend-start setter and the request gate
+read the same value, so a wider zoom loads that many days before the window.
+
 Two conditions (owner 2026-12-07, "crude up in September and November, Exxon in December?";
 at most 2): `/Study` takes an optional AND side `and_symbol` (required for it), `and_resourceID`
 (default WHEN market), `and_condition`, `and_start` (MM-DD), `and_days`, `and_min_move`. A year

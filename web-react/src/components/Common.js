@@ -1,4 +1,5 @@
 import jwt_decode from 'jwt-decode';
+import { cleanTrendZoom, loadTrendZoom } from './trendZoom';
 
 export const showChatbotIcon = true;
 export const debug           = false; // TW2: off so window.current_user_level / window.ltk drive the live values
@@ -425,7 +426,19 @@ export const startingSecurityName = 'S&P 500 STOCKS'
 export const maxDaysOut = 367;  // shown on pulldown on seasonal viewer
 export const minDaysOut = 2;
 export const minYears = 5; // minimum number of years in the pull down above barchart
-export const trend_chart_left_gap_days = 14; // sets how many days before the opp trend chart should start its first date
+// How many days before the opportunity the trend chart starts. 14 by default; the trend
+// chart zoom (trendZoom.js, owner 2026-12-07) raises it to the zoom margin so "1 month
+// each side" really has a month of data on the left. `let` on purpose: ES module imports
+// are live bindings, so every reader (the request gate, the date setters, the analytics
+// limit clamp) sees the same current value. Change it only through setTrendChartLeftGap.
+export const TREND_CHART_MIN_LEFT_GAP_DAYS = 14;
+export let trend_chart_left_gap_days = Math.max(TREND_CHART_MIN_LEFT_GAP_DAYS, loadTrendZoom());
+export const setTrendChartLeftGap = (zoomDays) => {
+  const next = Math.max(TREND_CHART_MIN_LEFT_GAP_DAYS, cleanTrendZoom(zoomDays));
+  const changed = next !== trend_chart_left_gap_days;
+  trend_chart_left_gap_days = next;
+  return changed;
+};
 export const mlScoreMaxDaysAhead = 5; // keep eligible columns visible with an explicit N/A beyond this pre-entry window
 //---------------------------------------------------------------------------------------------
 // to add a new securies group, add it with default number of years and number of partial years  11/19/2022

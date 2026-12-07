@@ -138,3 +138,25 @@
     pointer-events: none;
     z-index: 5;
 }
+
+/* Trend chart zoom (owner 2026-12-07): margin around the pattern window. */
+.tw-trend-zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 0;
+  margin-right: 1.5vw;
+  font-size: 80%;
+  white-space: nowrap;
+}
+.tw-trend-zoom select {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+.tw-trend-zoom select option {
+  color: #111;
+}
