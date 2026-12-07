@@ -530,7 +530,7 @@ def _win_rate_for_opp(obj):
     _clear_opportunity_evidence(obj, "unavailable")
     if not entry_date or days_out is None:
         return None
-    cache_key = (f"gw:opp-evidence:v3:{market_today()}:{obj.get('market')}:{obj.get('symbol')}:"
+    cache_key = (f"gw:opp-evidence:v4:{market_today()}:{obj.get('market')}:{obj.get('symbol')}:"
                  f"{entry_date}:{days_out}:{obj.get('years')}:{obj.get('direction') or 'long'}")
     try:
         cached = _win_rate_cache.get(cache_key)

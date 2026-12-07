@@ -2629,8 +2629,10 @@ include entry zero, including one-interval holds; averages and compounded return
 fractional percentage points. ChartData4 keeps per-year close/high/low returns at full precision
 for every statistic (mean, sample stdev, both Sharpe ratios) and rounds only the displayed `pct`
 strings and final stats (2026-12-07: per-year rounding showed KO 2027-07-15/22d/5y Sharpe 0.80 vs
-the table's 0.79). Cache versions are `chartdata_v5` (bumped 2026-12-07 for full-precision stats), `gw:opp-evidence:v3`, and
-`tw:api:scan-core:v5` so older semantics cannot return after deployment.
+the table's 0.79). Chart Sharpe uses `config.free_return_by_entry_year` for the entry year
+(2027: 4.32, the rate the 2027 tables were built with) and `free_return` (4.0) otherwise; the stat
+`Risk Free Rate` echoes the rate used, and the gateway's evidence Sharpe follows it. Cache versions
+are `chartdata_v5`, `gw:opp-evidence:v4` and `tw:api:scan-core:v6` (all bumped 2026-12-07) so older semantics cannot return after deployment.
 
 **Scan-core lifetime (2026-12-05, Tara "what's best today?" speed).** A cold cross-market
 `/v1/scan` reads every market's OppList4 and checks the top 50 rows with ChartData4 (4 at a
@@ -2679,7 +2681,7 @@ the former path selected PE patterns but enriched them with consecutive years.
 The bulk endpoint still caps evidence work at 50 duration-matching candidates. Rows
 past that cap have null historical fields and `evidence_status=not_evaluated`; failed
 fetches are `unavailable`, and a valid empty cohort is `no_data`. The full evidence
-cache uses `gw:opp-evidence:v3` with a US market-day key. Unpinned analysis ranks with
+cache uses `gw:opp-evidence:v4` with a US market-day key. Unpinned analysis ranks with
 completed history count; its fallback enriches the requested symbol after filtering.
 
 Malformed ChartData4 payloads/rows and malformed MCP gateway JSON are failures, never

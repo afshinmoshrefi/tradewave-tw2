@@ -762,6 +762,11 @@ max_opportunities_loggedin_free = 5  # Explorer/Ripple per-query cap
 
 
 free_return = 4.0  # use 3 month treasury bill yield in % - changed it to 4% from 1.5% starting jan 1, 2023
+# Risk-free rate per chart ENTRY YEAR, matching the rate each year's opportunity tables
+# were built with. Years not listed use free_return. 2027: data/2027/config.py +
+# manifest.json free_rate (13-week T-bill, 2026-12-03). Add the next year when its
+# dataset is generated; never change a listed year after its tables are published.
+free_return_by_entry_year = {2027: 4.32}
 min_required_years = 5 # this is the minimum required years of data for a security to do seasonal analytics on tradewave
 max_days_missing   = 14 # maximum number of days missing from data before its considered not traded
 

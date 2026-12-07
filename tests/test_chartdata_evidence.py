@@ -40,7 +40,8 @@ def engine():
         'long_return_pct': __import__('holding_returns').long_return_pct,
         'calendar': calendar, 'statistics': statistics, 'json': json,
         'config': SimpleNamespace(exchange_mapping={'2':'test'}, csv_folder='/unused/',
-                                  min_required_years=1, free_return=4, chart_data_expire_time=60),
+                                  min_required_years=1, free_return=4, chart_data_expire_time=60,
+                                  free_return_by_entry_year={}),
         'jwt': SimpleNamespace(decode=lambda *a, **k: {'is_admin':True}),
         '_market_today': lambda: datetime.date(2026,9,7),
         'is_hundred_year_chart_request': lambda *a, **k: False,
@@ -204,7 +205,7 @@ def _set_ko_path(df, column_returns):
 
 def test_sharpe_uses_full_precision_close_returns_ko_case(engine):
     df, run = engine
-    run.config.free_return = 4.32
+    run.config.free_return_by_entry_year = {2026: 4.32}
     _set_ko_path(df, [{'close': r, 'high': r, 'low': r} for r in KO_RETURNS])
     data = run(date='2026-07-15', days=23, years='5', extra='&entry_years=' + ','.join(map(str, KO_YEARS)))
     full = _expected_sharpe(KO_RETURNS, 4.32, 22)
@@ -219,7 +220,7 @@ def test_sharpe_uses_full_precision_close_returns_ko_case(engine):
 
 def test_sharpe2_uses_full_precision_high_returns(engine):
     df, run = engine
-    run.config.free_return = 4.32
+    run.config.free_return_by_entry_year = {2026: 4.32}
     # Closes stay flat; the excursion highs carry the KO returns.
     _set_ko_path(df, [{'high': r} for r in KO_RETURNS])
     data = run(date='2026-07-15', days=23, years='5', extra='&entry_years=' + ','.join(map(str, KO_YEARS)))
@@ -231,7 +232,7 @@ def test_sharpe2_uses_full_precision_high_returns(engine):
 
 def test_sharpe2_uses_full_precision_low_returns_on_short(engine):
     df, run = engine
-    run.config.free_return = 4.32
+    run.config.free_return_by_entry_year = {2026: 4.32}
     # Short side: Sharpe2 reads the negated lows. Lows fall by the KO returns.
     _set_ko_path(df, [{'low': -r} for r in KO_RETURNS])
     data = run(date='2026-07-15', days=23, years='5', direction='short',
@@ -240,3 +241,17 @@ def test_sharpe2_uses_full_precision_low_returns_on_short(engine):
     assert data['stats']['Sharpe Ratio2'] == '0.79'
     assert [row['pct'].split(',')[2] for row in data['ChartData4']] == \
         [str(round(-r, 2)) for r in KO_RETURNS]
+
+
+def test_risk_free_rate_follows_entry_year_dataset(engine):
+    df, run = engine
+    _set_ko_path(df, [{'close': r, 'high': r, 'low': r} for r in KO_RETURNS])
+    query = dict(date='2026-07-15', days=23, years='5', extra='&entry_years=' + ','.join(map(str, KO_YEARS)))
+    run.config.free_return_by_entry_year = {2027: 4.32}  # another year: default rate
+    data = run(**query)
+    assert data['stats']['Risk Free Rate'] == 4
+    assert data['stats']['Sharpe Ratio'] == str(round(_expected_sharpe(KO_RETURNS, 4, 22), 2))
+    run.config.free_return_by_entry_year = {2026: 4.32}
+    data = run(**query)
+    assert data['stats']['Risk Free Rate'] == 4.32
+    assert data['stats']['Sharpe Ratio'] == '0.79'

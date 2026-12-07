@@ -4375,14 +4375,16 @@ def getChartData4(resourceID, date, symbol, daysOut, yrs, cut_off_year=0):
     medianProfit = statistics.median(pctArray)
     profit_stdev = statistics.stdev(pctArray) if len(pctArray) > 1 else 0
 
-    # Sharpe ratios
+    # Sharpe ratios. The rate follows the entry year's opportunity dataset so the chart
+    # matches the table (2027 tables use 4.32; 2026 and earlier use free_return).
+    risk_free_rate = config.free_return_by_entry_year.get(currentYear, config.free_return)
     if profit_stdev > 0:
-        sharpe_ratio = (avgProfit - config.free_return * (daysout / 365)) / profit_stdev
+        sharpe_ratio = (avgProfit - risk_free_rate * (daysout / 365)) / profit_stdev
     else:
         sharpe_ratio = 0
 
     if profit_stdev2 > 0:
-        sharpe_ratio2 = (avgProfit2 - config.free_return * (daysout / 365)) / profit_stdev2
+        sharpe_ratio2 = (avgProfit2 - risk_free_rate * (daysout / 365)) / profit_stdev2
     else:
         sharpe_ratio2 = 0
 
@@ -4415,7 +4417,7 @@ def getChartData4(resourceID, date, symbol, daysOut, yrs, cut_off_year=0):
         'Trend Long1': lscore1,
         'Trend Short1': sscore1,
         'last_trade_date': df['date'].iloc[-1],
-        'Risk Free Rate': config.free_return,
+        'Risk Free Rate': risk_free_rate,
         '52W High': high_52w,
         '52W Low': low_52w,
         'Avg Volume 20d': avg_volume_20d,

@@ -27,7 +27,7 @@ log = logging.getLogger("apiserver.scan_cache")
 
 # Direction and completed-cohort semantics are part of the cached evidence contract.
 _CACHE_SCHEMA = 5
-_CACHE_PREFIX = "tw:api:scan-core:v5:"
+_CACHE_PREFIX = "tw:api:scan-core:v6:"
 _FLIGHT_RESULT_TTL_SECONDS = 2
 _redis = create_client()
 _local_build_slots = threading.BoundedSemaphore(settings.SCAN_CACHE_LOCAL_BUILD_SLOTS)
