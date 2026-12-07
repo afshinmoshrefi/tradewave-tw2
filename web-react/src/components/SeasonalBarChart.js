@@ -50,6 +50,7 @@ import {
 } from './viewerCycleState'
 import { BuyHoldAcrossTimeDialog } from './BuyHoldAcrossTimeDialog'
 import { StudyDialog } from './StudyDialog'
+import ExplainPatternDialog from './ExplainPatternDialog'
 import {
   AnalysisReportDialog,
   AnalysisReportNoticeDialog,
@@ -136,6 +137,8 @@ const SeasonalBarChart = (props) => {
   const [showSymbolComparison, setShowSymbolComparison] = useState(false)
   const [showBuyHoldAcrossTime, setShowBuyHoldAcrossTime] = useState(false)
   const [showStudy, setShowStudy] = useState(false)
+  // Explain This Pattern (owner 2026-12-07): a beginner article built from this pattern's engine values.
+  const [showExplain, setShowExplain] = useState(false)
   // A question Tara handed over ({ text, id }); the dialog asks it when it opens.
   const [studyQuestion, setStudyQuestion] = useState(null)
   // An empty text just opens the dialog (Tara's "Ask a Question" line).
@@ -3681,6 +3684,8 @@ const SeasonalBarChart = (props) => {
               sbChanged={(event) => {
                 if (event.target.value === 'Ask a Question') {
                   setShowStudy(true)
+                } else if (event.target.value === 'Explain This Pattern') {
+                  setShowExplain(true)
                 } else if (event.target.value === 'Buy & Hold Across Time') {
                   setShowBuyHoldAcrossTime(true)
                 } else if (event.target.value === 'Compare Date Ranges') {
@@ -3799,6 +3804,18 @@ const SeasonalBarChart = (props) => {
         resourceID={marketId}
         initialSymbol={props.symbol}
         token={token}
+      />}
+
+      {showExplain && <ExplainPatternDialog
+        UITheme={props.UITheme}
+        onClose={() => setShowExplain(false)}
+        symbol={props.symbol}
+        company={props.company}
+        startDate={props.startDate}
+        daysOut={props.daysOut}
+        rows={props.seasonalBarChartData}
+        stats={props.tradeDetailData}
+        benchmarkReturn={props.compareSecurityTradeDetailData?.['Cumulative Return']}
       />}
 
       {showStudy && <StudyDialog

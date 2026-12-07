@@ -140,6 +140,17 @@ pixels-per-day from the chart, and a zoomed ratio is never saved to the `sc_rati
 margin), changed only by `setTrendChartLeftGap`; every trend-start setter and the request gate
 read the same value, so a wider zoom loads that many days before the window.
 
+Explain This Pattern (owner 2026-12-07; panel Fable + Astra + Carbon): Analysis menu item
+in the Wave Viewer opens `ExplainPatternDialog`, a private ~300-word beginner article built by
+`patternArticle.buildPatternArticle` from the SAME ChartData4 rows/stats the screen shows (no
+LLM, no new math; template-only so no number can be invented). Rules: counts not bare percents
+("Rose in 10 of 11 Years"), losing years named, trend Against/Neutral in the headline plus a
+warning box, past tense, advice-word lint (`adviceWordsIn`), "Avg Profit" = WINNING-years
+average vs "Avg Profit - All"/"Median Profit" = all years, S&P Buy & Hold shown as a different
+kind of result. Refuses (null) when engine counts and rows disagree. Embeds the bar and trend
+chart (with zoom) at 2x; Copy Text. Note: the viewer's "N years" includes this year's window
+once finished (N+1 bars in December); the article repeats the engine count.
+
 Publish downloads (owner 2026-12-07): every Wave Viewer download icon (bar chart toolbar,
 trend chart, stats, price chart, AI snapshot) sets `exportImage`, and `DesktopLayout` now opens
 `PublishExportDialog` instead of saving one JPEG. Choices: the screen as viewed, bar chart,

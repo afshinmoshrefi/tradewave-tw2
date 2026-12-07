@@ -23,6 +23,7 @@ describe('Wave Viewer date-range controls', () => {
       hidden: true,
     })
     expect(analysisActionsMenu.slice(1)).toEqual([
+      expect.objectContaining({ value: 'Explain This Pattern', label: 'Explain This Pattern' }),
       expect.objectContaining({ value: 'Ask a Question', label: 'Ask a Question...' }),
       expect.objectContaining({ value: 'Compare Symbols' }),
       expect.objectContaining({ value: 'Compare Date Ranges', label: 'Compare Date Ranges...' }),
