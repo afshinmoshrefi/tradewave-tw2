@@ -129,3 +129,19 @@ def test_a_size_limit_is_saved_and_old_studies_keep_their_shape(client):
     for bad in (0, -1, 101, '5%', True):
         with pytest.raises(ValueError):
             clean_saved_study({**STUDY, 'min_move': bad})
+
+
+def test_a_second_condition_is_saved_and_checked():
+    from study_saved import clean_saved_study, same_study
+    base = {'when_symbol': 'CL', 'when_resourceID': '7', 'then_symbol': 'XOM',
+            'then_resourceID': '2', 'condition': 'up', 'when': {'mode': 'month', 'month': 9},
+            'then': {'mode': 'month', 'month': 12}, 'years': '20', 'since': None, 'pe': 'cons'}
+    two = dict(base, and_symbol='cl', and_resourceID='7', and_label='Crude Oil',
+               and_condition='up', and_when={'mode': 'month', 'month': 11}, and_min_move=3)
+    saved = clean_saved_study(two)
+    assert (saved['and_symbol'], saved['and_condition'], saved['and_min_move']) == ('CL', 'up', 3)
+    assert not any(k.startswith('and_') for k in clean_saved_study(base))
+    assert not same_study(clean_saved_study(base), saved)
+    for bad in ({'and_condition': 'flat'}, {'and_resourceID': '99'}, {'and_symbol': ''}):
+        with pytest.raises(ValueError):
+            clean_saved_study(dict(two, **bad))

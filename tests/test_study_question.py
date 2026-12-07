@@ -422,3 +422,86 @@ def test_the_prompt_supports_size_limits_now():
     assert 'size limits are coming later' not in SYSTEM_PROMPT
     assert 'suggest the same\nstudy with min_move 5' in SYSTEM_PROMPT
     assert 'changes only min_move' in SYSTEM_PROMPT
+
+
+# ---- Two conditions (owner 2026-12-07) -------------------------------------------
+
+CRUDE_TWO_MONTHS = {'supported': True, 'study': {
+    'when_symbol': 'CL', 'when_kind': 'future', 'condition': 'up',
+    'when': {'mode': 'month', 'month': 9},
+    'and_symbol': None, 'and_name': None, 'and_kind': None,
+    'and_condition': 'up', 'and_when': {'mode': 'month', 'month': 11},
+    'then_name': 'Exxon', 'then': {'mode': 'month', 'month': 12},
+    'years': None, 'pe': None}}
+
+
+def test_two_conditions_are_a_supported_study():
+    result = _parse(CRUDE_TWO_MONTHS,
+                    text='if curde went up in september and november how did exxon do in december?')
+    study = result['study']
+    assert result['ok'] is True
+    assert study['and_condition'] == 'up' and study['and_when'] == {'mode': 'month', 'month': 11}
+    assert study['and_symbol'] is None and study['then'] == {'mode': 'month', 'month': 12}
+    assert 'and_min_move' not in study
+
+
+def test_one_condition_study_keeps_its_old_shape():
+    result = _parse({'supported': True, 'study': {
+        'condition': 'down', 'when': {'mode': 'month', 'month': 11}, 'then': None,
+        'and_condition': None, 'and_when': None}})
+    assert not any(key.startswith('and_') for key in result['study'])
+
+
+def test_second_condition_needs_a_direction_and_an_unnamed_then_follows_it():
+    bad = dict(CRUDE_TWO_MONTHS['study'], and_condition=None)
+    assert _parse({'supported': True, 'study': bad})['ok'] is False
+    no_then = dict(CRUDE_TWO_MONTHS['study'], then=None, and_min_move='2')
+    study = _parse({'supported': True, 'study': no_then})['study']
+    assert study['then'] == {'mode': 'month', 'month': 12} and study['and_min_move'] == 2
+
+
+def test_unnamed_second_condition_is_the_when_security():
+    study = _parse(CRUDE_TWO_MONTHS)['study']
+    result = resolve_symbols({'ok': True, 'study': study}, 'AAPL', '2', _lookup([]), _find_name)
+    study = result['study']
+    assert result['ok'] is True
+    assert (study['when_symbol'], study['when_resourceID']) == ('CL', '7')
+    assert (study['and_symbol'], study['and_resourceID']) == ('CL', '7')
+    assert (study['then_symbol'], study['then_resourceID']) == ('XOM', '2')
+    assert not any(key.endswith(('_kind', '_name')) for key in study)
+
+
+def test_named_second_condition_resolves_on_its_own():
+    raw = dict(CRUDE_TWO_MONTHS['study'], and_name='Exxon', and_condition='down')
+    study = resolve_symbols(_parse({'supported': True, 'study': raw}), 'AAPL', '2',
+                            _lookup([]), _find_name)['study']
+    assert (study['and_symbol'], study['and_resourceID'], study['and_condition']) == ('XOM', '2', 'down')
+
+
+def test_more_than_two_conditions_is_refused_with_the_first_two_suggested():
+    import study_question
+    assert 'at most 2 conditions' in study_question.SYSTEM_PROMPT
+    assert 'two conditions at once' not in study_question.SYSTEM_PROMPT
+    result = _parse({'supported': False,
+                     'message': 'A Study can use at most 2 conditions. Pick the 2 that matter most.',
+                     'suggestion': {'text': 'When CL was up in September and up in November, '
+                                            'what did XOM do in December?',
+                                    'study': CRUDE_TWO_MONTHS['study']}},
+                    text='if crude rose in sept, oct and nov how did exxon do in december?')
+    assert result['ok'] is False and 'at most 2 conditions' in result['message']
+    assert result['suggestion']['study']['and_when'] == {'mode': 'month', 'month': 11}
+
+
+def test_study_sentence_names_both_conditions():
+    from study_question import is_study_question, study_sentence
+    same = dict(_parse(CRUDE_TWO_MONTHS)['study'], then_symbol='XOM')
+    text = study_sentence(same)
+    assert text == 'When CL was up in September and up in November, what did XOM do in December?'
+    assert is_study_question(text)      # Tara hands it to Ask a Question
+    other = dict(same, and_symbol='XOM', and_condition='down', and_min_move=2)
+    assert study_sentence(other) == ('When CL was up in September and XOM was down more than 2% '
+                                     'in November, what did XOM do in December?')
+
+
+def test_remembered_markets_include_the_second_condition():
+    assert remembered_markets({'and_symbol': 'CL', 'and_resourceID': '7'}) == {'CL': '7'}

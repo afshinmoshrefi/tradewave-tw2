@@ -111,9 +111,30 @@ export const cleanMinMove = (value) => {
 export const conditionText = (condition, minMove) => (minMove ? `${condition} more than ${minMove}%` : condition)
 // Session entries saved by an older build have no conditionText.
 const condWord = query => query?.conditionText || query?.condition || ''
-export const buildStudyQuery = ({ condition, when, then, years, pe, since = null, whenSymbol = '', whenResourceID, thenSymbol, thenResourceID, focus = null, minMove = null }) => {
+// The optional second condition (owner 2026-12-07): "crude up in September AND up in
+// November". A year matches only when both held. At most two conditions.
+const secondCondition = ({ andSymbol, andResourceID, andCondition, andWhen, andMinMove, whenSymbol }) => {
+  if (!andWhen || !andCondition) return {}
+  const resolved = resolveWindow(andWhen)
+  const symbol = String(andSymbol || whenSymbol || '').toUpperCase()
+  const size = cleanMinMove(andMinMove)
+  return {
+    twoConditions: true,
+    andSymbol: symbol,
+    andResourceID,
+    andCondition,
+    andStart: resolved.start,
+    andDays: resolved.days,
+    andName: resolved.name,
+    andPhrase: resolved.phrase,
+    andSubject: symbol ? `${symbol} ${resolved.name}` : resolved.name,
+    andMinMove: size,
+    andConditionText: conditionText(andCondition, size),
+  }
+}
+export const buildStudyQuery = ({ condition, when, then, years, pe, since = null, whenSymbol = '', whenResourceID, thenSymbol, thenResourceID, focus = null, minMove = null, andSymbol = '', andResourceID, andCondition = null, andWhen = null, andMinMove = null }) => {
   const whenResolved = resolveWindow(when)
-  const thenResolved = resolveWindow(then || autoThenWindow(when))
+  const thenResolved = resolveWindow(then || autoThenWindow(andWhen && andCondition ? andWhen : when))
   const cleanWhen = String(whenSymbol || '').toUpperCase()
   const cleanThen = String(thenSymbol || cleanWhen).toUpperCase()
   // Two symbols: the sentence names the THEN symbol separately.
@@ -143,8 +164,22 @@ export const buildStudyQuery = ({ condition, when, then, years, pe, since = null
     focus: STUDY_FOCUS.includes(focus) ? focus : null,
     minMove: cleanMinMove(minMove),
     conditionText: conditionText(condition, cleanMinMove(minMove)),
+    ...secondCondition({ andSymbol, andResourceID: andResourceID ?? whenResourceID, andCondition, andWhen, andMinMove, whenSymbol: cleanWhen }),
   }
 }
+
+// "CL September was up", or with two conditions "CL September and CL November were both
+// up" / "CL September was up and XOM November was down". study_text.py when_clause matches.
+const andWord = query => query?.andConditionText || query?.andCondition || ''
+export const whenClause = (query) => {
+  if (!query?.twoConditions) return `${query.whenSubject} was ${condWord(query)}`
+  if (condWord(query) === andWord(query)) return `${query.whenSubject} and ${query.andSubject} were both ${condWord(query)}`
+  return `${query.whenSubject} was ${condWord(query)} and ${query.andSubject} was ${andWord(query)}`
+}
+// The other years: one condition "CL November was not down"; two "not both held".
+export const notClause = query => (query?.twoConditions
+  ? `${query.whenSubject} and ${query.andSubject} did not both hold`
+  : `${query.whenSubject} was not ${condWord(query)}`)
 
 const cycleWord = pe => STUDY_CYCLES.find(cycle => cycle.value === pe)?.word || ''
 const cycleNote = pe => STUDY_CYCLES.find(cycle => cycle.value === pe)?.note || ''
@@ -152,7 +187,10 @@ export const studySentence = (symbol, query) => {
   const note = [cycleNote(query.pe), query.since ? `since ${query.since}` : ''].filter(Boolean).join(', ')
   const whenSymbol = query.whenSymbol || symbol
   const thenPart = `what did ${query.thenSymbol || whenSymbol} do`
-  return `When ${whenSymbol} was ${condWord(query)} ${query.whenPhrase}, ${thenPart} ${query.thenPhrase}?${note ? ` (${note})` : ''}`
+  const second = query.twoConditions
+    ? ` and ${query.andSymbol === whenSymbol ? '' : `${query.andSymbol} was `}${andWord(query)} ${query.andPhrase}`
+    : ''
+  return `When ${whenSymbol} was ${condWord(query)} ${query.whenPhrase}${second}, ${thenPart} ${query.thenPhrase}?${note ? ` (${note})` : ''}`
 }
 
 // Display formatting only. The engine already rounded these values.
@@ -166,9 +204,11 @@ const timesWord = count => (count === 1 ? 'time' : 'times')
 export const studyVerdict = (response, query) => {
   const matching = response?.summary?.matching
   const others = response?.summary?.others
-  if (!matching || !matching.count) return [`${query.whenSubject} was never ${condWord(query)} in these years.`]
+  if (!matching || !matching.count) {
+    return [query.twoConditions ? `${whenClause(query)} in none of these years.` : `${query.whenSubject} was never ${condWord(query)} in these years.`]
+  }
   const lines = [
-    `${query.whenSubject} was ${condWord(query)} in ${response.matched_count} of ${response.pair_count} years. `
+    `${whenClause(query)} in ${response.matched_count} of ${response.pair_count} years. `
     + `In ${matching.count === 1 ? 'that 1 year' : `those ${matching.count} years`}, ${query.thenSubject} rose ${matching.up} ${timesWord(matching.up)} `
     + `(${wholePercent(matching.pct_up)}), average ${signedPercent(matching.average)}.`,
   ]
@@ -202,22 +242,36 @@ export const studyLiveLine = (live, query) => {
   if (live.when_state === 'waiting') return `${prefix}${query.whenSubject} has not started yet.`
   if (live.when_state === 'running') return `${prefix}${query.whenSubject} is still under way.`
   const whenReturn = isNumber(live.when_return) ? ` (${signedPercent(live.when_return)})` : ''
-  const met = live.condition_met === false ? `was not ${condWord(query)}` : `was ${condWord(query)}`
+  let met = live.condition_met === false ? `was not ${condWord(query)}` : `was ${condWord(query)}`
+  let shownReturn = whenReturn
+  if (query.twoConditions) {
+    met = `${met}${whenReturn}. ${andStatus(live, query)}`
+    shownReturn = ''
+  }
   let thenText = `${query.thenSubject} has not started yet.`
   if (live.then_state === 'running') {
     thenText = `${query.thenSubject} is under way${isNumber(live.then_return) ? ` (${signedPercent(live.then_return)} so far)` : ''}.`
   } else if (live.then_state === 'done') {
     thenText = isNumber(live.then_return) ? `${query.thenSubject} finished at ${signedPercent(live.then_return)}.` : `${query.thenSubject} has finished.`
   }
-  return `${prefix}${query.whenSubject} ${met}${whenReturn}. ${thenText}`
+  return `${prefix}${query.whenSubject} ${met}${shownReturn}. ${thenText}`
 }
 
+// The second condition's live state, worded like the first one's.
+const andStatus = (live, query) => {
+  if (live.and_state === 'waiting') return `${query.andSubject} has not started yet`
+  if (live.and_state === 'running') return `${query.andSubject} is still under way`
+  const ret = isNumber(live.and_return) ? ` (${signedPercent(live.and_return)})` : ''
+  return `${query.andSubject} ${live.and_condition_met === false ? 'was not' : 'was'} ${andWord(query)}${ret}`
+}
+
+const andPart = (pair, query) => (query?.twoConditions ? `${query.andSubject} ${signedPercent(pair.and_return)}` : '')
 export const pairDetailLine = (pair, query) => (
-  `${pair.then_year}: ${query.whenSubject} ${signedPercent(pair.when_return)}. ${query.thenSubject} ${signedPercent(pair.then_return)}, `
+  `${pair.then_year}: ${query.whenSubject} ${signedPercent(pair.when_return)}. ${query.twoConditions ? `${andPart(pair, query)}. ` : ''}${query.thenSubject} ${signedPercent(pair.then_return)}, `
   + `best point ${signedPercent(pair.then_mfe)}, worst point ${signedPercent(pair.then_mae)}.`
 )
 export const pairTooltipLine = (pair, query) => (
-  `${pair.then_year} - ${query.whenSubject} ${signedPercent(pair.when_return)}, ${query.thenSubject} ${signedPercent(pair.then_return)}`
+  `${pair.then_year} - ${query.whenSubject} ${signedPercent(pair.when_return)}, ${query.twoConditions ? `${andPart(pair, query)}, ` : ''}${query.thenSubject} ${signedPercent(pair.then_return)}`
 )
 
 // "What this means": a fixed rule over the server's own % Up values. No new math:
@@ -230,7 +284,7 @@ export const studyMeaning = (response, query) => {
   const tilt = gap <= -10 ? 'was weaker than usual' : gap >= 10 ? 'was stronger than usual' : 'did about the same as usual'
   const few = Math.min(matching.count, others.count) < 8
     ? ` One group has only ${Math.min(matching.count, others.count)} years, so this is a weak signal.` : ''
-  return `When ${query.whenSubject} was ${condWord(query)}, ${query.thenSubject} ${tilt}: it rose ${wholePercent(matching.pct_up)} of the time, against ${wholePercent(others.pct_up)} in the other years.${few}`
+  return `When ${whenClause(query)}, ${query.thenSubject} ${tilt}: it rose ${wholePercent(matching.pct_up)} of the time, against ${wholePercent(others.pct_up)} in the other years.${few}`
 }
 
 // Theme bar colors are either `rgb(r, g, b)` (dark) or CSS names (light).
@@ -243,7 +297,7 @@ export const dimColor = (color, alpha = 0.28) => {
   return text
 }
 
-// The WHEN bar: orange when the condition held (a matching year), grey when not.
+// The WHEN bar (and the second condition's bar): orange in a matching year, grey when not.
 // The THEN bar: green when it rose, red when it fell. One meaning per color.
 export const WHEN_MATCH_COLOR = 'rgb(232, 137, 40)'
 export const WHEN_OTHER_COLOR = 'rgba(150, 150, 150, 0.75)'
@@ -257,6 +311,9 @@ export const studyChartData = (pairs, tc, selectedIndex, indexes = pairs.map((_,
     labels: rows.map(pair => String(pair.then_year)),
     datasets: [
       { ...bar, label: 'when', data: rows.map(pair => pair.when_return), backgroundColor: rows.map(pair => (pair.matched ? WHEN_MATCH_COLOR : WHEN_OTHER_COLOR)) },
+      ...(rows.some(pair => isNumber(pair.and_return))
+        ? [{ ...bar, label: 'and', data: rows.map(pair => pair.and_return), backgroundColor: rows.map(pair => (pair.matched ? WHEN_MATCH_COLOR : WHEN_OTHER_COLOR)) }]
+        : []),
       { ...bar, label: 'then', data: rows.map(pair => pair.then_return), backgroundColor: rows.map(pair => (pair.then_return >= 0 ? tc.barGreen : tc.barRed)) },
     ],
   }
@@ -272,7 +329,7 @@ export const studyChartGroups = (pairs) => {
 
 // One y range for both groups, so their zero lines and scales line up. Display only.
 export const studyChartRange = (pairs) => {
-  const values = pairs.flatMap(pair => [pair.when_return, pair.then_return]).filter(isNumber)
+  const values = pairs.flatMap(pair => [pair.when_return, pair.and_return, pair.then_return]).filter(isNumber)
   const low = Math.min(0, ...values)
   const high = Math.max(0, ...values)
   // Steps of 10 (5 for a small range) so 0% is always a labelled line.
@@ -344,6 +401,11 @@ export const studyToQuery = study => buildStudyQuery({
   thenResourceID: study.then_resourceID,
   focus: study.focus,
   minMove: study.min_move,
+  andSymbol: study.and_symbol,
+  andResourceID: study.and_resourceID,
+  andCondition: study.and_condition,
+  andWhen: study.and_when,
+  andMinMove: study.and_min_move,
 })
 
 // The ready question as a full sentence: symbol and windows named on both sides.
@@ -361,13 +423,27 @@ const shiftWindow = (win, by) => {
 export const studyFollowUps = (study, query) => {
   if (!study || !query) return []
   const list = []
+  if (query.twoConditions) {
+    // Two conditions: offer each one alone; flips and shifts are typed questions.
+    const only = Object.fromEntries(Object.entries(study).filter(([key]) => !key.startsWith('and_')))
+    const thenWindow = study.then || autoThenWindow(study.and_when)
+    list.push({ id: 'drop-and', text: `Only ${query.whenSubject} ${condWord(query)}`, study: { ...only, then: thenWindow } })
+    list.push({
+      id: 'drop-when',
+      text: `Only ${query.andSubject} ${andWord(query)}`,
+      study: {
+        ...only, then: thenWindow, condition: study.and_condition, when: study.and_when, min_move: study.and_min_move ?? null,
+        when_symbol: study.and_symbol, when_resourceID: study.and_resourceID, when_label: study.and_label || '', when_options: study.and_options || [],
+      },
+    })
+  }
   const flip = study.condition === 'down' ? 'up' : 'down'
-  list.push({ id: 'flip', text: `What if ${query.whenSubject} was ${conditionText(flip, query.minMove)}?`, study: { ...study, condition: flip } })
+  if (!query.twoConditions) list.push({ id: 'flip', text: `What if ${query.whenSubject} was ${conditionText(flip, query.minMove)}?`, study: { ...study, condition: flip } })
   // A size limit can be dropped again: back to any loss or gain.
-  if (query.minMove) list.push({ id: 'size', text: `Any ${study.condition === 'down' ? 'loss' : 'gain'} at all`, study: { ...study, min_move: null } })
+  if (query.minMove && !query.twoConditions) list.push({ id: 'size', text: `Any ${study.condition === 'down' ? 'loss' : 'gain'} at all`, study: { ...study, min_move: null } })
   const nextWhen = shiftWindow(study.when, 1)
   const nextThen = study.then ? shiftWindow(study.then, 1) : null
-  if (nextWhen && (!study.then || nextThen)) {
+  if (!query.twoConditions && nextWhen && (!study.then || nextThen)) {
     const next = { ...study, when: nextWhen, then: nextThen }
     const nextQuery = studyToQuery(next)
     list.push({ id: 'later', text: `One ${study.when.mode} later: ${nextQuery.whenSubject}, then ${nextQuery.thenSubject}`, study: next })
@@ -425,6 +501,8 @@ const loadSession = () => {
 const CSV_HEADER = ['Question', 'Looking back', 'When symbol', 'When window', 'Then symbol', 'Then window',
   'Condition', 'Years', 'When year', 'Then year', 'When return %', 'Then return %', 'Matched',
   'Then best gain %', 'Then worst drop %', 'Size limit %']
+// Added only when a listed study has a second condition, so other exports keep their shape.
+const CSV_SECOND = ['Second symbol', 'Second window', 'Second condition', 'Second year', 'Second return %', 'Second size limit %']
 // A text cell that starts like a formula is made plain text for spreadsheets.
 export const csvCell = (value) => {
   if (value === null || value === undefined) return ''
@@ -433,13 +511,17 @@ export const csvCell = (value) => {
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
 export const studyCsv = (entries) => {
-  const rows = [CSV_HEADER]
+  const second = entries.some(entry => entry.query?.twoConditions)
+  const rows = [second ? [...CSV_HEADER, ...CSV_SECOND] : CSV_HEADER]
   entries.forEach(({ sentence, yearsLabel, query, response }) => {
     const cycle = STUDY_CYCLES.find(item => item.value === query.pe)?.label || 'All years'
     ;(response.pairs || []).forEach(pair => rows.push([
       sentence, yearsLabel, query.whenSymbol, query.whenName, query.thenSymbol, query.thenName,
       query.condition, cycle, pair.when_year, pair.then_year, pair.when_return, pair.then_return,
       pair.matched ? 'yes' : 'no', pair.then_mfe, pair.then_mae, query.minMove ?? '',
+      ...(!second ? [] : query.twoConditions
+        ? [query.andSymbol, query.andName, query.andCondition, pair.and_year, pair.and_return, query.andMinMove ?? '']
+        : ['', '', '', '', '', '']),
     ]))
   })
   return rows.map(row => row.map(csvCell).join(',')).join('\r\n')
@@ -538,11 +620,15 @@ const PrintView = ({ entries }) => (
 // ---- Saved studies: the question and its settings, never numbers.
 const SAVED_FIELDS = ['when_symbol', 'when_resourceID', 'when_label', 'then_symbol', 'then_resourceID', 'then_label',
   'condition', 'when', 'then', 'years', 'since', 'pe']
-const SAME_FIELDS = ['when_symbol', 'when_resourceID', 'then_symbol', 'then_resourceID', 'condition', 'when', 'then', 'years', 'since', 'pe', 'min_move']
-// A size limit is kept only when set, so studies without one keep their old shape.
+const AND_FIELDS = ['and_symbol', 'and_resourceID', 'and_label', 'and_condition', 'and_when']
+const SAME_FIELDS = ['when_symbol', 'when_resourceID', 'then_symbol', 'then_resourceID', 'condition', 'when', 'then', 'years', 'since', 'pe', 'min_move',
+  'and_symbol', 'and_resourceID', 'and_condition', 'and_when', 'and_min_move']
+// A size limit or a second condition is kept only when set, so other studies keep their old shape.
 export const savedStudyOf = study => ({
   ...Object.fromEntries(SAVED_FIELDS.map(key => [key, study[key] ?? null])),
   ...(cleanMinMove(study.min_move) ? { min_move: cleanMinMove(study.min_move) } : {}),
+  ...(study.and_when && study.and_condition ? Object.fromEntries(AND_FIELDS.map(key => [key, study[key] ?? null])) : {}),
+  ...(study.and_when && study.and_condition && cleanMinMove(study.and_min_move) ? { and_min_move: cleanMinMove(study.and_min_move) } : {}),
 })
 // The same question whatever the labels say ("since" missing = null; years as text).
 export const studyKey = study => JSON.stringify(SAME_FIELDS.map((key) => {
@@ -554,7 +640,8 @@ const SAVED_PREVIEW = 6
 
 const studySides = (study) => {
   const sides = [{ side: 'when', symbol: study.when_symbol }]
-  if (study.then_symbol && study.then_symbol !== study.when_symbol) sides.push({ side: 'then', symbol: study.then_symbol })
+  if (study.and_when && study.and_symbol && study.and_symbol !== study.when_symbol) sides.push({ side: 'and', symbol: study.and_symbol })
+  if (study.then_symbol && !sides.some(item => item.symbol === study.then_symbol)) sides.push({ side: 'then', symbol: study.then_symbol })
   return sides
 }
 
@@ -750,11 +837,11 @@ export const StudyDialog = ({ onClose, UITheme, resourceID: chartResourceID, sym
     const option = (study[`${side}_options`] || []).find(item => String(item.resourceID) === resourceIDValue)
     if (!option) return
     const next = { ...study, [`${side}_resourceID`]: String(option.resourceID), [`${side}_label`]: option.name || study[`${side}_label`] }
-    // One symbol on both sides moves together.
-    if (side === 'when' && study.then_symbol === study.when_symbol) {
-      next.then_resourceID = next.when_resourceID
-      next.then_label = next.when_label
-    }
+    // One symbol on several sides moves together.
+    ;['when', 'and', 'then'].filter(other => other !== side && study[`${other}_symbol`] === study[`${side}_symbol`]).forEach((other) => {
+      next[`${other}_resourceID`] = next[`${side}_resourceID`]
+      next[`${other}_label`] = next[`${side}_label`]
+    })
     runStudy(next)
   }
 
@@ -903,8 +990,8 @@ export const StudyDialog = ({ onClose, UITheme, resourceID: chartResourceID, sym
     return studyChartGroups(pairs).map(group => ({
       ...group,
       title: group.key === 'matching'
-        ? `${ranQuery.whenSubject} was ${condWord(ranQuery)} (${group.indexes.length} ${yearsWord(group.indexes.length)})`
-        : `${ranQuery.whenSubject} was not ${condWord(ranQuery)} (${group.indexes.length} ${yearsWord(group.indexes.length)})`,
+        ? `${whenClause(ranQuery)} (${group.indexes.length} ${yearsWord(group.indexes.length)})`
+        : `${notClause(ranQuery)} (${group.indexes.length} ${yearsWord(group.indexes.length)})`,
       data: studyChartData(pairs, tc, selectedIndex, group.indexes),
       options: chartOptions(pairs, ranQuery, tc, setSelectedIndex, group.indexes, range),
     }))
@@ -1015,7 +1102,7 @@ export const StudyDialog = ({ onClose, UITheme, resourceID: chartResourceID, sym
                           <p className="tw-study-saved-question">★ {item.question}</p>
                           {result && (
                             <p className="tw-study-saved-meta">
-                              {query.whenSubject} was {condWord(query)} in {result.matched_count} of {result.pair_count} years. {query.thenSubject} rose {wholePercent(matching?.pct_up)} of the time then, against {wholePercent(others?.pct_up)} in the other years.
+                              {whenClause(query)} in {result.matched_count} of {result.pair_count} years. {query.thenSubject} rose {wholePercent(matching?.pct_up)} of the time then, against {wholePercent(others?.pct_up)} in the other years.
                             </p>
                           )}
                           {live && <p className="tw-study-saved-live">{met ? 'Condition met this year. ' : ''}{live}</p>}
@@ -1138,7 +1225,7 @@ export const StudyDialog = ({ onClose, UITheme, resourceID: chartResourceID, sym
                   )}
                   {response.small_sample && (
                     <p className="tw-study-notice" role="note">
-                      Only {response.matched_count} {yearsWord(response.matched_count)} matched{ranQuery.minMove ? ` (${ranQuery.whenSubject} ${condWord(ranQuery)})` : ''}. Treat this with care.
+                      Only {response.matched_count} {yearsWord(response.matched_count)} matched{ranQuery.twoConditions ? ` (${whenClause(ranQuery)})` : ranQuery.minMove ? ` (${ranQuery.whenSubject} ${condWord(ranQuery)})` : ''}. Treat this with care.
                     </p>
                   )}
                   {liveLine && <p className="tw-study-live">{liveLine}</p>}
@@ -1180,10 +1267,10 @@ export const StudyDialog = ({ onClose, UITheme, resourceID: chartResourceID, sym
 
                   {pairs.length > 0 && (
                     <>
-                      <h4>{ranQuery.whenSubject} and {ranQuery.thenSubject}, Year by Year</h4>
+                      <h4>{ranQuery.whenSubject}{ranQuery.twoConditions ? `, ${ranQuery.andSubject}` : ''} and {ranQuery.thenSubject}, Year by Year</h4>
                       <div className="tw-study-legend" aria-hidden="true">
-                        <span><i style={{ background: WHEN_MATCH_COLOR }} />{ranQuery.whenSubject} was {condWord(ranQuery)}</span>
-                        <span><i style={{ background: WHEN_OTHER_COLOR }} />{ranQuery.whenSubject} was not {condWord(ranQuery)}</span>
+                        <span><i style={{ background: WHEN_MATCH_COLOR }} />{whenClause(ranQuery)}</span>
+                        <span><i style={{ background: WHEN_OTHER_COLOR }} />{notClause(ranQuery)}</span>
                         <span><i style={{ background: tc.barGreen }} />{ranQuery.thenSubject} rose</span>
                         <span><i style={{ background: tc.barRed }} />{ranQuery.thenSubject} fell</span>
                       </div>
@@ -1191,7 +1278,7 @@ export const StudyDialog = ({ onClose, UITheme, resourceID: chartResourceID, sym
                         {chartGroups.map(group => (
                           <div className="tw-study-group" key={group.key} style={{ flexGrow: group.indexes.length }}>
                             <p className="tw-study-group-title">{group.title}</p>
-                            <div className="tw-study-chart" role="img" aria-label={`${group.title}. For each year, the left bar is ${ranQuery.whenSubject} and the right bar is ${ranQuery.thenSubject}.`}>
+                            <div className="tw-study-chart" role="img" aria-label={`${group.title}. For each year, the left bar is ${ranQuery.whenSubject}${ranQuery.twoConditions ? `, the middle bar is ${ranQuery.andSubject}` : ''} and the right bar is ${ranQuery.thenSubject}.`}>
                               <Bar data={group.data} options={group.options} />
                             </div>
                           </div>

@@ -23,8 +23,17 @@ const FALLBACK_MESSAGES = {
 }
 const GENERIC_MESSAGE = 'The answer could not be loaded. Please try again.'
 
-export const studyQueryParams = ({ resourceID, symbol, thenResourceID, thenSymbol, condition, whenStart, whenDays, thenStart, thenDays, years, pe, since, minMove, preview, token }) => (
+export const studyQueryParams = ({ resourceID, symbol, thenResourceID, thenSymbol, condition, whenStart, whenDays, thenStart, thenDays, years, pe, since, minMove, preview, token, twoConditions, andSymbol, andResourceID, andCondition, andStart, andDays, andMinMove }) => (
   new URLSearchParams({
+    // The optional second condition: a year matches only when both held.
+    ...(twoConditions ? {
+      and_resourceID: String(andResourceID ?? resourceID),
+      and_symbol: String(andSymbol || symbol || '').trim().toUpperCase(),
+      and_condition: andCondition,
+      and_start: andStart,
+      and_days: String(andDays),
+      ...(andMinMove ? { and_min_move: String(andMinMove) } : {}),
+    } : {}),
     ...(since ? { since: String(since) } : {}),
     // Size limit ("down more than 5%"); absent = any loss or gain.
     ...(minMove ? { min_move: String(minMove) } : {}),

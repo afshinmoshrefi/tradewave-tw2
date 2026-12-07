@@ -25,6 +25,8 @@ TODAY = dt.date(2026, 12, 1)
 # WHEN (Nov) and THEN (Dec) engine returns by entry year.
 NOV = {2020: -2.0, 2021: 3.0, 2022: -1.0, 2023: 0.0, 2024: -4.0, 2025: 5.0, 2026: -14.0}
 DEC = {2020: 4.0, 2021: -1.0, 2022: 2.0, 2023: 1.0, 2024: -3.0, 2025: 6.0}
+# A second condition window (September), for two-condition studies.
+SEP = {2020: 1.0, 2021: 2.0, 2022: 1.0, 2023: -1.0, 2024: 2.0, 2025: -3.0, 2026: 4.0}
 
 
 def _token(level='6', admin=False, user='u'):
@@ -60,7 +62,7 @@ def _fake_engine(calls, locked_date=None, fail=False):
                       'claims': claims, **request.args})
         if fail:
             return jsonify({'error': 'boom'}), 500
-        series = NOV if date.endswith('-11-01') else DEC
+        series = {'11-01': NOV, '09-01': SEP}.get(date[5:], DEC)
         year = int(date[:4])
         rows = []
         for y in sorted(series):
@@ -508,3 +510,82 @@ def test_bad_min_move_never_spends_a_free_check(client_factory):
     client, _ = client_factory(plan=(), redis_db=redis_db)
     assert _get(client, token=_token(level='1'), resourceID='7', min_move='0').status_code == 400
     assert redis_db.data == {}
+
+
+# ---- Two conditions (owner 2026-12-07): "crude up in September and up in November" ----
+
+def _two(client, **overrides):
+    query = {'condition': 'up', 'and_symbol': 'CL', 'and_condition': 'up',
+             'and_start': '09-01', 'and_days': '30'}
+    query.update(overrides)
+    return _get(client, **query)
+
+
+def test_two_conditions_match_only_years_where_both_held(client_factory):
+    client, calls = client_factory()
+    response = _two(client)
+    assert response.status_code == 200
+    data = response.get_json()
+    # Nov up: 2021, 2025. Sep up: 2020, 2021, 2022, 2024. Both: 2021 only.
+    assert [p['then_year'] for p in data['pairs'] if p['matched']] == [2021]
+    pair_2025 = next(p for p in data['pairs'] if p['then_year'] == 2025)
+    assert pair_2025['and_return'] == -3.0 and pair_2025['and_met'] is False
+    assert pair_2025['and_year'] == 2025 and pair_2025['matched'] is False
+    assert data['matched_count'] == 1
+    assert data['request']['and'] == {'resourceID': '7', 'symbol': 'CL', 'condition': 'up',
+                                      'start': '2026-09-01', 'days': 30, 'year_offset': 0}
+    assert data['live']['and_state'] == 'done' and data['live']['and_condition_met'] is True
+    assert 'both conditions held' in data['conventions']
+    # The second condition is one more engine call on its own window.
+    assert any(c['date'] == '2026-09-01' and c['sym'] == 'CL' for c in calls)
+    matched_stats = [c for c in calls if c.get('entry_years')][0]
+    assert matched_stats['entry_years'] == '2021'
+
+
+def test_two_conditions_do_not_depend_on_their_order(client_factory):
+    client, _ = client_factory()
+    first = _two(client).get_json()
+    swapped = _get(client, condition='up', when_start='09-01', when_days='30',
+                   and_symbol='CL', and_condition='up', and_start='11-01',
+                   and_days='30').get_json()
+    assert ([p['then_year'] for p in first['pairs'] if p['matched']]
+            == [p['then_year'] for p in swapped['pairs'] if p['matched']] == [2021])
+
+
+def test_two_conditions_with_a_size_on_the_second_one(client_factory):
+    client, _ = client_factory()
+    data = _two(client, and_min_move='2').get_json()
+    assert [p['then_year'] for p in data['pairs'] if p['matched']] == [2021]
+    data = _two(client, and_min_move='2.5').get_json()
+    assert [p['then_year'] for p in data['pairs'] if p['matched']] == []
+    assert data['request']['and']['min_move'] == 2.5
+
+
+def test_one_condition_answer_has_no_second_condition_fields(client_factory):
+    client, _ = client_factory()
+    data = _get(client).get_json()
+    assert 'and' not in data['request']
+    assert all('and_return' not in p for p in data['pairs'])
+    assert 'and_state' not in data['live']
+
+
+def test_second_condition_inputs_are_checked(client_factory):
+    client, calls = client_factory()
+    assert _two(client, and_condition='flat').status_code == 400
+    assert _two(client, and_start='13-01').status_code == 400
+    assert _two(client, and_days='0').status_code == 400
+    assert _two(client, and_symbol='bad sym').status_code == 400
+    assert _get(client, and_condition='up', and_start='09-01',
+                and_days='30').status_code == 400       # no symbol for the second condition
+    assert calls == []
+
+
+def test_second_condition_market_joins_the_access_decision(client_factory):
+    client, _ = client_factory(redis_db=FakeRedis())
+    data = _two(client, and_resourceID='2', and_symbol='XOM').get_json()
+    assert data['access']['mode'] == 'free_check'
+
+
+def test_and_offset_counts_years_to_the_then_window():
+    assert study.and_offset(TODAY, '09-01', 30, '12-01', 31) == 0
+    assert study.and_offset(TODAY, '12-01', 31, '01-01', 31) == 1

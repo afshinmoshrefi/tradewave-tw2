@@ -131,6 +131,23 @@ Two symbols: `/Study` also takes optional `then_symbol` and `then_resourceID` (d
 the WHEN symbol and market). THEN engine calls and group statistics use them, and the access
 mode is decided from both markets.
 
+Two conditions (owner 2026-12-07, "crude up in September and November, Exxon in December?";
+at most 2): `/Study` takes an optional AND side `and_symbol` (required for it), `and_resourceID`
+(default WHEN market), `and_condition`, `and_start` (MM-DD), `and_days`, `and_min_move`. A year
+matches only when both conditions held (same `condition_met` rule each). The AND window used
+for a THEN year is the last one that ends before THEN starts (`study.and_offset`, built on
+`plan_windows`); the PE filter still uses the first WHEN window's year. One more engine call on
+the AND window; its market joins the access-mode decision. Pairs gain `and_year`,
+`and_return`, `and_met`; `live` gains `and_state`/`and_return`/`and_condition_met`;
+`request.and` and the two-condition `conventions` appear only with a second condition, so
+one-condition answers keep their exact shape. Reader JSON adds `and_symbol|and_name|
+and_kind|and_condition|and_when|and_min_move` (an unnamed AND side = the WHEN security; with
+two conditions an unnamed THEN = the window after `and_when`); 3+ conditions -> unsupported
+"A Study can use at most 2 conditions" plus a two-condition suggestion. Saved/shared studies
+carry the `and_*` keys only when set (old keys and same-study keys unchanged). Wording:
+`whenClause` (React) = `study_text.when_clause` ("CL September and CL November were both up");
+the chart adds a middle bar; the shared page adds a column.
+
 Size limits (owner-approved 2026-12-04, replaces "any loss first, size limit later"):
 optional `min_move` = a percent magnitude, `^\d{1,3}(\.\d{1,2})?$`, 0 < x <= 100 (strict,
 400 before any engine call or free-check spend; absent/empty = the old sign test exactly).

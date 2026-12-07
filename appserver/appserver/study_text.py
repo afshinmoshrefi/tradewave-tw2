@@ -98,6 +98,21 @@ def study_query(study):
         'when_phrase': when['phrase'], 'then_phrase': then['phrase'],
         'min_move': study.get('min_move'),
         'condition_text': condition_text(study['condition'], study.get('min_move')),
+        **(_and_query(study) if study.get('and_when') else {}),
+    }
+
+
+def _and_query(study):
+    """The second condition's part of the query (buildStudyQuery's and* fields)."""
+    window = resolve_window(study['and_when'])
+    symbol = study['and_symbol'].upper()
+    return {
+        'and_symbol': symbol, 'and_resourceID': study['and_resourceID'],
+        'and_subject': '%s %s' % (symbol, window['name']),
+        'and_condition': study['and_condition'],
+        'and_start': window['start'], 'and_days': window['days'],
+        'and_phrase': window['phrase'], 'and_min_move': study.get('and_min_move'),
+        'and_condition_text': condition_text(study['and_condition'], study.get('and_min_move')),
     }
 
 
@@ -115,6 +130,13 @@ def study_params(query):
         params['since'] = str(query['since'])
     if query.get('min_move'):
         params['min_move'] = '%g' % query['min_move']
+    if query.get('and_symbol'):
+        params.update({'and_resourceID': query['and_resourceID'],
+                       'and_symbol': query['and_symbol'],
+                       'and_condition': query['and_condition'],
+                       'and_start': query['and_start'], 'and_days': str(query['and_days'])})
+        if query.get('and_min_move'):
+            params['and_min_move'] = '%g' % query['and_min_move']
     return params
 
 
@@ -145,11 +167,32 @@ def _cond(query):
     return query.get('condition_text') or query['condition']
 
 
+def _and_cond(query):
+    return query.get('and_condition_text') or query['and_condition']
+
+
+def when_clause(query):
+    """'CL September was up', or with two conditions 'CL September and CL November were
+    both up' / 'CL September was up and XOM November was down' (whenClause in React)."""
+    if not query.get('and_symbol'):
+        return '%s was %s' % (query['when_subject'], _cond(query))
+    if _cond(query) == _and_cond(query):
+        return '%s and %s were both %s' % (query['when_subject'], query['and_subject'],
+                                            _cond(query))
+    return '%s was %s and %s was %s' % (query['when_subject'], _cond(query),
+                                        query['and_subject'], _and_cond(query))
+
+
 def study_sentence(query):
     note = ', '.join(part for part in (CYCLE_NOTE.get(query['pe'], ''),
                                        'since %s' % query['since'] if query.get('since') else '') if part)
-    text = 'When %s was %s %s, what did %s do %s?' % (
-        query['when_symbol'], _cond(query), query['when_phrase'],
+    second = ''
+    if query.get('and_symbol'):
+        second = ' and %s%s %s' % (
+            '' if query['and_symbol'] == query['when_symbol'] else query['and_symbol'] + ' was ',
+            _and_cond(query), query['and_phrase'])
+    text = 'When %s was %s %s%s, what did %s do %s?' % (
+        query['when_symbol'], _cond(query), query['when_phrase'], second,
         query['then_symbol'], query['then_phrase'])
     return text + (' (%s)' % note if note else '')
 
@@ -158,10 +201,12 @@ def study_verdict(response, query):
     summary = response.get('summary') or {}
     matching, others = summary.get('matching'), summary.get('others')
     if not matching or not matching.get('count'):
+        if query.get('and_symbol'):
+            return ['%s in none of these years.' % when_clause(query)]
         return ['%s was never %s in these years.' % (query['when_subject'], _cond(query))]
     count = matching['count']
-    lines = ['%s was %s in %s of %s years. In %s, %s rose %s %s (%s), average %s.' % (
-        query['when_subject'], _cond(query), response['matched_count'], response['pair_count'],
+    lines = ['%s in %s of %s years. In %s, %s rose %s %s (%s), average %s.' % (
+        when_clause(query), response['matched_count'], response['pair_count'],
         'that 1 year' if count == 1 else 'those %d years' % count, query['then_subject'],
         matching['up'], _times_word(matching['up']), whole_percent(matching.get('pct_up')),
         signed_percent(matching.get('average')))]
@@ -183,8 +228,8 @@ def study_meaning(response, query):
             'was stronger than usual' if gap >= 10 else 'did about the same as usual')
     fewest = min(matching['count'], others['count'])
     few = (' One group has only %d years, so this is a weak signal.' % fewest) if fewest < 8 else ''
-    return 'When %s was %s, %s %s: it rose %s of the time, against %s in the other years.%s' % (
-        query['when_subject'], _cond(query), query['then_subject'], tilt,
+    return 'When %s, %s %s: it rose %s of the time, against %s in the other years.%s' % (
+        when_clause(query), query['then_subject'], tilt,
         whole_percent(matching['pct_up']), whole_percent(others['pct_up']), few)
 
 
@@ -198,6 +243,9 @@ def study_live_line(live, query):
         return '%s%s is still under way.' % (prefix, query['when_subject'])
     when_return = ' (%s)' % signed_percent(live['when_return']) if _is_number(live.get('when_return')) else ''
     met = ('was not %s' if live.get('condition_met') is False else 'was %s') % _cond(query)
+    if query.get('and_symbol'):
+        met += '%s. %s' % (when_return, _and_status(live, query))
+        when_return = ''
     then_text = '%s has not started yet.' % query['then_subject']
     if live['then_state'] == 'running':
         so_far = (' (%s so far)' % signed_percent(live['then_return'])
@@ -207,6 +255,19 @@ def study_live_line(live, query):
         then_text = ('%s finished at %s.' % (query['then_subject'], signed_percent(live['then_return']))
                      if _is_number(live.get('then_return')) else '%s has finished.' % query['then_subject'])
     return '%s%s %s%s. %s' % (prefix, query['when_subject'], met, when_return, then_text)
+
+
+def _and_status(live, query):
+    """The second condition's live state, like the first one's ('CL November is still under way')."""
+    subject = query['and_subject']
+    state = live.get('and_state')
+    if state == 'waiting':
+        return '%s has not started yet' % subject
+    if state == 'running':
+        return '%s is still under way' % subject
+    ret = ' (%s)' % signed_percent(live['and_return']) if _is_number(live.get('and_return')) else ''
+    met = ('was not %s' if live.get('and_condition_met') is False else 'was %s') % _and_cond(query)
+    return '%s %s%s' % (subject, met, ret)
 
 
 def study_years_label(response, query):
@@ -229,6 +290,8 @@ def study_text(response, query):
         'live': study_live_line(response.get('live'), query),
         'when_subject': query['when_subject'],
         'then_subject': query['then_subject'],
+        **({'and_subject': query['and_subject'], 'and_condition_text': _and_cond(query),
+            'when_clause': when_clause(query)} if query.get('and_symbol') else {}),
         # Only a size-limited study needs it (the shared page's column header and card).
         **({'condition_text': _cond(query)} if query.get('min_move') else {}),
     }

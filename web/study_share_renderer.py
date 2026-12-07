@@ -90,10 +90,12 @@ def draw_card(record, path):
         ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: '%d%%' % v))
         for side in ax.spines.values():
             side.set_visible(False)
-    fig.text(0.04, 0.045, 'Colored bars: %s, years when %s was %s. Grey: the other years.' % (
-        text['then_subject'], text['when_subject'],
-        text.get('condition_text') or response.get('request', {}).get('condition', '')),
-        color=MUTED, fontsize=12)
+    # Two conditions: the server's own clause ("CL September and CL November were both up").
+    clause = text.get('when_clause') or '%s was %s' % (
+        text['when_subject'],
+        text.get('condition_text') or response.get('request', {}).get('condition', ''))
+    fig.text(0.04, 0.045, 'Colored bars: %s, years when %s. Grey: the other years.' % (
+        text['then_subject'], clause), color=MUTED, fontsize=12)
     fig.text(0.96, 0.045, 'History only, not a forecast', color=MUTED, fontsize=12, ha='right')
     fig.savefig(path, facecolor=BG, dpi=100)
     plt.close(fig)
@@ -160,7 +162,7 @@ PAGE = """<!DOCTYPE html>
   </table>
   <h2>Year by Year</h2>
   <table>
-    <thead><tr><th>Year</th><th>{when_subject}</th><th>{condition_word}?</th><th>{then_subject}</th><th class="tw-share-bar"></th></tr></thead>
+    <thead><tr><th>Year</th><th>{when_subject}</th>{and_header}<th>{condition_word}?</th><th>{then_subject}</th><th class="tw-share-bar"></th></tr></thead>
     <tbody>{year_rows}</tbody>
   </table>
   <p class="tw-share-note">{conventions}</p>
@@ -184,17 +186,18 @@ def _summary_rows(summary):
     return ''.join(rows)
 
 
-def _year_rows(pairs):
+def _year_rows(pairs, two=False):
     scale = max([abs(p.get('then_return') or 0) for p in pairs] + [1])
     rows = []
     for pair in pairs:
         value = pair.get('then_return') or 0
         color = (GREEN if value >= 0 else RED) if pair.get('matched') else GREY
         width = abs(value) / scale * 100
-        rows.append('<tr%s><td>%s</td><td>%s</td><td>%s</td><td>%s</td>'
+        second = '<td>%s</td>' % _signed(pair.get('and_return')) if two else ''
+        rows.append('<tr%s><td>%s</td><td>%s</td>%s<td>%s</td><td>%s</td>'
                     '<td class="tw-share-bar"><span style="width:%.1f%%;background:%s"></span></td></tr>' % (
                         ' class="tw-share-matched"' if pair.get('matched') else '', pair.get('then_year'),
-                        _signed(pair.get('when_return')), 'yes' if pair.get('matched') else '',
+                        _signed(pair.get('when_return')), second, 'yes' if pair.get('matched') else '',
                         _signed(value), width, color))
     return ''.join(rows)
 
@@ -212,6 +215,9 @@ def page_html(record):
     url = '%ss/%s/' % (DOMAIN_ROOT, record['id'])
     # 'down more than 5%' for a size-limited study; older shared records only have 'down'.
     condition = text.get('condition_text') or (response.get('request') or {}).get('condition', '')
+    two = bool(text.get('and_subject'))
+    if two:
+        condition = 'both held'   # the matched column of a two-condition study
     verdict = ''.join('<p class="tw-share-verdict">%s</p>' % (('<b>%s</b>' % e(line)) if i == 0 else e(line))
                       for i, line in enumerate(text.get('verdict') or []))
     return PAGE.format(
@@ -231,7 +237,8 @@ def page_html(record):
         when_subject=e(text['when_subject']), then_subject=e(text['then_subject']),
         condition_word=e(condition[:1].upper() + condition[1:]),
         summary_rows=_summary_rows(response.get('summary') or {}),
-        year_rows=_year_rows(response.get('pairs') or []),
+        year_rows=_year_rows(response.get('pairs') or [], two),
+        and_header=('<th>%s</th>' % e(text['and_subject'])) if two else '',
         conventions=e(response.get('conventions') or ''),
         home=e(DOMAIN_ROOT),
     )

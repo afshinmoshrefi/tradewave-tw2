@@ -55,6 +55,22 @@ A Study answers exactly one shape of question:
   "When WHEN_SYMBOL was DOWN (or UP) in window A, what did THEN_SYMBOL do in window B?"
 TradeWave counts every past year where window A was down (any loss) or up (any gain),
 then shows how window B did in those years, next to the other years.
+TWO CONDITIONS ARE SUPPORTED (at most two): a second window A2 with its own symbol,
+direction and size, and a year counts only when BOTH held.  Fill the "and_" fields:
+  "if crude went up in September and November, how did Exxon do in December?" ->
+    when_symbol "CL" (kind future), condition "up", when September,
+    and_symbol null, and_name null (unnamed = the same security as window A),
+    and_condition "up", and_when November, then_name "Exxon", then December.
+  "when CL was up in September and XOM was down in November, what did XOM do in
+   December?" -> condition "up" September for CL, and_symbol "XOM", and_condition
+    "down", and_when November, then_symbol "XOM", then December.
+  "up in both September and November" is two conditions (one for each month), each
+  with the same direction.  "up from September through November" is ONE custom window.
+With two conditions always set "then"; when the user names no window B, use the
+window right after the later condition window.  With one condition every "and_" field
+is null.  THREE OR MORE conditions are NOT supported: set "supported": false, the
+message "A Study can use at most 2 conditions. Pick the 2 that matter most.", and
+suggest the same question with only the first two conditions.
 SIZE LIMITS ARE SUPPORTED: "min_move" is a percent size for window A.  "down more than
 5%", "fell 5% or more", "dropped at least 5%", "a 5% drop" -> condition "down",
 min_move 5; "up more than 10%", "rallied 10%" -> condition "up", min_move 10.  Any
@@ -69,8 +85,9 @@ December?" gives when_symbol "MSFT" and then_symbol "INTC".  For each side set:
                    of it, else null
   "<side>_name":   the security name as the user wrote it ("Exxon", "Colgate",
                    "Brent crude") when you are not sure of the ticker, else null
-Leave both null when the side is not named.  An unnamed window A means SYMBOL; an
-unnamed window B means the same security as window A ("when Colgate was up in Q3,
+Leave both null when the side is not named.  The second condition's side ("and_")
+works the same way.  An unnamed window A means SYMBOL; an unnamed second condition
+means the same security as window A; an unnamed window B means the same security as window A ("when Colgate was up in Q3,
 how did Q4 go?" -> then_symbol null).
 "CL" next to an energy, oil or airline name (XOM, CVX, Exxon, Delta, airlines) or the
 words oil / crude means crude oil: set that side's kind "future".
@@ -119,7 +136,10 @@ the app picks the value (a new election cycle uses all the history there is).
 
 FOLLOW-UPS: when PREVIOUS_STUDY is given and the question only changes part of it
 ("what about election years?", "and in Q4?", "what if it was up?", "and for INTC?"),
-copy the rest from PREVIOUS_STUDY, including both of its symbols and its min_move.
+copy the rest from PREVIOUS_STUDY, including both of its symbols and its min_move,
+and its second condition ("and_" fields) unless the user drops it ("only September",
+"without November", "just one condition") or replaces it.  Adding a condition to a
+study that already has two makes three: say that is not supported (see above).
 "what about more than 10%?" changes only min_move (to 10); "any loss" / "any drop at
 all" / "without the size" sets min_move null and keeps the rest.  In a follow-up,
 always fill both sides' symbols; never leave a side null.  Change a symbol only on
@@ -154,7 +174,7 @@ NOT SUPPORTED YET (set "supported": false):
   say a size applies to window A only, from above 0 to 50%, and suggest the closest.
 - more than two symbols, or a basket or sector: say a Study uses one symbol for each
   window, and suggest the closest question.
-- two conditions at once, intraday or weekly windows, news, earnings, prices, advice
+- three or more conditions (see above), intraday or weekly windows, news, earnings, prices, advice
   ("should I buy"), forecasts: say what a Study can answer and suggest the closest one.
 When you suggest, the suggestion must be a supported study.
 
@@ -164,7 +184,10 @@ Answer with ONE JSON object and nothing else:
            "then_symbol": string|null, "then_name": string|null, "then_kind": string|null,
            "condition": "down"|"up", "when": WINDOW, "then": WINDOW|null,
            "years": number|null, "since": number|null, "pe": string|null,
-           "focus": "mae"|"mfe"|null, "min_move": number|null}}
+           "focus": "mae"|"mfe"|null, "min_move": number|null,
+           "and_symbol": string|null, "and_name": string|null, "and_kind": string|null,
+           "and_condition": "down"|"up"|null, "and_when": WINDOW|null,
+           "and_min_move": number|null}}
 or
 {"supported": false,
  "message": "one short plain sentence for the user",
@@ -271,8 +294,12 @@ def clean_study(value, previous=None):
         raise ValueError('years')
     if since is not None and not MIN_SINCE <= since <= MAX_SINCE:
         raise ValueError('since')
+    and_when = value.get('and_when')
+    two = and_when is not None
+    if two and value.get('and_condition') not in ('down', 'up'):
+        raise ValueError('and_condition')
     symbols = {}
-    for side in ('when', 'then'):
+    for side in ('when', 'then') + (('and',) if two else ()):
         raw = value.get(side + '_symbol') or None
         name = _plain(value.get(side + '_name'), 60) or None
         kind = value.get(side + '_kind')
@@ -289,6 +316,17 @@ def clean_study(value, previous=None):
     # Not copied from `previous` in code: the reader copies it in a follow-up, and a null
     # means "any loss or gain" ("what about any drop?").
     min_move = clean_min_move(value.get('min_move'))
+    second = {}
+    if two:
+        second = {'and_condition': value['and_condition'], 'and_when': clean_window(and_when)}
+        and_min_move = clean_min_move(value.get('and_min_move'))
+        if and_min_move is not None:
+            second['and_min_move'] = and_min_move
+        if then is None:
+            # Two conditions: an unnamed THEN is the window after the second one.
+            then = _next_window(second['and_when'])
+            if then is None:
+                raise ValueError('then')
     return {
         **symbols,
         # Only a worst-dip / best-gain question carries a focus; other studies keep their shape.
@@ -301,6 +339,8 @@ def clean_study(value, previous=None):
         'years': str(years),
         'since': since,
         'pe': pe,
+        # Present only with a second condition, so one-condition studies keep their shape.
+        **second,
     }
 
 
@@ -414,7 +454,7 @@ def remembered_markets(previous):
     does not ask "which SPX?" again."""
     out = {}
     if isinstance(previous, dict):
-        for side in ('when', 'then'):
+        for side in ('when', 'then', 'and'):
             ticker = str(previous.get(side + '_symbol') or '').strip().upper()
             market = str(previous.get(side + '_resourceID') or '').strip()
             if SYMBOL.fullmatch(ticker) and market.isdigit():
@@ -433,14 +473,15 @@ def resolve_symbols(result, symbol, resource_id, lookup, find_name, remembered=N
 
     def fill(study):
         unclear = None
-        for side in ('when', 'then'):
+        sides = ('when', 'and', 'then') if study.get('and_when') else ('when', 'then')
+        for side in sides:
             ticker = study.get(side + '_symbol')
             text = study.pop(side + '_name', None)
             preferred = KIND_MARKETS.get(study.pop(side + '_kind', None))
-            if side == 'then' and not ticker and not text:
-                # An unnamed THEN is the same security as WHEN.
+            if side != 'when' and not ticker and not text:
+                # An unnamed THEN or second condition is the same security as WHEN.
                 for key in ('_symbol', '_resourceID', '_label', '_options'):
-                    study['then' + key] = study['when' + key]
+                    study[side + key] = study['when' + key]
                 continue
             if not ticker and text:
                 ticker = find_name(text, preferred, resource_id)
@@ -468,8 +509,12 @@ def resolve_symbols(result, symbol, resource_id, lookup, find_name, remembered=N
             pick = dict(study)
             pick[side + '_resourceID'] = str(option['resourceID'])
             pick[side + '_label'] = option.get('name') or study[side + '_symbol']
-            if side == 'when' and study['then_symbol'] == study['when_symbol']:
-                pick['then_resourceID'], pick['then_label'] = pick['when_resourceID'], pick['when_label']
+            if side == 'when':
+                # The other sides that use the same ticker follow the same choice.
+                for other in ('then', 'and'):
+                    if study.get(other + '_symbol') == study['when_symbol']:
+                        pick[other + '_resourceID'] = pick['when_resourceID']
+                        pick[other + '_label'] = pick['when_label']
             out.append({'text': '%s (%s)' % (pick[side + '_label'], option.get('label')),
                         'study': pick})
         return out
@@ -637,6 +682,14 @@ def study_sentence(study):
     size = ' more than %g%%' % study['min_move'] if study.get('min_move') else ''
     cycle = {'pe0': ' (election years)', 'pe1': ' (post-election years)',
              'pe2': ' (midterm years)', 'pe3': ' (pre-election years)'}.get(study.get('pe'), '')
-    return 'When %s was %s%s in %s, what did %s do in %s?%s' % (
-        when_sym, study['condition'], size, _window_words(study['when']), then_sym,
+    second = ''
+    if study.get('and_when'):
+        and_sym = study.get('and_symbol') or study.get('and_name') or when_sym
+        and_size = (' more than %g%%' % study['and_min_move']
+                    if study.get('and_min_move') else '')
+        second = ' and %s%s%s in %s' % ('' if and_sym == when_sym else and_sym + ' was ',
+                                        study['and_condition'], and_size,
+                                        _window_words(study['and_when']))
+    return 'When %s was %s%s in %s%s, what did %s do in %s?%s' % (
+        when_sym, study['condition'], size, _window_words(study['when']), second, then_sym,
         _window_words(then), cycle)

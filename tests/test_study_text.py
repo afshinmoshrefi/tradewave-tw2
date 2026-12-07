@@ -85,3 +85,38 @@ def test_size_limit_wording_and_params():
     never = study_text({**RESPONSE, 'summary': {'matching': None, 'others': None}}, query)
     assert never['verdict'] == ['CL November was never down more than 5% in these years.']
     assert study_params(study_query({**STUDY, 'min_move': 2.5}))['min_move'] == '2.5'
+
+
+# ---- Two conditions (owner 2026-12-07) ----
+TWO = dict(STUDY, condition='up', when={'mode': 'month', 'month': 9},
+           then={'mode': 'month', 'month': 12}, then_symbol='XOM', then_resourceID='2',
+           and_symbol='CL', and_resourceID='7', and_condition='up',
+           and_when={'mode': 'month', 'month': 11})
+
+
+def test_two_condition_text_and_params():
+    query = study_query(TWO)
+    params = study_params(query)
+    assert (params['and_symbol'], params['and_resourceID'], params['and_condition'],
+            params['and_start'], params['and_days']) == ('CL', '7', 'up', '11-01', '30')
+    assert 'and_min_move' not in params
+    live = {'when_year': 2026, 'then_year': 2026, 'when_state': 'done', 'when_return': 2.5,
+            'condition_met': True, 'then_state': 'running', 'then_return': 1.0,
+            'and_year': 2026, 'and_state': 'done', 'and_return': -1.25, 'and_condition_met': False}
+    text = study_text(dict(RESPONSE, live=live), query)
+    assert text['sentence'] == 'When CL was up in September and up in November, what did XOM do in December?'
+    assert text['verdict'][0].startswith('CL September and CL November were both up in 13 of 20 years.')
+    assert text['meaning'].startswith('When CL September and CL November were both up, XOM December')
+    assert text['live'] == ('2026: CL September was up (+2.50%). CL November was not up (-1.25%). '
+                            'XOM December is under way (+1.00% so far).')
+    assert text['when_clause'] == 'CL September and CL November were both up'
+    assert text['and_subject'] == 'CL November'
+
+
+def test_two_conditions_with_different_directions_and_none_matching():
+    query = study_query(dict(TWO, and_symbol='XOM', and_resourceID='2', and_condition='down',
+                             and_min_move=2))
+    assert study_params(query)['and_min_move'] == '2'
+    empty = dict(RESPONSE, summary={'matching': None, 'others': None}, live=None)
+    assert study_text(empty, query)['verdict'] == [
+        'CL September was up and XOM November was down more than 2% in none of these years.']

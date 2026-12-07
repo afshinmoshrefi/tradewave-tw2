@@ -25,7 +25,7 @@ from urllib.parse import urlencode
 import jwt
 from flask import jsonify, request
 
-from study_saved import clean_saved_study
+from study_saved import AND_KEYS, clean_saved_study
 from study_text import study_params, study_query, study_text
 
 SHARE_ID = re.compile(r'[0-9a-f]{12}')
@@ -52,7 +52,10 @@ def daily_key(userid):
 def same_key(study, day):
     # A size limit joins the key only when set, so keys of older studies do not change.
     size = [study['min_move']] if study.get('min_move') is not None else []
-    return json.dumps([study.get(k) for k in SAME_KEYS] + size + [day], separators=(',', ':'))
+    # A second condition joins the key the same way.
+    second = [study.get(k) for k in AND_KEYS] if study.get('and_when') else []
+    return json.dumps([study.get(k) for k in SAME_KEYS] + size + second + [day],
+                      separators=(',', ':'))
 
 
 def register_study_share(app, *, check_for_token, limiter, redis_db, public_url, render, unrender,
