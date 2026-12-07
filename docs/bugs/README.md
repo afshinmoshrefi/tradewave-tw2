@@ -69,3 +69,4 @@ Status belongs in each record and this index; update both together. Preserve res
 | [TW-BUG-0037](TW-BUG-0037.md) | P1 | fixed on branch, dev verification pending | Explorer row click leaves the chart blank when the pattern started before today |
 | [TW-BUG-0038](TW-BUG-0038.md) | P1 | fixed on branch, dev verification pending | Explorer row click leaves the chart blank on weekends and holidays (row dated after today) |
 | [TW-BUG-0039](TW-BUG-0039.md) | P1 | verified on dev | Shared report link says "SPX is not found" for a reader on a lower plan |
+| [TW-BUG-0040](TW-BUG-0040.md) | P1 | open | Production daily pick and scorecard frozen since 2026-09-16: old prod ML scorer /health has no data_as_of, so the publication gate defers every pick |
