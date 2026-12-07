@@ -3526,10 +3526,18 @@ const App = () => {
 
     const patternKey = symbol + '|' + startDate + '|' + (analyticsYear || '');  // a year switch is a new history entry
 
+    // The URL already shows this exact view (e.g. back/forward restored the pattern and the
+    // analytics year in two separate renders): never push a duplicate entry, because a push
+    // here would erase the browser's forward history.
+    const alreadyCurrent = historyInitialized.current
+      && keepAnalyticsYearInUrl(newUrl, explicitAnalyticsYearForUrls) === window.location.pathname + window.location.search;
+
     if (!historyInitialized.current) {
       // first URL write: replace, don't add history entry
       historyReplace({ tw: b64 }, '', newUrl);
       historyInitialized.current = true;
+    } else if (alreadyCurrent) {
+      isPopstateNav.current = false;
     } else if (isPopstateNav.current) {
       // back/forward navigation: don't push, just update URL to match state
       isPopstateNav.current = false;

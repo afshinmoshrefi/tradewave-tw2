@@ -4271,9 +4271,17 @@ def getChartData4(resourceID, date, symbol, daysOut, yrs, cut_off_year=0):
                      - datetime.date.fromisoformat(d_start_0[:10])).days > 4):
             continue
         year_int = int(d_start_0[:4])
+        # Frozen release (2026-12-07): the analytics engine built that release's tables with
+        # the prior year's still-open window counted as a sample at the price cutoff (KO
+        # 2027-07-15 301d: table avg 11.16 / median 12.06 = 2022..2026 with 2026 at the
+        # 2026-12-03 close). The snapshot never updates, so the chart counts it the same way
+        # and marks the row `truncated_at_cutoff`. Live releases keep excluding it.
+        truncated_at_cutoff = bool(
+            active_trade_begin_last_year and y == 1 and _analytics_dataset().frozen
+        )
         incomplete_observation = bool(
             (trade_active and y == 0)
-            or (active_trade_begin_last_year and y == 1)
+            or (active_trade_begin_last_year and y == 1 and not truncated_at_cutoff)
         )
 
         # Apply cut_off_year filter
@@ -4383,6 +4391,8 @@ def getChartData4(resourceID, date, symbol, daysOut, yrs, cut_off_year=0):
             'price': str(c0) + ',' + str(c1),
             'completed': not incomplete_observation,
         }
+        if truncated_at_cutoff:
+            yearDict['truncated_at_cutoff'] = _analytics_dataset().price_cutoff
         if _excursion_dates:
             yearDict['entry_trade_date'] = d0
             yearDict['exit_trade_date'] = d1

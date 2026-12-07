@@ -559,3 +559,28 @@ def test_real_ko_2027_sharpe2_matches_table(real_server):
     api = real_server
     _, body = _get(api, '/ChartData4/0/2027-07-15/KO/22/5', _token(api), analytics_year='2027', exact_window='1')
     assert body['stats']['Sharpe Ratio2'] == '1.51'
+
+
+@needs_real
+@pytest.mark.parametrize('days_out, sharpe, avg, median', [('300', '1.44', '11.16%', '12.06%')])
+def test_real_frozen_release_counts_the_window_open_at_the_cutoff(real_server, days_out, sharpe, avg, median):
+    """2027 table row KO 2027-07-15 300d 5/5: sharpe 1.44, avg 11.16, median 12.06 = 2022..2026
+    with the 2026 window (open on 2026-12-03) counted at the cutoff close."""
+    api = real_server
+    _, body = _get(api, f'/ChartData4/0/2027-07-15/KO/{days_out}/5', _token(api),
+                   analytics_year='2027', exact_window='1')
+    stats = body['stats']
+    assert (stats['Sharpe Ratio'], stats['Avg Profit - All'], stats['Median Profit']) == (sharpe, avg, median)
+    rows = {row['year']: row for row in body['ChartData4']}
+    assert rows[2026]['completed'] is True
+    assert rows[2026]['truncated_at_cutoff'] == '2026-12-03'
+    assert rows[2027]['completed'] is False
+
+
+@needs_real
+def test_real_live_release_still_excludes_the_open_window(real_server):
+    api = real_server
+    _, body = _get(api, '/ChartData4/0/2026-07-15/KO/300/5', _token(api),
+                   analytics_year='2026', exact_window='1')
+    assert body['stats']['Sharpe Ratio'] == '1.48'   # 2026 table row: 1.48 (2021..2025)
+    assert all('truncated_at_cutoff' not in row for row in body['ChartData4'])
