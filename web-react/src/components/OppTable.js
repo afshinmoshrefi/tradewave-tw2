@@ -2139,13 +2139,13 @@ const OppTable = (props) => {
   const monthTooltip = 'Change Opportunities Month to see active trades, for backtesting or future analysis'
   const dayTooltip = 'Change opportunities day of the month to see active trades, for backtesting or future analysis'
   const yearsTooltip = 'You can change the number of analysis years for the TradeWave opportunities. Current Historical Years Setting ' + props.oppTableYears + ' years'
-  // "8 of 10 years = 80%": the box's own hover readout. Since the toolbar titles came in,
+  // "80%": the box's own hover readout. Since the toolbar titles came in,
   // the long help sat only on the small title, so hovering the box showed nothing
   // (owner 2026-12-07: "there used to be a tooltip that showed it as %").
   const probabilityPercent = parseInt(props.oppTablePartialYears) > 0 && parseInt(props.oppTableYears) > 0
     ? Math.round(100 * parseInt(props.oppTablePartialYears) / parseInt(props.oppTableYears)) : null
   const probabilityShortTooltip = probabilityPercent === null ? ''
-    : `${parseInt(props.oppTablePartialYears)} of ${parseInt(props.oppTableYears)} years = ${probabilityPercent}%`
+    : `${probabilityPercent}%`   // owner 2026-12-07: just the percent, no other words
   const probabilityTooltip = 'TradeWave Probability: Select minimum # of years to filter opportunities in the list. This changes the probability of profitability in the list of opportunities. Currently set to : ' + (parseInt(props.oppTablePartialYears) > 0 && parseInt(props.oppTableYears) > 0 ? Math.round((100 * parseInt(props.oppTablePartialYears) / parseInt(props.oppTableYears))).toString() + '%' : '')
   const analyticsYearOptions = (props.analyticsYearsInfo && Array.isArray(props.analyticsYearsInfo.available_years))
     ? props.analyticsYearsInfo.available_years.map((y) => ({ id: String(y), value: String(y), label: String(y) }))

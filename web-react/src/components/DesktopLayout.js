@@ -535,7 +535,7 @@ const DesktopLayout = (props) => {
             props.SetShowWatermark(false);
             SetPublishBusy(false);
         }
-        const names = { screen: 'the screen', bar: 'the bar chart', trend: 'the trend chart', stats: 'the stats table', price: 'the price chart' };
+        const names = { screen: 'the screen', bar: 'the bar chart', trend: 'the trend chart', stats: 'Pattern Stats', price: 'the price chart' };
         SetPublishStatus(failed.length
             ? `Could not make ${failed.map(part => names[part]).join(', ')}. The other pictures are downloaded.`
             : `Done. ${chosen.length} ${chosen.length === 1 ? 'picture' : 'pictures'} downloaded.`);

@@ -143,11 +143,11 @@ read the same value, so a wider zoom loads that many days before the window.
 Publish downloads (owner 2026-12-07): every Wave Viewer download icon (bar chart toolbar,
 trend chart, stats, price chart, AI snapshot) sets `exportImage`, and `DesktopLayout` now opens
 `PublishExportDialog` instead of saving one JPEG. Choices: the screen as viewed, bar chart,
-trend chart (keeps its zoom), stats table, price chart; background white (light theme) or black
+trend chart (keeps its zoom), Pattern Stats, price chart; background white (light theme) or black
 (dark theme, switched for the export only, never saved). Separate PNGs named
 `SYM-MM-DD-to-MM-DD-Nd-<part>-<bg>.png`. Charts are redrawn once at 3x (`publishExport.
 chartCanvasAtScale`: Chart.js devicePixelRatio set, copied and restored in one synchronous
-step); the screen (2x) and stats table (3x) go through html2canvas. Each picture gets a title
+step); the screen (2x) and Pattern Stats (3x) go through html2canvas. Each picture gets a title
 naming the security, lookback and window plus "Source: TradeWave.ai". Display only.
 
 Two conditions (owner 2026-12-07, "crude up in September and November, Exxon in December?";

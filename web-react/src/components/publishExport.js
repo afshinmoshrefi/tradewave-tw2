@@ -6,7 +6,7 @@
 // Charts are Chart.js canvases. Each one is redrawn once at PUBLISH_SCALE x its
 // pixels (Chart.js devicePixelRatio), copied, and put back, all in one synchronous
 // step so React never sees the changed ratio. DOM parts (the screen, the stats
-// table) go through html2canvas at the same scale.
+// Pattern Stats) go through html2canvas at the same scale.
 
 import { Chart } from 'chart.js'
 
@@ -19,7 +19,7 @@ export const PUBLISH_ITEMS = [
   { id: 'screen', label: 'The screen as you see it' },
   { id: 'bar', label: 'Bar chart' },
   { id: 'trend', label: 'Trend chart (with its zoom)' },
-  { id: 'stats', label: 'Stats table' },
+  { id: 'stats', label: 'Pattern Stats' },
   { id: 'price', label: 'Price chart' },
 ]
 
@@ -50,7 +50,7 @@ export const publishTitles = ({ symbol, company, startDate, daysOut, years }) =>
     screen: { title: `${who}: ${lookback}Seasonal Pattern`, sub: window },
     bar: { title: `${who}: ${lookback}Returns by Year`, sub: window },
     trend: { title: `${who}: ${lookback}Trend Chart`, sub: window ? `Pattern window ${window}` : '' },
-    stats: { title: `${who}: ${lookback}Pattern Statistics`, sub: window },
+    stats: { title: `${who}: ${lookback}Pattern Stats`, sub: window },
     price: { title: `${who}: Price Chart`, sub: window ? `Pattern window ${window}` : '' },
   }
 }
