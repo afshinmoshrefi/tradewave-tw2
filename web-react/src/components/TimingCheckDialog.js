@@ -100,6 +100,7 @@ export const TimingCheckDialog = ({ UITheme, onClose, symbol, resourceID, token,
               <p className="tw-timing-sub">
                 Acting today = {shortDate(body.start)}. {body.sample_years} completed years ({body.first_year} to {body.last_year}).
                 {' '}Plus means waiting helped you: {body.action === 'buy' ? 'a lower purchase price' : 'a higher sale price'}.
+                {' '}Typical result: half of the years did better and half did worse.
               </p>
               <div className="tw-timing-table-wrap">
                 <table className="tw-timing-table">
@@ -107,9 +108,9 @@ export const TimingCheckDialog = ({ UITheme, onClose, symbol, resourceID, token,
                     <tr>
                       <th>Wait until</th>
                       <th>Waiting helped</th>
-                      <th>Middle year</th>
+                      <th title="Half of the past years did better than this and half did worse (the median).">Typical result</th>
                       <th>Worst year</th>
-                      {money && <th>Middle on ${money.toLocaleString('en-US')}</th>}
+                      {money && <th>Typical on ${money.toLocaleString('en-US')}</th>}
                       {money && <th>Worst on ${money.toLocaleString('en-US')}</th>}
                       <th>Steady</th>
                     </tr>

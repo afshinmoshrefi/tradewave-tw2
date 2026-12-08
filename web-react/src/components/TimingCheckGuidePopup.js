@@ -77,7 +77,7 @@ const TimingCheckGuidePopup = ({ onClose }) => {
                     <div className="ts-section-title">Reading One Row</div>
                     {point(blue, 'Wait until', 'The date of a coming week. The window always starts today.')}
                     {point(green, 'Waiting helped', 'In how many past years waiting until that date beat acting today. For a sell, the price was higher. For a buy, the price was lower.')}
-                    {point(purple, 'Middle year', 'The middle result of all years for you. A plus means waiting helped you.')}
+                    {point(purple, 'Typical result', 'Half of the past years did better than this and half did worse. A plus means waiting helped you.')}
                     {point(red, 'Worst year', 'The worst result for you, and the year it happened. Always check it before you decide.')}
 
                     <div className="ts-section-title">What Steady Means</div>
@@ -86,7 +86,7 @@ const TimingCheckGuidePopup = ({ onClose }) => {
                         <ul style={{ ...small, margin: '6px 0 0', paddingLeft: '18px' }}>
                             <li>Waiting helped in at least 2 of 3 years.</li>
                             <li>It helped in both the older half and the newer half of the years.</li>
-                            <li>The middle year also helped.</li>
+                            <li>The typical result also helped.</li>
                         </ul>
                     </div>
                     {point(amber, 'No steady week?', 'The answer says timing has not mattered much. That is useful: you can act on your own schedule. Many large stocks get this answer.')}

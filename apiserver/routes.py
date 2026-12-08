@@ -1979,7 +1979,7 @@ def _timing_summary(body):
                 "In %s years (%s to %s), no week beat %s today in a steady way."
                 % (body["sample_years"], body["first_year"], body["last_year"], acting)]
     lines = ["%s %s: waiting helped in a steady way for %d of %d weeks." % (doing, sym, len(steady), len(weeks))]
-    lines += ["Steady: wait until %s - waiting helped in %d of %d years; middle year %+.2f%%, worst year %+.2f%% (%s)."
+    lines += ["Steady: wait until %s - waiting helped in %d of %d years; typical result %+.2f%%, worst year %+.2f%% (%s)."
               % (day(w["date"]), w["helped"], w["count"], w["median_effect"], w["worst_effect"], w["worst_year"])
               for w in steady]
     return lines
@@ -2048,8 +2048,8 @@ def timing_check():
         "weeks": [{k: w.get(k) for k in keep} for w in body["weeks"]],
         "verdict": body["verdict"], "steady_weeks": body.get("consistent_weeks", []),
         "steady_rule": ("waiting helped in at least 2 of 3 completed years, in more than half of "
-                        "both the older and the newer half of the years, and the middle (median) "
-                        "year also helped; fewer than 8 years = too few to judge"),
+                        "both the older and the newer half of the years, and the typical (median) "
+                        "result also helped; fewer than 8 years = too few to judge"),
         "effect_sign": "positive effect = waiting helped (a higher sale price, or a lower purchase price)",
     }
     out["summary"] = _timing_summary(out)

@@ -28,7 +28,7 @@ test('no steady week says timing has not mattered; few years says so', () => {
 })
 
 test('rule text names the two halves of the years', () => {
-  expect(steadyRuleText(BODY)).toBe('Steady means waiting helped in at least 2 of 3 years, in the older half (2006 to 2015) and the newer half (2016 to 2025), and the middle year also helped.')
+  expect(steadyRuleText(BODY)).toBe('Steady means waiting helped in at least 2 of 3 years, in the older half (2006 to 2015) and the newer half (2016 to 2025), and the typical result also helped.')
 })
 
 test('dollar effect on the typed amount', () => {
@@ -42,7 +42,7 @@ test('dollar effect on the typed amount', () => {
 test('CSV has every week, both halves, and the dollar columns only with an amount', () => {
   const plain = timingCsvRows(BODY, '')
   const header = plain.find(r => r[0] === 'Wait until')
-  expect(header).not.toContain('Middle result on amount')
+  expect(header).not.toContain('Typical result on amount')
   const withMoney = timingCsvRows(BODY, '50000')
   const rows = withMoney.filter(r => /^\d{4}-\d{2}-\d{2}$/.test(r[0]) && r.length > 3)
   expect(rows).toHaveLength(4)
