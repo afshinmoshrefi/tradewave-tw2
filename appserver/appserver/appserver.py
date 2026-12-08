@@ -9638,6 +9638,12 @@ register_study_question(
 from year_normal import register_year_normal  # noqa: E402
 register_year_normal(app, chart_data=getChartData4, market_today=_market_today)
 
+# Timing Check (timing_check.py, owner 2026-12-08): "selling or buying anyway - did waiting
+# a few weeks help in past years?" One in-process ChartData4 call per candidate week.
+from timing_check import register_timing_check  # noqa: E402
+register_timing_check(app, check_for_token=check_for_token, limiter=limiter,
+                      chart_data=getChartData4, market_today=_market_today)
+
 # 'Which month is best?' for Tara (month_rank.py): twelve in-process ChartData4 calls.
 from month_rank import register_month_rank  # noqa: E402
 register_month_rank(app, chart_data=getChartData4, market_today=_market_today)

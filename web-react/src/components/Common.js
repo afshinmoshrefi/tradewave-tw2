@@ -567,6 +567,7 @@ export const monthsAndQtrsMenu = monthsAndQtrs.filter((option) => option.menu !=
 export const analysisActionsMenu = [
   { id: 'analysis-heading', value: 'Analysis', label: 'Analysis', hidden: true },
   { id: 'analysis-explain-pattern', value: 'Explain This Pattern', label: 'Explain This Pattern' },
+  { id: 'analysis-timing-check', value: 'Timing Check', label: 'Timing Check...' },
   { id: 'analysis-ask-question', value: 'Ask a Question', label: 'Ask a Question...' },
   { id: 'analysis-compare-symbols', value: 'Compare Symbols', label: 'Compare Symbols…' },
   { id: 'analysis-compare-date-ranges', value: 'Compare Date Ranges', label: 'Compare Date Ranges...' },

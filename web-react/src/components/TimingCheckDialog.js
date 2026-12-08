@@ -1,0 +1,148 @@
+import React, { useEffect, useRef, useState } from 'react'
+import {
+  TIMING_HORIZONS, TIMING_YEARS, csvText, effectMoney, fetchTimingCheck, parseAmount,
+  shortDate, signedPct, steadyRuleText, timingCsvRows, timingSummary,
+} from './timingCheck'
+import './styles/TimingCheckDialog.css'
+
+// Timing Check (owner 2026-12-08): the user already plans to buy or sell the loaded symbol.
+// For each coming week, how often did waiting beat acting today in past years?
+export const TimingCheckDialog = ({ UITheme, onClose, symbol, resourceID, token }) => {
+  const [action, setAction] = useState('sell')
+  const [weeks, setWeeks] = useState(13)
+  const [years, setYears] = useState(20)
+  const [amount, setAmount] = useState('')
+  const [state, setState] = useState({ status: 'idle' })
+  const abortRef = useRef(null)
+
+  useEffect(() => {
+    const onKey = event => { if (event.key === 'Escape') onClose() }
+    document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('keydown', onKey); abortRef.current?.abort() }
+  }, [onClose])
+
+  const run = async () => {
+    abortRef.current?.abort()
+    const controller = new AbortController()
+    abortRef.current = controller
+    setState({ status: 'loading' })
+    try {
+      const body = await fetchTimingCheck({ resourceID, symbol, action, weeks, years, token }, controller.signal)
+      if (!controller.signal.aborted) setState({ status: 'done', body })
+    } catch (error) {
+      if (controller.signal.aborted) return
+      setState({ status: 'error', message: error.message, upgrade: !!error.upgrade })
+    }
+  }
+
+  const download = (body) => {
+    const blob = new Blob([csvText(timingCsvRows(body, amount))], { type: 'text/csv;charset=utf-8' })
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(blob)
+    link.download = `${String(body.symbol).toUpperCase()} TradeWave Timing Check ${body.action} ${body.start}.csv`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+  }
+
+  const money = parseAmount(amount)
+  const body = state.status === 'done' ? state.body : null
+  const summary = body ? timingSummary(body) : null
+  const sym = String(symbol || '').toUpperCase()
+
+  return (
+    <div className="tw-timing-cover" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
+      <div className={`tw-timing-dialog tw-timing-${UITheme === 'light' ? 'light' : 'dark'}`} role="dialog" aria-modal="true" aria-label="Timing Check">
+        <div className="tw-timing-top">
+          <span className="tw-timing-tag">Timing Check</span>
+          <button type="button" className="tw-timing-close" aria-label="Close" onClick={onClose}>×</button>
+        </div>
+        <div className="tw-timing-body">
+          <p className="tw-timing-intro">Already planning to buy or sell? See how often waiting beat acting today, week by week, in past years.</p>
+          <div className="tw-timing-form">
+            <label>I plan to
+              <select aria-label="Buy or sell" value={action} onChange={e => setAction(e.target.value)}>
+                <option value="sell">Sell</option>
+                <option value="buy">Buy</option>
+              </select>
+            </label>
+            <span className="tw-timing-symbol">{sym || 'no symbol'}</span>
+            <label>within
+              <select aria-label="Within weeks" value={weeks} onChange={e => setWeeks(Number(e.target.value))}>
+                {TIMING_HORIZONS.map(w => <option key={w} value={w}>{w} weeks</option>)}
+              </select>
+            </label>
+            <label>Amount
+              <input aria-label="Amount in dollars (optional)" inputMode="decimal" placeholder="optional, e.g. 50000" value={amount} onChange={e => setAmount(e.target.value)} />
+            </label>
+            <label>History
+              <select aria-label="Years of history" value={years} onChange={e => setYears(Number(e.target.value))}>
+                {TIMING_YEARS.map(y => <option key={y} value={y}>{y} years</option>)}
+              </select>
+            </label>
+            <button type="button" className="tw-timing-primary" disabled={!sym || state.status === 'loading'} onClick={run}>
+              {state.status === 'loading' ? 'Checking...' : 'Check'}
+            </button>
+          </div>
+
+          {!sym && <p className="tw-timing-note">Load a symbol in the Wave Viewer first.</p>}
+          {state.status === 'error' && <p className="tw-timing-error" role="alert">{state.message}{state.upgrade ? ' See Pricing for unlimited checks.' : ''}</p>}
+
+          {body && (
+            <div className="tw-timing-result" aria-live="polite">
+              <h2>{summary.headline}</h2>
+              {summary.lines.map(line => <p key={line}>{line}</p>)}
+              <p className="tw-timing-sub">
+                Acting today = {shortDate(body.start)}. {body.sample_years} completed years ({body.first_year} to {body.last_year}).
+                {' '}Plus means waiting helped you: {body.action === 'buy' ? 'a lower purchase price' : 'a higher sale price'}.
+              </p>
+              <div className="tw-timing-table-wrap">
+                <table className="tw-timing-table">
+                  <thead>
+                    <tr>
+                      <th>Wait until</th>
+                      <th>Waiting helped</th>
+                      <th>Middle year</th>
+                      <th>Worst year</th>
+                      {money && <th>Middle on ${money.toLocaleString('en-US')}</th>}
+                      {money && <th>Worst on ${money.toLocaleString('en-US')}</th>}
+                      <th>Steady</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {body.weeks.map(w => (
+                      <tr key={w.week} className={w.consistent ? 'tw-timing-steady' : ''}>
+                        <td>{shortDate(w.date)} <span className="tw-timing-dim">({w.week} wk)</span></td>
+                        <td>
+                          <span className="tw-timing-count">{w.helped} of {w.count}</span>
+                          <span className="tw-timing-bar" aria-hidden="true"><span style={{ width: `${w.count ? (100 * w.helped / w.count) : 0}%` }} /></span>
+                        </td>
+                        <td className={w.median_effect > 0 ? 'tw-timing-pos' : w.median_effect < 0 ? 'tw-timing-neg' : ''}>{signedPct(w.median_effect)}</td>
+                        <td className={w.worst_effect < 0 ? 'tw-timing-neg' : ''}>{signedPct(w.worst_effect)} <span className="tw-timing-dim">({w.worst_year})</span></td>
+                        {money && <td>{effectMoney(money, w.median_effect)}</td>}
+                        {money && <td>{effectMoney(money, w.worst_effect)}</td>}
+                        <td>{w.consistent ? <span className="tw-timing-check" aria-label="Steady">✓</span> : ''}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="tw-timing-foot">{steadyRuleText(body)}</p>
+              <p className="tw-timing-foot">History only, not a forecast or a recommendation. Taxes, fees and your own cash needs are not included. Source: TradeWave.ai</p>
+              {body.access?.mode === 'free_check' && body.access.free_checks_left !== null && (
+                <p className="tw-timing-foot">Free belief checks left this week: {body.access.free_checks_left} of {body.access.free_checks_per_week}.</p>
+              )}
+            </div>
+          )}
+        </div>
+        <div className="tw-timing-actions">
+          {body && <button type="button" className="tw-timing-secondary" onClick={() => download(body)}>Download CSV</button>}
+          <button type="button" className="tw-timing-secondary" onClick={onClose}>Close</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export default TimingCheckDialog

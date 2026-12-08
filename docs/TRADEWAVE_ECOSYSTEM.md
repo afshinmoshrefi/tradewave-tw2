@@ -151,6 +151,19 @@ kind of result. Refuses (null) when engine counts and rows disagree. Embeds the 
 chart (with zoom) at 2x; Copy Text. Note: the viewer's "N years" includes this year's window
 once finished (N+1 bars in December); the article repeats the engine count.
 
+Timing Check (owner 2026-12-08; panel pick of Fable + Astra + Carbon): Analysis menu item
+"Timing Check..." opens `TimingCheckDialog` for the loaded symbol: "I plan to Sell/Buy within
+4/8/13/26 weeks". Appserver `GET /TimingCheck` (`timing_check.py`; params resourceID, symbol,
+action buy|sell, weeks 4|8|13|26, years 10|15|20) runs ONE in-process exact-window ChartData4
+call per candidate week (today -> today+7k; weekly, every 2 weeks for 26), max 13 calls. It only
+counts years where waiting helped (sell: engine return > 0; buy: < 0), overall and per older/newer
+half, picks the worst year, and flips the sign for buy ("effect" > 0 = good for the user); median
+and average are the engine's. "Steady" week = >= 8 years, helped in >= 2 of 3, both halves > half,
+engine median helps. Verdict consistent | none ("timing has not mattered") | few_years; never names
+a single best week. Access = `belief_access.acquire` (plan / any_market grant / ONE free belief check
+per Timing Check, refunded on failure; source 'timing_check'). UI: optional $ amount (dollar effect =
+amount x engine %), CSV download. Rate limit 10/minute.
+
 Publish downloads (owner 2026-12-07): every Wave Viewer download icon (bar chart toolbar,
 trend chart, stats, price chart, AI snapshot) sets `exportImage`, and `DesktopLayout` now opens
 `PublishExportDialog` instead of saving one JPEG. Choices: the screen as viewed, bar chart,

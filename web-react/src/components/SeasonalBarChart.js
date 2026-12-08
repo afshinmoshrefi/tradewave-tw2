@@ -51,6 +51,7 @@ import {
 import { BuyHoldAcrossTimeDialog } from './BuyHoldAcrossTimeDialog'
 import { StudyDialog } from './StudyDialog'
 import ExplainPatternDialog from './ExplainPatternDialog'
+import TimingCheckDialog from './TimingCheckDialog'
 import {
   AnalysisReportDialog,
   AnalysisReportNoticeDialog,
@@ -139,6 +140,8 @@ const SeasonalBarChart = (props) => {
   const [showStudy, setShowStudy] = useState(false)
   // Explain This Pattern (owner 2026-12-07): a beginner article built from this pattern's engine values.
   const [showExplain, setShowExplain] = useState(false)
+  // Timing Check (owner 2026-12-08): did waiting a few weeks help a planned buy or sell?
+  const [showTiming, setShowTiming] = useState(false)
   // A question Tara handed over ({ text, id }); the dialog asks it when it opens.
   const [studyQuestion, setStudyQuestion] = useState(null)
   // An empty text just opens the dialog (Tara's "Ask a Question" line).
@@ -3686,6 +3689,8 @@ const SeasonalBarChart = (props) => {
                   setShowStudy(true)
                 } else if (event.target.value === 'Explain This Pattern') {
                   setShowExplain(true)
+                } else if (event.target.value === 'Timing Check') {
+                  setShowTiming(true)
                 } else if (event.target.value === 'Buy & Hold Across Time') {
                   setShowBuyHoldAcrossTime(true)
                 } else if (event.target.value === 'Compare Date Ranges') {
@@ -3803,6 +3808,14 @@ const SeasonalBarChart = (props) => {
         UITheme={props.UITheme}
         resourceID={marketId}
         initialSymbol={props.symbol}
+        token={token}
+      />}
+
+      {showTiming && <TimingCheckDialog
+        UITheme={props.UITheme}
+        onClose={() => setShowTiming(false)}
+        symbol={props.symbol}
+        resourceID={marketId}
         token={token}
       />}
 
