@@ -447,6 +447,16 @@
     padding: 0 4px;
     height: 20px;
 }
+/* Desktop "+" save (owner 2026-12-08): the icon box (--tw-plus-size) is taller than the
+   input boxes and both sit on the same bottom line, so the "+" looked a few pixels high.
+   Move it down by half the difference so its middle lines up with the other controls.
+   Inputs are 2.7vh tall, or 20px in the narrow toolbar. Phones keep their own rules. */
+html:not(.tw-phone) .barchart-controls--heading-layout .tw-toolbar-save > svg {
+    transform: translateY(calc((var(--tw-plus-size, 33px) - 2.7vh) / 2));
+}
+html:not(.tw-phone) .barchart-controls--heading-layout.barchart-controls--narrow .tw-toolbar-save > svg {
+    transform: translateY(calc((var(--tw-plus-size, 33px) - 20px) / 2));
+}
 .barchart-controls--heading-layout .tw-notify-btn {
     height: 2.7vh;
     box-sizing: border-box;

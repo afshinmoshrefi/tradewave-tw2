@@ -163,6 +163,23 @@ engine median helps. Verdict consistent | none ("timing has not mattered") | few
 a single best week. Access = `belief_access.acquire` (plan / any_market grant / ONE free belief check
 per Timing Check, refunded on failure; source 'timing_check'). UI: optional $ amount (dollar effect =
 amount x engine %), CSV download. Rate limit 10/minute.
+Timing Check in Tara (2026-12-08): `chatbot._timing_check_reply` is a deterministic route (words,
+not the model, pick it: `_TIMING_RE` = now-or-wait wording, "timing check", "should I wait to
+sell"; "best time to buy X" stays a seasonal-window question). It calls
+`app.extensions['tw_timing_check']` with the verified chat token/claims (same access + free check
+as the screen), replies with `timing_check.format_timing_check`, and the envelope carries
+`open_timing: {body}`; Chatbot.js -> App `OpenTimingCheck` -> `timingRequest` -> SeasonalBarChart
+opens `TimingCheckDialog initialBody=` (shows that result, no second request, no second free
+check). "What about KO?" after a Timing Check reruns it (same action/weeks/years) via
+`_followup_route` (first line `<b>Selling|Buying X: `). Event `tara_timing_check`. Help guide
+`TimingCheckGuidePopup` (Help panel + Tara link `open-timingcheck-popup`, listed in
+tara_reply_parts.KNOWN_POPUPS and TaraFormatA.KNOWN_POPUP_IDS). Learn page
+`site/content/learn/timing-check-sell-now-or-wait.md`; Analysis menu section in
+`using-the-wave-viewer.md`.
+Desktop "+" save icon (2026-12-08): the icon box (icon_size_plus, passed as `--tw-plus-size`) is
+taller than the 2.7vh (narrow: 20px) inputs and shares their bottom line, so it sat 3-6px high;
+`html:not(.tw-phone) .barchart-controls--heading-layout .tw-toolbar-save > svg` translates it
+down by half the difference. Titles-off and phone layouts are unchanged.
 
 Publish downloads (owner 2026-12-07): every Wave Viewer download icon (bar chart toolbar,
 trend chart, stats, price chart, AI snapshot) sets `exportImage`, and `DesktopLayout` now opens

@@ -31,6 +31,7 @@ EVENTS = frozenset({
     'tara_study_handoff',       # Tara opened Ask a Question
     'tara_year_normal',         # "is this year normal?" answered
     'tara_month_rank',          # "which month is best/worst?" ranking answered
+    'tara_timing_check',        # Tara answered a now-or-wait Timing Check
     'study_question',           # Ask a Question read a typed question (ok/unsupported)
     'study_run',                # /Study computed an answer
     'study_blocked_plan',       # /Study refused for plan reasons

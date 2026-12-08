@@ -14,6 +14,7 @@ import WatchlistPopup from './WatchlistPopup';
 import OppTablePopup from './OppTablePopup';
 import GettingStartedPopup from './GettingStartedPopup';
 import DaysOutPopup from './DaysOutPopup';
+import TimingCheckGuidePopup from './TimingCheckGuidePopup';
 import YearsRangePopup from './YearsRangePopup';
 import FilteringPopup from './FilteringPopup';
 import AIScoresPopup from './AIScoresPopup';
@@ -173,6 +174,7 @@ function Chatbot(props) {
   const [showOppTablePopup, setShowOppTablePopup] = useState(false);
   const [showGettingStartedPopup, setShowGettingStartedPopup] = useState(false);
   const [showDaysOutPopup, setShowDaysOutPopup] = useState(false);
+  const [showTimingGuide, setShowTimingGuide] = useState(false);
   const [showYearsRangePopup, setShowYearsRangePopup] = useState(false);
   const [showFilteringPopup, setShowFilteringPopup] = useState(false);
   const [showAIScoresPopup, setShowAIScoresPopup] = useState(false);
@@ -802,6 +804,11 @@ function Chatbot(props) {
         // Tara -> Ask a Question: a what-if study opens the Study screen with the text.
         const studyText = data.open_study && typeof data.open_study.text === 'string' ? data.open_study.text : '';
         if (studyText && typeof props.OpenStudyQuestion === 'function') props.OpenStudyQuestion(studyText);
+        // Tara -> Timing Check: a now-or-wait answer opens the Timing Check screen with the
+        // same result (no second request, so no second free check is spent).
+        const timingBody = data.open_timing && data.open_timing.body && Array.isArray(data.open_timing.body.weeks)
+          ? data.open_timing.body : null;
+        if (timingBody && typeof props.OpenTimingCheck === 'function') props.OpenTimingCheck(timingBody);
         // Phone only: "show the bar chart" / "show cumulative return" name a chart page
         // that has no desktop panel. Tara's answer carries the page; swipe to it.
         const phonePage = props.compact && typeof data.phone_page === 'string'
@@ -1007,6 +1014,7 @@ function Chatbot(props) {
     else if (action === 'open-years-popup') setShowYearsRangePopup(true);
     else if (action === 'open-filtering-popup') setShowFilteringPopup(true);
     else if (action === 'open-aiscores-popup') setShowAIScoresPopup(true);
+    else if (action === 'open-timingcheck-popup') setShowTimingGuide(true);
     else if (action === 'switch-viewer-cycle') {
       const nextCycle = cycleArg;
       if (isViewerCycle(nextCycle)) {
@@ -1371,6 +1379,7 @@ function Chatbot(props) {
       {showOppTablePopup && <OppTablePopup onClose={() => setShowOppTablePopup(false)} iconRect={null} />}
       {showGettingStartedPopup && <GettingStartedPopup onClose={() => setShowGettingStartedPopup(false)} iconRect={null} />}
       {showDaysOutPopup && <DaysOutPopup onClose={() => setShowDaysOutPopup(false)} iconRect={null} />}
+      {showTimingGuide && <TimingCheckGuidePopup onClose={() => setShowTimingGuide(false)} />}
       {showYearsRangePopup && <YearsRangePopup onClose={() => setShowYearsRangePopup(false)} iconRect={null} />}
       {showFilteringPopup && <FilteringPopup onClose={() => setShowFilteringPopup(false)} iconRect={null} />}
       {showAIScoresPopup && <AIScoresPopup onClose={() => setShowAIScoresPopup(false)} iconRect={null} />}

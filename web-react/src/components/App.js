@@ -706,6 +706,7 @@ const App = () => {
   const [chatbotPendingTip, SetChatbotPendingTip] = useState(null);
   const [chatbotPrefill, SetChatbotPrefill] = useState(null); // home-page "ask Tara" question to auto-send (desktop)
   const [studyRequest, SetStudyRequest] = useState(null); // Tara -> Ask a Question handoff: { text, id }
+  const [timingRequest, SetTimingRequest] = useState(null); // Tara -> Timing Check: { body, id }
   const [activeAnalysisReport, SetActiveAnalysisReport] = useState(null);
   const [taraReportExplainRequest, SetTaraReportExplainRequest] = useState(null);
   // Phones: Tara opens as a sheet over the opportunity table (portrait) or as a side
@@ -2242,6 +2243,7 @@ const App = () => {
     chatbotPendingTip,
     chatbotPrefill,
     studyRequest,
+    timingRequest,
     activeAnalysisReport,
     taraReportExplainRequest,
     taraActionState,
@@ -2413,6 +2415,7 @@ const App = () => {
     SetChatbotPendingTip,
     SetChatbotPrefill,
     OpenStudyQuestion: (text) => SetStudyRequest({ text, id: Date.now() }),
+    OpenTimingCheck: (body) => SetTimingRequest({ body, id: Date.now() }),
     SetActiveAnalysisReport,
     SetTaraReportExplainRequest,
     RequestTaraReportExplanation: requestTaraReportExplanation,

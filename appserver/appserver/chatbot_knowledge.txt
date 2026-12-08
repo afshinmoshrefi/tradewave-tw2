@@ -293,7 +293,7 @@ The toolbar above the bar chart shows the currently loaded pattern and its contr
 - Days hold selectbox: number of days in the pattern
 - Years analyzed selectbox: number of historical years for the loaded pattern
 - Cycle filter selectbox (Consecutive / PE Years / PE+1 / PE+2 / PE+3): cycle type
-- Analysis menu: Compare Symbols, Compare Date Ranges, Buy & Hold, Buy & Hold Across Time, Exclude Current Range
+- Analysis menu: Explain This Pattern, Timing Check, Ask a Question, Compare Symbols, Compare Date Ranges, Buy & Hold, Buy & Hold Across Time, Exclude Current Range
 - Date presets menu (the closed menu reads "Months & Qtrs"): months, quarters, seasons, Year to Date, Today to Year End
 - Help icon (?): opens the Help and Guides panel
 
@@ -341,7 +341,7 @@ Table 1 - Pattern Stats:
 - Num Winners: count of profitable years
 - Num Losers: count of losing years
 - % Winners: percentage of years the pattern was profitable (the historical win rate, also called Percent Profitable)
-- Avg Gain: average gain of the winning years only
+- Avg Gain: average gain of the winning years only. Hovering over the Avg Gain value shows both averages: Winning years and All years (every year, losers included). The Pattern Stats CSV download has both rows: Avg Profit (Winning Years) and Avg Profit (All Years).
 - Avg Loss: average loss of the losing years only
 - Median Gain: the median (middle value) of all completed years' returns, winners and losers together. It is not limited to the profitable years.
 - Std Dev: standard deviation of all annual results
@@ -491,7 +491,7 @@ Tara's own actions:
 - Open any guide popup
 Reply format: one or two lines that say what is now on screen. When a pattern was loaded, name the symbol and at least one real stat.
 
-B) Tara has no action: give a short click path. This applies to the Portfolio Manager's own controls (creating, renaming or deleting a portfolio, removing or moving a saved pattern, notes, share reports, shares), Remind me and Google Calendar, Settings (theme, toolbar titles, visible columns, projection, earnings, chart range, timeframe), creating or editing watchlists, the Opportunity Table's own controls (filter row, Sort by, Prob. years, Month and Day, Expand, MFE threshold), clicking a year bar, price level lines, downloads, the analysis reports (Compare Symbols, Compare Date Ranges, Exclusion Report), and account or billing. Use the same format when the user explicitly asks how to do something themselves or where a control is.
+B) Tara has no action: give a short click path. This applies to the Portfolio Manager's own controls (creating, renaming or deleting a portfolio, removing or moving a saved pattern, notes, share reports, shares), Remind me and Google Calendar, Settings (theme, toolbar titles, visible columns, projection, earnings, chart range, timeframe), creating or editing watchlists, the Opportunity Table's own controls (filter row, Sort by, Prob. years, Month and Day, Expand, MFE threshold), clicking a year bar, price level lines, downloads, the analysis reports (Compare Symbols, Compare Date Ranges, Exclusion Report, Explain This Pattern), and account or billing. Use the same format when the user explicitly asks how to do something themselves or where a control is.
 Click-path format:
 Goal: <user goal in 6 to 10 words>
 1) <click step>
@@ -1319,6 +1319,22 @@ How to use AI scores alongside historical stats:
 - The AI scores do not replace the historical data. They complement it. Use both together for a more complete picture.
 
 When a user asks about the fourth window or dot, AI scores, AI columns, AIS, Win%, PredR, PMFE, hidden AI sorting, supported markets, duration comparisons, loading, an em dash/N/A, the 10-day minimum, or the 90-day boundary, answer from the above and auto-open the AI Scores guide. For a loaded 1-9-day pattern, clearly separate the real historical length from the 10-day AI horizon. For a loaded pattern above 30 days, lead with available Win% and PredR across the current and applicable shorter durations; state each checkpoint's x-of-n evidence and clearly separate it from the original full-duration Pattern Stats. Do not headline an unexplained AIS value.
+
+## Timing Check (Analysis Menu)
+Timing Check is for a person who ALREADY plans to buy or sell a symbol within the next few weeks (to raise cash, rebalance, take a gain, or put new money in). It answers: "In past years, did waiting a few weeks turn out better than acting today?" It is research, not a trading signal, and it never names one "best" week.
+- How to open it: load a symbol in the Wave Viewer, open the Analysis menu in the bar chart toolbar, and select Timing Check. Choose Sell or Buy, within 4, 8, 13 or 26 weeks, an optional dollar amount, and 10, 15 or 20 years of history. Click Check.
+- What it shows, one row per coming week (every 2 weeks for 26 weeks): Wait until (the date), Waiting helped (in how many of the completed years waiting beat acting today, with a small bar), Middle year (the median result for the user), Worst year (the worst result and its year), the same two values in dollars when an amount is typed, and a Steady check mark.
+- Plus always means waiting helped the user: for a sell, a higher sale price; for a buy, a lower purchase price.
+- A week is Steady only when all three are true: waiting helped in at least 2 of 3 years, it helped in more than half of BOTH the older half and the newer half of the years, and the middle year also helped. With fewer than 8 completed years the answer is "too few years to judge".
+- When no week is Steady, the headline says timing has not mattered much. That is a normal, useful answer: the user can act on their own schedule. Many large stocks get this answer.
+- Download CSV saves every week with all the numbers.
+- Access: paid plans that include the market run it as part of the plan. Free users and lower plans spend one weekly free belief check per Timing Check (the same checks as Ask a Question). A failed check is refunded.
+- Every number comes from TradeWave's own engine for the exact window from today to each week. Taxes, fees and the user's own cash needs are not included.
+- Tara runs a Timing Check herself when the user asks a now-or-wait question about a planned buy or sell, for example "I plan to sell HD within 8 weeks. Sell now or wait?", "Should I wait to buy SPY?" or "Timing check for AAPL". She gives the short answer in chat and opens the Timing Check screen with the full table. A follow-up such as "what about KO?" runs the same check for the new symbol.
+- What Timing Check is NOT: it is not "when is the best seasonal window to buy X" (that is a seasonal pattern search in the Opportunity Table), and it is not advice on whether to buy or sell at all.
+
+## Explain This Pattern (Analysis Menu)
+Explain This Pattern writes a short plain-English article about the pattern loaded in the Wave Viewer, for a beginner: what the window is, how often it worked, the middle and average result, the worst year, the deepest dip inside the window (MAE), and what the numbers do not say. It uses only TradeWave's numbers for that exact pattern. Open it from the Analysis menu in the bar chart toolbar. The article can be copied or downloaded.
 
 ## Interactive Analysis Reports
 

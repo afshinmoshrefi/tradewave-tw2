@@ -30,7 +30,7 @@ KNOWN_POPUPS = frozenset({
     "open-pecycle-popup", "open-mfemae-popup", "open-twr-popup",
     "open-watchlist-popup", "open-opptable-popup", "open-gettingstarted-popup",
     "open-daysout-popup", "open-years-popup", "open-filtering-popup",
-    "open-aiscores-popup",
+    "open-aiscores-popup", "open-timingcheck-popup",
 })
 
 _TEXT_KEYS = ("lead", "facts", "how", "what_if", "disclaimer")

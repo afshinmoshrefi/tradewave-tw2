@@ -20,6 +20,7 @@ import DaysOutPopup from './DaysOutPopup'
 import YearsRangePopup from './YearsRangePopup'
 import WatchlistPopup from './WatchlistPopup'
 import AIScoresPopup from './AIScoresPopup'
+import TimingCheckGuidePopup from './TimingCheckGuidePopup'
 
 const guides = [
     { key: 'gettingstarted', label: 'Getting Started', desc: 'Platform tour, your first pattern in 60 seconds', icon: '🚀', color: '#22c55e', category: 'start' },
@@ -35,6 +36,7 @@ const guides = [
     { key: 'aiscores', label: 'AI Scores', desc: 'AI-calibrated win probability, predicted return, and confidence scores', icon: '🤖', color: '#14b8a6', category: 'metrics' },
     { key: 'mfemae', label: 'MFE and MAE', desc: 'Best and worst points during a trade, risk management', icon: '📐', color: '#ef4444', category: 'metrics' },
     { key: 'pecycle', label: 'Presidential Election Cycle', desc: 'The 4-year market rhythm, PE filtering in TradeWave', icon: '🏛️', color: '#a78bfa', category: 'advanced' },
+    { key: 'timingcheck', label: 'Timing Check', desc: 'Planning to buy or sell? See if waiting a few weeks helped', icon: '⏱️', color: '#a78bfa', category: 'core' },
     { key: 'daysout', label: 'Days Out and Dates', desc: 'Holding period, start date, days range filter behavior', icon: '📅', color: '#f59e0b', category: 'advanced' },
     { key: 'years', label: 'Years and Data Depth', desc: 'How many years to analyze, tradeoffs, 5 to 98 years', icon: '📚', color: '#3b82f6', category: 'advanced' },
     { key: 'watchlist', label: 'Watchlists', desc: 'Create lists, CSV import, securities filter', icon: '⭐', color: '#22c55e', category: 'advanced' },
@@ -100,6 +102,7 @@ const HelpPanelPopup = ({ onClose }) => {
         years: YearsRangePopup,
         watchlist: WatchlistPopup,
         aiscores: AIScoresPopup,
+        timingcheck: TimingCheckGuidePopup,
     }
 
     const ActiveComponent = activeGuide ? guideMap[activeGuide] : null

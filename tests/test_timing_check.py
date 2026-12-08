@@ -234,3 +234,104 @@ def test_engine_grant_is_never_a_caller_credential():
     res = app.test_client().get('/TimingCheck', query_string={
         'token': grant, 'resourceID': '0', 'symbol': 'KO', 'action': 'sell', 'weeks': '4'})
     assert res.status_code == 401
+
+
+# ---- Tara (chat) --------------------------------------------------------------------------
+
+def _chat(app, message, level='1', wave_viewer=None, history=None):
+    import chatbot
+    from flask import g
+    token, claims = _token(level)
+    with app.test_request_context('/chatbot/chat?mode=plan&study_grant=1'):
+        g.chatbot_token, g.chatbot_jwt = token, claims
+        if history is not None:
+            return chatbot._followup_route(message, history, wave_viewer)
+        return chatbot._timing_check_reply(message, wave_viewer)
+
+
+HD_VIEW = {'symbol': 'HD', 'market': '0'}
+
+
+@pytest.mark.parametrize('message', [
+    'I plan to sell HD within 8 weeks. Sell now or wait?',
+    'should I wait to sell?',
+    'Is now a good time to sell?',
+    'timing check',
+    'Would waiting a few weeks help before I buy?',
+])
+def test_now_or_wait_questions_run_a_timing_check(message):
+    calls = []
+    out = _chat(_app(_engine(calls)), message, level='6', wave_viewer=HD_VIEW)
+    assert out and out[1]['body']['symbol'] == 'HD'
+    assert out[0].startswith('<b>') and 'Timing Check' in out[0]
+
+
+@pytest.mark.parametrize('message', [
+    'when is the best time to buy HD?', 'show me the trend chart', 'what is the MFE?',
+    'should I buy AAPL?',
+])
+def test_other_questions_are_left_to_tara(message):
+    calls = []
+    assert _chat(_app(_engine(calls)), message, level='6', wave_viewer=HD_VIEW) is None
+    assert calls == []
+
+
+def test_words_choose_action_weeks_and_years():
+    calls = []
+    out = _chat(_app(_engine(calls)), 'should I wait 2 months to buy? use 10 years',
+                level='6', wave_viewer=HD_VIEW)
+    body = out[1]['body']
+    assert (body['action'], body['horizon_weeks'], body['years']) == ('buy', 13, 10)
+    assert len(calls) == 13
+
+
+def test_named_symbol_beats_the_loaded_one(monkeypatch):
+    import chatbot
+    monkeypatch.setattr(chatbot, '_resolve_security',
+                        lambda text: ('KO', '0', 'KO') if text.upper() == 'KO' else None)
+    out = _chat(_app(_engine([])), 'sell KO now or wait?', level='6', wave_viewer=HD_VIEW)
+    assert out[1]['body']['symbol'] == 'KO' and 'Selling KO' in out[0]
+
+
+def test_chat_answer_wording_and_free_check_line():
+    redis_db = FakeRedis()
+    out = _chat(_app(_engine([]), redis_db), 'timing check', level='1',
+                wave_viewer={'symbol': 'HD', 'market': '2'})
+    reply = out[0]
+    assert reply.startswith('<b>Selling HD: waiting helped in a steady way for 13 of 13 weeks.</b>')
+    assert 'cost 6.00% in 2014' in reply
+    assert 'Free belief checks left this week: 2 of 3.' in reply
+    assert reply.endswith('<i>History only, not a forecast or a recommendation.</i>')
+    assert redis_db.data[KEY] == 1
+
+
+def test_no_steady_week_says_timing_has_not_mattered():
+    out = _chat(_app(_engine([], median=-1)), 'timing check', level='6', wave_viewer=HD_VIEW)
+    assert 'timing has not mattered much in the next 13 weeks' in out[0]
+
+
+def test_no_symbol_asks_for_one():
+    out = _chat(_app(_engine([])), 'should I wait to sell?', level='6')
+    assert out[1] is None and 'Name the symbol' in out[0]
+
+
+def test_engine_failure_is_a_plain_message_and_refunds():
+    redis_db = FakeRedis()
+    out = _chat(_app(_engine([], fail_at=2), redis_db), 'timing check', level='1',
+                wave_viewer={'symbol': 'HD', 'market': '2'})
+    assert out[1] is None and 'could not load' in out[0]
+    assert redis_db.data[KEY] == 0
+
+
+def test_followup_runs_the_same_check_for_a_new_symbol(monkeypatch):
+    import chatbot
+    monkeypatch.setattr(chatbot, '_resolve_security', lambda text: ('KO', '0', 'KO'))
+    app = _app(_engine([]))
+    first = _chat(app, 'should I wait 4 weeks to buy?', level='6', wave_viewer=HD_VIEW)
+    history = [{'role': 'user', 'content': 'should I wait 4 weeks to buy?'},
+               {'role': 'assistant', 'content': first[0]},
+               {'role': 'user', 'content': 'what about KO?'}]
+    route = _chat(app, 'what about KO?', level='6', history=history)
+    assert route[0] == 'reply' and route[2] == 'timing_check'
+    body = route[3]['body']
+    assert (body['symbol'], body['action'], body['horizon_weeks']) == ('KO', 'buy', 4)

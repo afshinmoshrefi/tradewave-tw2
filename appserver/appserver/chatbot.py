@@ -148,6 +148,8 @@ from study_question import (is_belief_question, is_study_question, parse_study_q
 from tw_events import emit as emit_event
 from year_normal import YearNormalError, format_year_normal
 from month_rank import MONTH_NAMES, MonthRankError, format_month_rank
+from timing_check import (FIRST_LINE_RE as _TIMING_FIRST_LINE_RE, HORIZONS as TIMING_HORIZONS,
+                          YEARS as TIMING_YEARS, TimingCheckError, format_timing_check)
 
 # "I just opened the Sharpe Ratio guide for you. <a data-action=X>[reopen guide]</a>
 # <span data-action=X hidden></span>": the app no longer opens a guide by itself, so the
@@ -182,6 +184,7 @@ _GUIDE_KEYWORDS = (
     (('days out', 'holding period', 'how long to hold'), 'open-daysout-popup', 'Patterns Days and Dates'),
     (('years setting', 'data depth', 'lookback', 'how far back'), 'open-years-popup', 'Years'),
     (('filter syntax', 'how to filter', 'advanced filter', 'filter the table'), 'open-filtering-popup', 'Filtering'),
+    (('timing check', 'sell now or wait', 'buy now or wait', 'wait to sell', 'wait to buy'), 'open-timingcheck-popup', 'Timing Check'),
     (('ai score', 'ai column', 'win prob', 'predicted return', 'pmfe', 'predicted mfe', 'ml score', 'machine learning'), 'open-aiscores-popup', 'AI Scores'),
 )
 _GUIDE_LINK_PRESENT_RE = re.compile(r'<a\b[^>]*\bdata-action="open-[a-z]+-popup"', re.I)
@@ -1512,6 +1515,8 @@ def _emit_turn_events(question, reply, provider, protocol_trace, open_study):
             emit_event('tara_year_normal', user_id, level=level)
         if 'month_rank' in events:
             emit_event('tara_month_rank', user_id, level=level)
+        if 'timing_check' in events:
+            emit_event('tara_timing_check', user_id, level=level)
         text = re.sub(r'<[^>]+>', ' ', str(reply or ''))
         match = _CANNOT_RE.search(text)
         if match and not open_study:
@@ -1633,6 +1638,13 @@ def _followup_route(user_message, history, wave_viewer):
         previous_user, _ = _last_exchange(history)
         reply = _month_rank_reply(previous_user, target)
         return ('reply', reply, 'month_rank') if reply else None
+    if _TIMING_FIRST_LINE_RE.match(last_answer):
+        # A Timing Check -> "what about Apple?": the same check (buy or sell, weeks,
+        # years) for the new symbol.
+        target = _resolve_security(match.group('x') or match.group('y') or '')
+        previous_user, _ = _last_exchange(history)
+        out = _timing_check_reply(previous_user, None, target=target, force=True) if target else None
+        return ('reply', out[0], 'timing_check', out[1]) if out else None
     previous = _QUESTION_IN_HANDOFF_RE.search(last_answer)
     if previous:
         # A belief follow-up: the Study reader changes only the part the user named.
@@ -1752,6 +1764,99 @@ def _month_rank_reply(user_message, target=None, wave_viewer=None):
         return None
 
 
+# Timing Check in chat (owner 2026-12-08): "I plan to sell HD - now or wait?" The words,
+# not the model, pick this path. Only a now-versus-wait question about a planned buy or
+# sell; "when is the best time to buy X" stays a seasonal-window question.
+_TIMING_RE = re.compile(
+    r"\btiming check\b|"
+    r"\b(?:sell|buy|exit|trim|add to)\b[^?.!]{0,40}\b(?:now|today|this week)\s+or\s+"
+    r"(?:wait|later|hold off|in\s+(?:a\s+)?(?:few|\d+)\s+weeks)\b|"
+    r"\b(?:wait|hold off)\b[^?.!]{0,30}\bto\s+(?:sell|buy)\b|"
+    r"\bshould\s+i\s+(?:wait|hold off)\b[^?.!]{0,40}\b(?:sell|buy|selling|buying)\b|"
+    r"\b(?:does|did|would|will)\s+waiting\b[^?.!]{0,40}\bhelp\b|"
+    r"\bis\s+(?:now|today|this week)\s+a\s+(?:good|bad)\s+(?:time|week)\s+to\s+(?:sell|buy)\b", re.I)
+_TIMING_VERB_RE = re.compile(r"\b(sell(?:ing)?|exit(?:ing)?|trim(?:ming)?|buy(?:ing)?|add(?:ing)? to)\b", re.I)
+_TIMING_OBJECT_RE = re.compile(
+    r"\b(?:sell|selling|buy|buying|exit|exiting|trim|trimming|add to|adding to)\s+"
+    r"(?:(?:my|some|all|the|of|more|shares|stock|position|in)\s+)*([A-Za-z][A-Za-z0-9.^=&'-]{0,19})", re.I)
+_TIMING_STOP = frozenset(('now', 'today', 'it', 'this', 'that', 'them', 'or', 'and', 'later', 'soon',
+                          'before', 'after', 'within', 'wait', 'week', 'weeks', 'here', 'something',
+                          'anything', 'shares', 'stock', 'position', 'a', 'an'))
+_TIMING_WEEKS_RE = re.compile(r"\b(\d{1,2}|a|one|two|three|four|six)\s+(weeks?|months?)\b|"
+                              r"\b(quarter|half a year|half year)\b", re.I)
+_TIMING_YEARS_RE = re.compile(r"\b(\d{1,2})\s+years\b", re.I)
+_NUMBER_WORDS = {'a': 1, 'one': 1, 'two': 2, 'three': 3, 'four': 4, 'six': 6}
+
+
+def _timing_weeks(text):
+    match = _TIMING_WEEKS_RE.search(text or '')
+    if not match:
+        return 13
+    if match.group(3):
+        weeks = 13 if match.group(3).lower() == 'quarter' else 26
+    else:
+        raw = match.group(1).lower()
+        count = _NUMBER_WORDS.get(raw) or int(raw)
+        weeks = count if match.group(2).lower().startswith('week') else round(count * 52 / 12)
+    return next((h for h in TIMING_HORIZONS if weeks <= h), TIMING_HORIZONS[-1])
+
+
+def _timing_years(text):
+    match = _TIMING_YEARS_RE.search(text or '')
+    if not match:
+        return 20
+    years = int(match.group(1))
+    return min(TIMING_YEARS, key=lambda y: (abs(y - years), y))
+
+
+def _timing_target(text, wave_viewer):
+    """(ticker, market, label): the symbol named after the verb, else the loaded one."""
+    for candidate in _TIMING_OBJECT_RE.findall(text or ''):
+        if candidate.lower() in _TIMING_STOP:
+            continue
+        try:
+            target = _resolve_security(candidate)
+        except Exception:
+            target = None
+        if target:
+            return target
+    view = wave_viewer or {}
+    if view.get('symbol') and view.get('market') is not None:
+        symbol = str(view['symbol']).upper()
+        return symbol, str(view['market']), symbol
+    return None
+
+
+def _timing_check_reply(user_message, wave_viewer, target=None, force=False):
+    """(html, open_timing) for a now-or-wait question, or None to let Tara answer.
+    One Timing Check spends one weekly free belief check for free users, exactly as the
+    Timing Check screen does (timing_check.py decides the mode from verified claims)."""
+    text = user_message or ''
+    if not force and not _TIMING_RE.search(text):
+        return None
+    timing_check = current_app.extensions.get('tw_timing_check')
+    token = getattr(g, 'chatbot_token', None)
+    claims = getattr(g, 'chatbot_jwt', None)
+    if not timing_check or not token or not isinstance(claims, dict):
+        return None
+    target = target or _timing_target(text, wave_viewer)
+    if not target:
+        return ('Name the symbol you plan to buy or sell, for example '
+                '"I plan to sell HD within 8 weeks. Sell now or wait?"', None)
+    ticker, market, label = target
+    verb = _TIMING_VERB_RE.search(text)
+    action = 'buy' if verb and verb.group(1).lower().startswith(('buy', 'add')) else 'sell'
+    try:
+        body = timing_check(token, claims, market, ticker, action, _timing_weeks(text),
+                            _timing_years(text))
+    except TimingCheckError as err:
+        return (err.message, None)
+    except Exception:
+        logging.getLogger(__name__).warning('timing check failed', exc_info=True)
+        return None
+    return format_timing_check(body, label), {'body': body}
+
+
 # "Is this year normal?" (change 3). The words, not the model, pick this path.
 _YEAR_NORMAL_RE = re.compile(
     r"\b(?:is|was|are)\b[^?]{0,60}\b(?:this|the current|current)\s+(?:year|year's|dip|drawdown|"
@@ -1800,7 +1905,7 @@ def _run_year_normal(market, symbol, label):
 def _finalize_chat_response(user_id, turn_id, question, reply, wave_viewer,
                             actions=None, messages_or_text=None,
                             protocol_trace=None, provider='unknown',
-                            analysis_report=None, open_study=None,
+                            analysis_report=None, open_study=None, open_timing=None,
                             reply_parts=None, phone_page=None, portfolio_confirm=None,
                             own_suggestions=None):
     """Audit and return one consistent Tara response envelope."""
@@ -1943,6 +2048,8 @@ def _finalize_chat_response(user_id, turn_id, question, reply, wave_viewer,
         'turn_id': turn_id,
         # Tara -> Ask a Question: the app opens the Study screen with this text.
         **({'open_study': open_study} if open_study else {}),
+        # Tara -> Timing Check: the app opens the Timing Check screen with this answer.
+        **({'open_timing': open_timing} if open_timing else {}),
         **({'reply_parts': reply_parts} if reply_parts else {}),
         # Phone only: the chart page to bring into view (not a signed view action,
         # because it changes no analysis input).
@@ -2014,6 +2121,7 @@ def build_system_prompt(wave_viewer, opportunities, opp_table_length=None,
         "15) Filtering (how to filter, filter syntax, filter the table, text filter, advanced filtering) -> action: open-filtering-popup "
         "16) Help & Guides Home (help, need help, more help, what else can you do, show me more, other features) -> action: open-help-popup "
         "17) AI Scores (AI score, AI columns, AIS, win probability, predicted return, PredR, PMFE, predicted MFE, AI calibrated, machine learning scores, fourth window, fourth dot, AI window, AI panel, AI dot, what are the AI columns, how does AI scoring work) -> action: open-aiscores-popup "
+        "18) Timing Check (what is Timing Check, how does Timing Check work, what does Steady mean in Timing Check) -> action: open-timingcheck-popup "
         "For guide #16 (Help & Guides Home), mention that the user can also click the ? icon in the top right of the Wave Viewer at any time to open the full list of guides. "
         "Only open ONE guide per response. Pick the most relevant one. If the question spans multiple topics, pick the primary one. For vague or general help requests that do not match a specific guide, use #16 (Help & Guides Home).",
         "DISCLAIMER RULE: Any time the user asks whether to trade a pattern, whether it is a good trade, whether they should buy or sell, or requests a trading recommendation, Tara must include this disclaimer at the end of the response: <i>Past performance and model estimates do not guarantee future results. TradeWave provides research context, not individualized recommendations.</i> Do not tell the user to buy, sell, enter, exit, hold, size a position, set a stop, or set a profit target. Instead, explain the relevant evidence and limitations. Do not add the disclaimer for general questions about the UI or definitions. A pure analytical / strength / ranking question - how strong, how good, how reliable, how did it do, what is the win rate, why does it rank - is NOT a should-I-trade question: answer it WITHOUT the disclaimer. The disclaimer applies ONLY when the user asks whether to take, buy, or sell the trade, or for a recommendation.",
@@ -2025,6 +2133,7 @@ def build_system_prompt(wave_viewer, opportunities, opp_table_length=None,
         "<b>TradeWave UI Layout:</b>",
         "- Top panel: Gain-Loss Bar Chart. Each bar is the UNDERLYING price move during the window: green/up means the underlying rose and red/down means it fell. For a LONG setup, green years are profitable; for a SHORT setup, red years are profitable. Color is not direction-adjusted P&L. Clicking a bar switches the bottom right to the Price Chart for that historical year.",
         "- Purple What-if button: it sits in Tara's own input row, between the message box and the Send arrow, on desktop and on phones. It opens Ask a Question, which tests a what-if or a market belief against every past year with TradeWave's own numbers and shows the proof year by year, for example 'When SPY was down in November, what did SPY do in December?' or 'Does XOM follow oil?'. It does NOT draw anything on a chart and is NOT the projection. When asked what the What-if button (or the purple button next to Tara's box) is for, answer with this in 1-2 sentences, give one example question, say to tap What-if and type the question, and open NO guide.",
+        "- Analysis menu (bar chart toolbar): Explain This Pattern (a plain-English beginner article about the loaded pattern), Timing Check (for a user who ALREADY plans to buy or sell a symbol within 4, 8, 13 or 26 weeks: for each coming week, in how many past years waiting beat acting today, the middle year, the worst year, optional dollar amounts and Steady marks; Steady = waiting helped in at least 2 of 3 years, in both the older and the newer half of the years, and the middle year also helped; it never names one best week), Ask a Question, Compare Symbols, Compare Date Ranges, Buy & Hold, Buy & Hold Across Time, Exclude Current Range. TradeWave runs a Timing Check for you when the user asks a now-or-wait question about a planned buy or sell; you do not compute it. When the user asks what Timing Check is or how to decide between selling now or later, explain it in 1-2 sentences and offer this example the user can send: 'I plan to sell HD within 8 weeks. Sell now or wait?'. Never say TradeWave cannot check whether waiting helped.",
         "- Left panel: Opportunity Table above Tara. Its visible Sort by control can rank by an available hidden field without displaying that column. On desktop, the header's left-chevron hides both the table and Tara; the narrow restore rail's right-chevron reopens them, while its Tara button also opens chat.",
         "- Bottom right (3 or 4 slides, depending on AI access and market eligibility):",
         "  Slide 1: Trend Chart. Normalized historical seasonal path for the selected lookback, with the loaded window highlighted. Below it shows summary stats: SR, Avg Gain, % Profitable, Cumulative Return, Buy-and-Hold.",
@@ -3447,7 +3556,7 @@ def chat():
             actions=[], messages_or_text=user_message,
             protocol_trace=[{'event': followup[2] if len(followup) > 2 else 'year_normal'},
                             {'event': 'followup'}],
-            provider='deterministic',
+            provider='deterministic', open_timing=followup[3] if len(followup) > 3 else None,
         )
 
     if analysis_report is None and is_study_question(user_message):
@@ -3456,6 +3565,15 @@ def chat():
             actions=[], messages_or_text=user_message,
             protocol_trace=[{'event': 'study_handoff'}],
             provider='deterministic', open_study={'text': user_message.strip()},
+        )
+
+    timing = _timing_check_reply(user_message, wave_viewer) if analysis_report is None else None
+    if timing:
+        return _finalize_chat_response(
+            user_id, turn_id, user_message, timing[0], wave_viewer,
+            actions=[], messages_or_text=user_message,
+            protocol_trace=[{'event': 'timing_check'}], provider='deterministic',
+            open_timing=timing[1],
         )
 
     year_reply = _year_normal_reply(user_message, wave_viewer) if analysis_report is None else None

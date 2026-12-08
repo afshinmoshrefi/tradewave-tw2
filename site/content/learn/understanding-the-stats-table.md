@@ -27,7 +27,7 @@ TradeWave is a seasonal analytics environment designed to help investors and tra
 
 ### Avg Gain
 
-Avg Gain represents the average percentage gain achieved during the selected date range across all analyzed years. Higher values suggest stronger historical upside performance.
+Avg Gain is the average percentage gain of the winning years in the selected date range. Hover over the Avg Gain value to see two averages side by side: **Winning years** (the number shown) and **All years** (every year, losing years included). The all-years figure is the better guide to what the window returned on average. The Pattern Stats CSV download includes both rows.
 
 ### Avg Loss
 
@@ -67,7 +67,7 @@ This opens a detailed statistical view of the selected wave, allowing you to eva
 
 ## Why the Stats Table Matters for Seasonal Trading
 
-Successful seasonal trading depends on more than identifying patterns—it requires understanding whether those patterns have historically demonstrated consistency, favorable risk-adjusted returns, and repeatable behavior.
+Successful seasonal trading depends on more than identifying patterns - it requires understanding whether those patterns have historically demonstrated consistency, favorable risk-adjusted returns, and repeatable behavior.
 
 The Stats Table gives traders the statistical context needed to evaluate opportunities with greater confidence and discipline.
 

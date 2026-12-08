@@ -7,12 +7,13 @@ import './styles/TimingCheckDialog.css'
 
 // Timing Check (owner 2026-12-08): the user already plans to buy or sell the loaded symbol.
 // For each coming week, how often did waiting beat acting today in past years?
-export const TimingCheckDialog = ({ UITheme, onClose, symbol, resourceID, token }) => {
-  const [action, setAction] = useState('sell')
-  const [weeks, setWeeks] = useState(13)
-  const [years, setYears] = useState(20)
+// initialBody: a result Tara already ran in chat. It is shown as is (no second request).
+export const TimingCheckDialog = ({ UITheme, onClose, symbol, resourceID, token, initialBody = null }) => {
+  const [action, setAction] = useState(initialBody?.action === 'buy' ? 'buy' : 'sell')
+  const [weeks, setWeeks] = useState(TIMING_HORIZONS.includes(initialBody?.horizon_weeks) ? initialBody.horizon_weeks : 13)
+  const [years, setYears] = useState(TIMING_YEARS.includes(initialBody?.years) ? initialBody.years : 20)
   const [amount, setAmount] = useState('')
-  const [state, setState] = useState({ status: 'idle' })
+  const [state, setState] = useState(initialBody ? { status: 'done', body: initialBody } : { status: 'idle' })
   const abortRef = useRef(null)
 
   useEffect(() => {

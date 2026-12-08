@@ -11,7 +11,7 @@ export const KNOWN_POPUP_IDS = [
   'open-sharpe-popup', 'open-trend-popup', 'open-seasonal-popup', 'open-trendchart-popup',
   'open-barchart-popup', 'open-projection-popup', 'open-pecycle-popup', 'open-mfemae-popup',
   'open-twr-popup', 'open-watchlist-popup', 'open-opptable-popup', 'open-gettingstarted-popup',
-  'open-daysout-popup', 'open-years-popup', 'open-filtering-popup', 'open-aiscores-popup',
+  'open-daysout-popup', 'open-years-popup', 'open-filtering-popup', 'open-aiscores-popup', 'open-timingcheck-popup',
 ];
 const PCT_RE = /([+-]?\d+(?:\.\d+)?%)/g;
 

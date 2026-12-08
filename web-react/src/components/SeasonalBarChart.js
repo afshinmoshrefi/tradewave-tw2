@@ -142,6 +142,13 @@ const SeasonalBarChart = (props) => {
   const [showExplain, setShowExplain] = useState(false)
   // Timing Check (owner 2026-12-08): did waiting a few weeks help a planned buy or sell?
   const [showTiming, setShowTiming] = useState(false)
+  // A Timing Check result Tara already ran ({ body, id }); the dialog shows it as is.
+  const [timingInitial, setTimingInitial] = useState(null)
+  useEffect(() => {
+    if (!props.timingRequest?.id || !props.timingRequest.body) return
+    setTimingInitial(props.timingRequest.body)
+    setShowTiming(true)
+  }, [props.timingRequest?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   // A question Tara handed over ({ text, id }); the dialog asks it when it opens.
   const [studyQuestion, setStudyQuestion] = useState(null)
   // An empty text just opens the dialog (Tara's "Ask a Question" line).
@@ -3412,7 +3419,7 @@ const SeasonalBarChart = (props) => {
               {props.tooltipSW ? 'Click the Plus icon to save the Date-Range-Opportunity to your portfolio.  All saved opportunities also generate a comprehensive Web Report that can be viewed and shared.  Your portfolio can be accessed by Clicking the Opportunities Manager icon, that looks like a clipboard with a pencil' : ''}
             </div>
           }>
-            <div className="tw-toolbar-control tw-toolbar-save" style={{ backgroundColor: 'transparent' }}>
+            <div className="tw-toolbar-control tw-toolbar-save" style={{ backgroundColor: 'transparent', '--tw-plus-size': `${icon_size_plus}px` }}>
               {toolbarTitle('Save wave')}
               <BsPlus size={icon_size_plus} style={{ fill: "white", backgroundColor: "transparent", verticalAlign: 'bottom' }} onClick={handleAddReport} />
             </div>
@@ -3690,7 +3697,7 @@ const SeasonalBarChart = (props) => {
                 } else if (event.target.value === 'Explain This Pattern') {
                   setShowExplain(true)
                 } else if (event.target.value === 'Timing Check') {
-                  setShowTiming(true)
+                  setTimingInitial(null); setShowTiming(true)
                 } else if (event.target.value === 'Buy & Hold Across Time') {
                   setShowBuyHoldAcrossTime(true)
                 } else if (event.target.value === 'Compare Date Ranges') {
@@ -3813,9 +3820,10 @@ const SeasonalBarChart = (props) => {
 
       {showTiming && <TimingCheckDialog
         UITheme={props.UITheme}
-        onClose={() => setShowTiming(false)}
-        symbol={props.symbol}
-        resourceID={marketId}
+        onClose={() => { setShowTiming(false); setTimingInitial(null) }}
+        symbol={timingInitial ? timingInitial.symbol : props.symbol}
+        resourceID={timingInitial ? timingInitial.resource_id : marketId}
+        initialBody={timingInitial}
         token={token}
       />}
 

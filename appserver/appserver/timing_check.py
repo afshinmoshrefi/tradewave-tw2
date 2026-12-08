@@ -230,3 +230,65 @@ def register_timing_check(app, *, check_for_token, limiter, chart_data, market_t
         return response
 
     return timing_check
+
+
+# ---- Tara (chat) ---------------------------------------------------------------------------
+
+_MONTHS = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
+FIRST_LINE_RE = re.compile(r'\s*<b>(?:Selling|Buying) [^:<]{1,40}: ')
+
+
+def _short_date(iso):
+    try:
+        day = dt.date.fromisoformat(str(iso))
+    except ValueError:
+        return str(iso)
+    return '%s %d' % (_MONTHS[day.month - 1], day.day)
+
+
+def _signed(value):
+    return 'n/a' if value is None else '%s%.2f%%' % ('+' if value > 0 else '', value)
+
+
+def _words(items):
+    return items[0] if len(items) == 1 else '%s and %s' % (', '.join(items[:-1]), items[-1])
+
+
+def format_timing_check(body, label=None):
+    """Tara's short chat answer for one Timing Check body. Every number is the
+    endpoint's own (engine figures and counts); this only chooses the words."""
+    name = label or body['symbol']
+    doing = 'Buying' if body['action'] == 'buy' else 'Selling'
+    acting = 'buying' if body['action'] == 'buy' else 'selling'
+    weeks = body.get('weeks') or []
+    steady = [w for w in weeks if w['consistent']]
+    horizon = body['horizon_weeks']
+    lines = []
+    if body['verdict'] == 'few_years':
+        lines.append('<b>%s %s: too few years to judge timing.</b>' % (doing, name))
+        lines.append('TradeWave has only %d completed years for these weeks.' % body['sample_years'])
+    elif body['verdict'] == 'none':
+        lines.append('<b>%s %s: timing has not mattered much in the next %d weeks.</b>'
+                     % (doing, name, horizon))
+        lines.append('In %d years (%s to %s), no week beat %s today in a steady way.'
+                     % (body['sample_years'], body['first_year'], body['last_year'], acting))
+    else:
+        lines.append('<b>%s %s: waiting helped in a steady way for %d of %d weeks.</b>'
+                     % (doing, name, len(steady), len(weeks)))
+        lines.append('Steady weeks: %s.' % _words(
+            ['%s (helped in %d of %d years)' % (_short_date(w['date']), w['helped'], w['count'])
+             for w in steady]))
+        worst = min(steady, key=lambda w: w['worst_effect'] if w['worst_effect'] is not None else 0)
+        lines.append('Even a steady week had bad years: waiting until %s cost %s in %s.'
+                     % (_short_date(worst['date']), _signed(worst['worst_effect']).lstrip('-'),
+                        worst['worst_year'])
+                     if (worst['worst_effect'] or 0) < 0 else
+                     'Check the worst year for each week before you decide.')
+    lines.append('I opened <b>Timing Check</b> with the week-by-week table. '
+                 'You can change Buy or Sell, the weeks, the years, or add an amount there.')
+    access = body.get('access') or {}
+    if access.get('mode') == 'free_check' and access.get('free_checks_left') is not None:
+        lines.append('Free belief checks left this week: %s of %s.'
+                     % (access['free_checks_left'], access.get('free_checks_per_week')))
+    lines.append('<i>History only, not a forecast or a recommendation.</i>')
+    return '<br>'.join(lines)
