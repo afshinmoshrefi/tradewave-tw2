@@ -14,7 +14,7 @@ import './styles/SeasonalChart.css';
 import { minDaysOut, maxDaysOut, customYearsDesc } from './Common';
 import CheckBox from './CheckBox';
 import { userAccessToSelectedSecurity } from './Common';
-import { BsDownload, BsPencilSquare } from 'react-icons/bs';
+import { BsDownload, BsPencilSquare, BsZoomIn } from 'react-icons/bs';
 import { UIcolors, themeColors } from './Common';
 import { opp_dashboard_dialog_content } from './Common';
 import { BsFillCircleFill } from "react-icons/bs";
@@ -1414,7 +1414,7 @@ const SeasonalChart = (props) => {
                     }
 
                     {props.seasonalBarChartData.length > 0 ?
-                        <div style={{ fontSize: globalTextSize, marginLeft: '3vw', paddingRight: '1.5vw' }}>
+                        <div style={{ fontSize: globalTextSize, marginLeft: '1.5vw', paddingRight: '1vw', flexShrink: 0 }}>
                             <CheckBox tooltipContent={props.tooltipSW ? 'b,By default, the Trend Chart date range starts 2 months ago from today rounded to the first of the month.  When checkbox is selected, seasonal chart dates range is from Jan 1 to dec 31.' : ''} label="Jan-Dec" cbChanged={jandecChanged} checked={props.janDecDateRange} />
                         </div>
                         :
@@ -1425,10 +1425,10 @@ const SeasonalChart = (props) => {
                         <Tippy disabled={!props.tooltipSW} placement={'bottom'} content={
                             <div theme="tw">Zoom the Trend Chart to the pattern window, with this much time shown before and after it.</div>
                         }>
-                            <label className="tw-trend-zoom" style={{ fontSize: globalTextSize, color: tc.tickColor }}>
-                                <span>Zoom</span>
+                            <label className="tw-trend-zoom">
+                                <BsZoomIn size={17} aria-hidden="true" />
                                 <select aria-label="Trend chart zoom" value={String(zoomDays)} onChange={zoomChanged}>
-                                    {TREND_ZOOM_OPTIONS.map(option => <option key={option.days} value={String(option.days)}>{option.label}</option>)}
+                                    {TREND_ZOOM_OPTIONS.map(option => <option key={option.days} value={String(option.days)} title={option.label}>{option.short}</option>)}
                                 </select>
                             </label>
                         </Tippy>

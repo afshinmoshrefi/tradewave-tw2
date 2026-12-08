@@ -142,25 +142,34 @@
 /* Trend chart zoom (owner 2026-12-07): margin around the pattern window. */
 .tw-trend-zoom {
   /* The title box next to it is wider than its text and overlaps this row:
-     stay on top so the select gets the click (owner 2026-12-07: "nothing happens"). */
+     stay on top so the select gets the click (owner 2026-12-07: "nothing happens").
+     Owner 2026-12-08: styled like the toolbar boxes (icon + small filled select),
+     white like the pencil and download icons in the same row. */
   position: relative;
   z-index: 5;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  margin-left: 0;
-  margin-right: 1.5vw;
-  font-size: 80%;
+  gap: 5px;
+  flex-shrink: 0;
+  color: #fff;
   white-space: nowrap;
+  cursor: pointer;
 }
+.tw-trend-zoom svg { fill: currentColor; flex-shrink: 0; }
 .tw-trend-zoom select {
-  font: inherit;
-  color: inherit;
-  background: transparent;
-  border: 1px solid currentColor;
+  height: 22px;
+  min-width: 62px;
+  padding: 0 4px;
+  font: 13px Arial, sans-serif;
+  color: #fff;
+  background-color: rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.3);
   border-radius: 4px;
-  padding: 1px 4px;
+  cursor: pointer;
 }
+.tw-trend-zoom select:hover { border-color: rgba(255, 255, 255, 0.6); }
+.tw-trend-zoom select:focus-visible { outline: 2px solid #8ab4ff; outline-offset: 1px; }
 .tw-trend-zoom select option {
   color: #111;
+  background: #fff;
 }

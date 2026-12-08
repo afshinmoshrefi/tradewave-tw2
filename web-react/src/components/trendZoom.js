@@ -6,11 +6,11 @@
 
 export const TREND_ZOOM_KEY = 'tw_trend_zoom_days' // localStorage; value = margin in days
 export const TREND_ZOOM_OPTIONS = [
-  { days: 0, label: 'Full' },
-  { days: 14, label: '± 2 weeks' },
-  { days: 30, label: '± 1 month' },
-  { days: 61, label: '± 2 months' },
-  { days: 91, label: '± 3 months' },
+  { days: 0, label: 'Full', short: 'Full' },
+  { days: 14, label: '± 2 weeks', short: '±2 wk' },
+  { days: 30, label: '± 1 month', short: '±1 mo' },
+  { days: 61, label: '± 2 months', short: '±2 mo' },
+  { days: 91, label: '± 3 months', short: '±3 mo' },
 ]
 const ALLOWED = new Set(TREND_ZOOM_OPTIONS.map(option => option.days))
 
