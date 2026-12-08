@@ -195,8 +195,9 @@ def test_endpoint_runs_one_exact_window_per_week_from_today():
 @pytest.mark.parametrize('query, message', [
     ({'action': 'hold'}, 'Choose Buy or Sell.'),
     ({'weeks': '5'}, 'Choose 4, 8, 13 or 26 weeks.'),
-    ({'years': '25'}, 'Choose 10, 15, 20, 30, 40 or 50 years, or all years.'),
-    ({'years': 'x'}, 'Choose 10, 15, 20, 30, 40 or 50 years, or all years.'),
+    ({'years': '7'}, 'Choose 8 to 100 years, or all years.'),
+    ({'years': '101'}, 'Choose 8 to 100 years, or all years.'),
+    ({'years': 'x'}, 'Choose 8 to 100 years, or all years.'),
     ({'cycle': 'pe4'}, 'Choose all years or one PE cycle year: pe0, pe1, pe2 or pe3.'),
     ({'symbol': 'K O'}, 'Enter a valid symbol.'),
 ])
@@ -217,6 +218,8 @@ def test_engine_years_for_history_and_pe_cycle():
 
 @pytest.mark.parametrize('query, yrs, years, cycle', [
     ({'years': '50'}, '50', 50, 'all'),
+    ({'years': '37'}, '37', 37, 'all'),
+    ({'years': '37', 'cycle': 'pe0'}, 'pe0-10', 37, 'pe0'),
     ({'years': 'all'}, '200', 'all', 'all'),
     ({'years': '40', 'cycle': 'pe2'}, 'pe2-10', 40, 'pe2'),
     ({'years': 'ALL', 'cycle': 'PE+1'}, 'pe1-50', 'all', 'pe1'),
@@ -312,7 +315,9 @@ def test_words_choose_action_weeks_and_years():
 
 @pytest.mark.parametrize('message, years, cycle', [
     ('should I wait to sell? use 50 years', 50, 'all'),
-    ('should I wait to sell? use 99 years', 'all', 'all'),
+    ('should I wait to sell? use 37 years', 37, 'all'),
+    ('should I wait to sell? use 5 years', 8, 'all'),
+    ('should I wait to sell? use 150 years', 'all', 'all'),
     ('should I wait to sell? all the history', 'all', 'all'),
     ('should I wait to sell? only midterm years', 'all', 'pe2'),
     ('should I wait to sell? PE+3 years, 40 years', 40, 'pe3'),

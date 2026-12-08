@@ -30,6 +30,8 @@
 .tw-timing-form select, .tw-timing-form input { font: inherit; padding: 4px 6px; border-radius: 5px; border: 1px solid rgba(128, 128, 128, 0.6); background: transparent; color: inherit; }
 .tw-timing-dark .tw-timing-form select option { background: rgb(30, 27, 42); }
 .tw-timing-form input { width: 150px; }
+.tw-timing-form input.tw-timing-years { width: 56px; text-align: right; }
+.tw-timing-unit { font-weight: 400; }
 .tw-timing-symbol { font-weight: 800; font-size: 15px; }
 .tw-timing-primary { border: none; border-radius: 6px; padding: 6px 16px; font-weight: 700; background: #6b3fc4; color: #fff; cursor: pointer; }
 .tw-timing-primary:disabled { opacity: 0.6; cursor: default; }

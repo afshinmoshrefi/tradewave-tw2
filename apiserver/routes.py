@@ -1958,7 +1958,7 @@ def basket_scenarios():
 
 _TIMING_ACTIONS = ("buy", "sell")
 _TIMING_WEEKS = (4, 8, 13, 26)
-_TIMING_YEARS = (10, 15, 20, 30, 40, 50)
+_TIMING_MIN_YEARS, _TIMING_MAX_YEARS = 8, 100
 _TIMING_CYCLES = ("all", "pe0", "pe1", "pe2", "pe3")
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
@@ -1997,7 +1997,7 @@ def timing_check():
     weeks, how often did waiting until each coming week beat acting today in past years?
     Every return/median is the appserver engine's (GET /TimingCheck); this route only
     validates, scopes, and drops internal access fields. Query: symbol, action=buy|sell,
-    weeks=4|8|13|26 (default 13), years=10|15|20|30|40|50|all (default 20; plan caps apply),
+    weeks=4|8|13|26 (default 13), years=8..100|all (default 20; plan caps apply),
     cycle=all|pe0|pe1|pe2|pe3 (default all; a PE year keeps 1 year in 4 of that history),
     market (optional)."""
     symbol = str(request.args.get("symbol") or "").strip().upper()
@@ -2015,8 +2015,8 @@ def timing_check():
         return _err("invalid_request", "'weeks' must be a whole number and 'years' a whole number or 'all'", 400)
     if weeks not in _TIMING_WEEKS:
         return _err("invalid_request", "'weeks' must be 4, 8, 13 or 26", 400)
-    if years != "all" and years not in _TIMING_YEARS:
-        return _err("invalid_request", "'years' must be 10, 15, 20, 30, 40, 50 or 'all'", 400)
+    if years != "all" and not _TIMING_MIN_YEARS <= years <= _TIMING_MAX_YEARS:
+        return _err("invalid_request", "'years' must be a whole number from 8 to 100, or 'all'", 400)
     if cycle not in _TIMING_CYCLES:
         return _err("invalid_request", "'cycle' must be all, pe0, pe1, pe2 or pe3", 400)
     r = _demo_guard_symbol(symbol)

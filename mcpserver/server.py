@@ -1742,8 +1742,9 @@ async def timing_check(
     weeks: Annotated[Optional[Literal[4, 8, 13, 26]], Field(description=(
         "Time limit for the planned trade in weeks: 4, 8, 13 or 26 (default 13). Map 'a month' "
         "to 4, '2 months' to 8, 'a quarter' to 13, 'six months' to 26."))] = None,
-    years: Annotated[Optional[Literal[10, 15, 20, 30, 40, 50, "all"]], Field(description=(
-        "Years of history: 10, 15, 20, 30, 40, 50 or 'all' (default 20; plan caps apply)."))] = None,
+    years: Annotated[Optional[Union[Annotated[int, Field(ge=8, le=100)], Literal["all"]]], Field(description=(
+        "Years of history: any whole number from 8 to 100, or 'all' (default 20; plan caps "
+        "apply). Use the number the user says, e.g. 37."))] = None,
     cycle: Annotated[Optional[Literal["all", "pe0", "pe1", "pe2", "pe3"]], Field(description=(
         "Optional US presidential cycle filter: 'pe0' election years, 'pe1' post-election, "
         "'pe2' midterm, 'pe3' pre-election; default 'all'. A PE year keeps 1 year in 4 of the "

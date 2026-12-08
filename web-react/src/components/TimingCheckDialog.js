@@ -3,7 +3,7 @@ import ReactDOM from 'react-dom'
 import {
   TIMING_CYCLES, TIMING_HORIZONS, TIMING_YEARS, csvText, currentCycle, cycleLabel, effectMoney,
   fetchTimingCheck, parseAmount, parseYears, shortDate, signedPct, steadyRuleText, timingCsvRows,
-  timingSummary, yearsLabel,
+  timingSummary, typedYears, yearsLabel,
 } from './timingCheck'
 import './styles/TimingCheckDialog.css'
 
@@ -13,13 +13,24 @@ import './styles/TimingCheckDialog.css'
 export const TimingCheckDialog = ({ UITheme, onClose, symbol, resourceID, token, initialBody = null }) => {
   const [action, setAction] = useState(initialBody?.action === 'buy' ? 'buy' : 'sell')
   const [weeks, setWeeks] = useState(TIMING_HORIZONS.includes(initialBody?.horizon_weeks) ? initialBody.horizon_weeks : 13)
-  const [years, setYears] = useState(TIMING_YEARS.includes(initialBody?.years) ? initialBody.years : 20)
+  const startYears = initialBody?.years === 'all' || typedYears(initialBody?.years) ? initialBody.years : 20
+  const [years, setYears] = useState(startYears)
+  // "Other": the user types any whole number of years (8 to 100).
+  const [otherYears, setOtherYears] = useState(TIMING_YEARS.includes(startYears) ? '' : String(startYears))
+  const [other, setOther] = useState(!TIMING_YEARS.includes(startYears))
+  const pickYears = (value) => {
+    if (value === 'other') { setOther(true); setOtherYears(''); return }
+    setOther(false); setYears(parseYears(value))
+  }
+  const runYears = other ? typedYears(otherYears) : years
   const [cycle, setCycle] = useState(TIMING_CYCLES.some(c => c.value === initialBody?.cycle) ? initialBody.cycle : 'all')
   const nowCycle = currentCycle()
   const pickCycle = (value) => {
     setCycle(value)
     // A PE year keeps 1 year in 4: 20 years leaves only 5, too few to judge.
-    if (value !== 'all' && typeof years === 'number' && years < 40) setYears('all')
+    if (value !== 'all' && (other ? (typedYears(otherYears) || 0) < 40 : typeof years === 'number' && years < 40)) {
+      setOther(false); setYears('all')
+    }
   }
   const [amount, setAmount] = useState('')
   const [state, setState] = useState(initialBody ? { status: 'done', body: initialBody } : { status: 'idle' })
@@ -37,7 +48,7 @@ export const TimingCheckDialog = ({ UITheme, onClose, symbol, resourceID, token,
     abortRef.current = controller
     setState({ status: 'loading' })
     try {
-      const body = await fetchTimingCheck({ resourceID, symbol, action, weeks, years, cycle, token }, controller.signal)
+      const body = await fetchTimingCheck({ resourceID, symbol, action, weeks, years: runYears, cycle, token }, controller.signal)
       if (!controller.signal.aborted) setState({ status: 'done', body })
     } catch (error) {
       if (controller.signal.aborted) return
@@ -89,21 +100,28 @@ export const TimingCheckDialog = ({ UITheme, onClose, symbol, resourceID, token,
               <input aria-label="Amount in dollars (optional)" inputMode="decimal" placeholder="optional, e.g. 50000" value={amount} onChange={e => setAmount(e.target.value)} />
             </label>
             <label>History
-              <select aria-label="Years of history" value={String(years)} onChange={e => setYears(parseYears(e.target.value))}>
+              <select aria-label="Years of history" value={other ? 'other' : String(years)} onChange={e => pickYears(e.target.value)}>
                 {TIMING_YEARS.map(y => <option key={y} value={String(y)}>{yearsLabel(y)}</option>)}
+                <option value="other">Other...</option>
               </select>
+              {other && (
+                <input className="tw-timing-years" aria-label="Number of years (8 to 100)" inputMode="numeric" autoFocus placeholder="8-100"
+                  value={otherYears} onChange={e => setOtherYears(e.target.value.replace(/[^0-9]/g, '').slice(0, 3))} />
+              )}
+              {other && <span className="tw-timing-unit">years</span>}
             </label>
             <label title="US presidential cycle. PE+0 is an election year. One PE year keeps 1 year in 4.">PE cycle
               <select aria-label="PE cycle year" value={cycle} onChange={e => pickCycle(e.target.value)}>
                 {TIMING_CYCLES.map(c => <option key={c.value} value={c.value}>{c.label}{c.value === nowCycle ? ' - now' : ''}</option>)}
               </select>
             </label>
-            <button type="button" className="tw-timing-primary" disabled={!sym || state.status === 'loading'} onClick={run}>
+            <button type="button" className="tw-timing-primary" disabled={!sym || state.status === 'loading' || !runYears} onClick={run}>
               {state.status === 'loading' ? 'Checking...' : 'Check'}
             </button>
           </div>
 
           {!sym && <p className="tw-timing-note">Load a symbol in the Wave Viewer first.</p>}
+          {other && !runYears && <p className="tw-timing-note">Type a whole number of years from 8 to 100.</p>}
           {state.status === 'error' && <p className="tw-timing-error" role="alert">{state.message}{state.upgrade ? ' See Pricing for unlimited checks.' : ''}</p>}
 
           {body && (

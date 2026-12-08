@@ -149,7 +149,8 @@ from tw_events import emit as emit_event
 from year_normal import YearNormalError, format_year_normal
 from month_rank import MONTH_NAMES, MonthRankError, format_month_rank
 from timing_check import (FIRST_LINE_RE as _TIMING_FIRST_LINE_RE, HORIZONS as TIMING_HORIZONS,
-                          YEARS as TIMING_YEARS, TimingCheckError, format_timing_check)
+                          MAX_YEARS as TIMING_MAX_YEARS, MIN_YEARS as TIMING_MIN_YEARS,
+                          TimingCheckError, format_timing_check)
 
 # "I just opened the Sharpe Ratio guide for you. <a data-action=X>[reopen guide]</a>
 # <span data-action=X hidden></span>": the app no longer opens a guide by itself, so the
@@ -1810,10 +1811,9 @@ def _timing_years(text):
     if match.group(2):
         return 'all'
     years = int(match.group(1))
-    counts = [y for y in TIMING_YEARS if y != 'all']
-    if years > counts[-1]:
+    if years > TIMING_MAX_YEARS:
         return 'all'
-    return min(counts, key=lambda y: (abs(y - years), y))
+    return max(years, TIMING_MIN_YEARS)   # fewer than 8 years can never be judged
 
 
 def _timing_cycle(text):

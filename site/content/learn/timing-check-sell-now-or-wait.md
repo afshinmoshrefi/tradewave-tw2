@@ -39,7 +39,7 @@ Timing Check uses TradeWave's own history for that exact symbol and those exact 
 2. Open the **Analysis** menu in the bar chart toolbar and pick **Timing Check**.
 3. Choose **Sell** or **Buy**, and choose **within 4, 8, 13 or 26 weeks**.
 4. Optional: type an **amount**, for example 50000, to see results in dollars.
-5. Choose the **History**: 10, 15, 20, 30, 40 or 50 years, or **All years**. Your plan can limit how many years you see.
+5. Choose the **History**: 10, 15, 20, 25, 30, 40 or 50 years, **All years**, or **Other** to type any number from 8 to 100. Your plan can limit how many years you see.
 6. Optional: choose one **PE cycle** year. PE+0 is a US presidential election year, PE+1 the year after, PE+2 the midterm year and PE+3 the year before the next election. The check then uses only that kind of year.
 7. Click **Check**.
 

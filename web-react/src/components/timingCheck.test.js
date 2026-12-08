@@ -55,7 +55,10 @@ test('CSV has every week, both halves, and the dollar columns only with an amoun
 
 test('history and PE cycle choices', () => {
   const { TIMING_YEARS, yearsLabel, parseYears, currentCycle, cycleLabel } = require('./timingCheck')
-  expect(TIMING_YEARS.map(yearsLabel)).toEqual(['10 years', '15 years', '20 years', '30 years', '40 years', '50 years', 'All years'])
+  expect(TIMING_YEARS.map(yearsLabel)).toEqual(['10 years', '15 years', '20 years', '25 years', '30 years', '40 years', '50 years', 'All years'])
+  const { typedYears } = require('./timingCheck')
+  expect([typedYears('37'), typedYears('8'), typedYears('100')]).toEqual([37, 8, 100])
+  expect([typedYears('7'), typedYears('101'), typedYears('12.5'), typedYears('')]).toEqual([null, null, null, null])
   expect(parseYears('all')).toBe('all')
   expect(parseYears('40')).toBe(40)
   expect(currentCycle(new Date(2026, 11, 8))).toBe('pe2')

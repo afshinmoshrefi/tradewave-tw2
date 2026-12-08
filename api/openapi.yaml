@@ -442,7 +442,7 @@ paths:
         - { name: symbol, in: query, required: true, schema: { type: string } }
         - { name: action, in: query, required: true, schema: { type: string, enum: [buy, sell] } }
         - { name: weeks, in: query, schema: { type: integer, enum: [4, 8, 13, 26], default: 13 } }
-        - { name: years, in: query, schema: { type: string, enum: ["10", "15", "20", "30", "40", "50", all], default: "20" }, description: "years of history; plan caps apply" }
+        - { name: years, in: query, schema: { type: string, pattern: "^([89]|[1-9][0-9]|100|all)$", default: "20" }, description: "years of history: a whole number from 8 to 100, or all; plan caps apply" }
         - { name: cycle, in: query, schema: { type: string, enum: [all, pe0, pe1, pe2, pe3], default: all }, description: "US presidential cycle year filter; a PE year keeps 1 year in 4 of the history (8 completed years needed to judge)" }
         - { name: market, in: query, schema: { type: string }, description: "resolved from the symbol when omitted" }
       responses:

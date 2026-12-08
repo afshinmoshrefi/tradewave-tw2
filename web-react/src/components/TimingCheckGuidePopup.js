@@ -67,7 +67,7 @@ const TimingCheckGuidePopup = ({ onClose }) => {
                             <li>Open the <b>Analysis</b> menu in the bar chart toolbar and pick <b>Timing Check</b>.</li>
                             <li>Choose <b>Sell</b> or <b>Buy</b>, within 4, 8, 13 or 26 weeks.</li>
                             <li>Optional: type an amount, for example 50000, to see the result in dollars.</li>
-                            <li>Optional: pick more <b>History</b> (up to 50 years, or All years) or one <b>PE cycle</b> year.</li>
+                            <li>Optional: pick more <b>History</b> (pick a number, All years, or Other to type any number from 8 to 100) or one <b>PE cycle</b> year.</li>
                             <li>Click <b>Check</b>.</li>
                         </ol>
                         <div style={{ ...small, marginTop: '8px' }}>

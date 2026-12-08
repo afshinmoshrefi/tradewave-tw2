@@ -38,7 +38,8 @@ from belief_access import BeliefAccessError, acquire
 SOURCE = 'timing_check'
 ACTIONS = ('buy', 'sell')
 HORIZONS = (4, 8, 13, 26)       # weeks; 26 is checked every 2 weeks
-YEARS = (10, 15, 20, 30, 40, 50, 'all')   # 'all' = every year TradeWave has (plan caps apply)
+YEARS = (10, 15, 20, 25, 30, 40, 50, 'all')   # quick choices; any whole number 8-100 works
+MAX_YEARS = 100                 # 'all' = every year TradeWave has (plan caps apply)
 CYCLES = ('all', 'pe0', 'pe1', 'pe2', 'pe3')    # PE = year of the US presidential cycle
 ALL_YEARS = 200                 # engine lookback for 'all'; years before listing are skipped
 MIN_YEARS = 8                   # fewer completed years: "too few years to judge"
@@ -68,9 +69,9 @@ def parse_years(value):
     try:
         years = int(text)
     except ValueError:
-        raise TimingCheckError('Choose 10, 15, 20, 30, 40 or 50 years, or all years.')
-    if years not in YEARS:
-        raise TimingCheckError('Choose 10, 15, 20, 30, 40 or 50 years, or all years.')
+        raise TimingCheckError('Choose 8 to 100 years, or all years.')
+    if not MIN_YEARS <= years <= MAX_YEARS:
+        raise TimingCheckError('Choose 8 to 100 years, or all years.')
     return years
 
 

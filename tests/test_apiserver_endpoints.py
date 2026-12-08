@@ -1719,7 +1719,8 @@ def test_timing_check_none_verdict_summary(client, monkeypatch):
 
 
 @pytest.mark.parametrize("query", ["symbol=HD", "symbol=HD&action=hold", "action=sell",
-                                   "symbol=HD&action=sell&weeks=5", "symbol=HD&action=sell&years=25",
+                                   "symbol=HD&action=sell&weeks=5", "symbol=HD&action=sell&years=7",
+                                   "symbol=HD&action=sell&years=101",
                                    "symbol=HD&action=sell&cycle=pe5"])
 def test_timing_check_bad_input_never_calls_the_engine(client, monkeypatch, query):
     from apiserver import appserver_client as ac

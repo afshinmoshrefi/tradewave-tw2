@@ -9,9 +9,17 @@ import { twFetch } from './twFetch'
 
 export const TIMING_HORIZONS = [4, 8, 13, 26]
 // 'all' = every year TradeWave has for the symbol (plan caps still apply on the server).
-export const TIMING_YEARS = [10, 15, 20, 30, 40, 50, 'all']
+// Quick choices; "Other" takes any whole number from 8 to 100 (the engine takes any count).
+export const TIMING_YEARS = [10, 15, 20, 25, 30, 40, 50, 'all']
+export const TIMING_MIN_YEARS = 8
+export const TIMING_MAX_YEARS = 100
 export const yearsLabel = y => (y === 'all' ? 'All years' : `${y} years`)
 export const parseYears = v => (v === 'all' ? 'all' : Number(v))
+// Typed years: a whole number from 8 to 100, else null.
+export const typedYears = text => {
+  const n = Number(String(text ?? '').trim())
+  return Number.isInteger(n) && n >= TIMING_MIN_YEARS && n <= TIMING_MAX_YEARS ? n : null
+}
 
 // US presidential cycle year (PE+0 = election year). A PE year keeps 1 year in 4.
 export const TIMING_CYCLES = [
