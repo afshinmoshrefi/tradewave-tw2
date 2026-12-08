@@ -1742,15 +1742,19 @@ async def timing_check(
     weeks: Annotated[Optional[Literal[4, 8, 13, 26]], Field(description=(
         "Time limit for the planned trade in weeks: 4, 8, 13 or 26 (default 13). Map 'a month' "
         "to 4, '2 months' to 8, 'a quarter' to 13, 'six months' to 26."))] = None,
-    years: Annotated[Optional[Literal[10, 15, 20]], Field(description=(
-        "Completed years of history: 10, 15 or 20 (default 20)."))] = None,
+    years: Annotated[Optional[Literal[10, 15, 20, 30, 40, 50, "all"]], Field(description=(
+        "Years of history: 10, 15, 20, 30, 40, 50 or 'all' (default 20; plan caps apply)."))] = None,
+    cycle: Annotated[Optional[Literal["all", "pe0", "pe1", "pe2", "pe3"]], Field(description=(
+        "Optional US presidential cycle filter: 'pe0' election years, 'pe1' post-election, "
+        "'pe2' midterm, 'pe3' pre-election; default 'all'. A PE year keeps 1 year in 4 of the "
+        "history, so pair it with years=50 or 'all' (8 years is the minimum to judge)."))] = None,
     market: Annotated[Optional[str], Field(description=(
         "Optional market id from list_markets; resolved from the symbol when omitted."))] = None,
     ctx: Optional[Context] = None,
 ) -> str:
     _bind_request_key(ctx)
     params: dict[str, Any] = {"symbol": symbol, "action": action}
-    for key, value in (("weeks", weeks), ("years", years), ("market", market)):
+    for key, value in (("weeks", weeks), ("years", years), ("cycle", cycle), ("market", market)):
         if value is not None:
             params[key] = value
     data = await _get("/timing-check", params)

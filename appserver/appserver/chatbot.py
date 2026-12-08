@@ -1784,7 +1784,9 @@ _TIMING_STOP = frozenset(('now', 'today', 'it', 'this', 'that', 'them', 'or', 'a
                           'anything', 'shares', 'stock', 'position', 'a', 'an'))
 _TIMING_WEEKS_RE = re.compile(r"\b(\d{1,2}|a|one|two|three|four|six)\s+(weeks?|months?)\b|"
                               r"\b(quarter|half a year|half year)\b", re.I)
-_TIMING_YEARS_RE = re.compile(r"\b(\d{1,2})\s+years\b", re.I)
+_TIMING_YEARS_RE = re.compile(r"(?<![+\w])(\d{1,3})\s+years\b|\b(all|every|full)\s+(?:the\s+)?(?:years|history)\b", re.I)
+_TIMING_CYCLE_RE = re.compile(r"\bpe\s*\+?\s*([0-3])\b|\b(pre-?election|post-?election|midterm|election)\s+years?\b", re.I)
+_CYCLE_WORDS = {'election': 'pe0', 'postelection': 'pe1', 'midterm': 'pe2', 'preelection': 'pe3'}
 _NUMBER_WORDS = {'a': 1, 'one': 1, 'two': 2, 'three': 3, 'four': 4, 'six': 6}
 
 
@@ -1805,8 +1807,22 @@ def _timing_years(text):
     match = _TIMING_YEARS_RE.search(text or '')
     if not match:
         return 20
+    if match.group(2):
+        return 'all'
     years = int(match.group(1))
-    return min(TIMING_YEARS, key=lambda y: (abs(y - years), y))
+    counts = [y for y in TIMING_YEARS if y != 'all']
+    if years > counts[-1]:
+        return 'all'
+    return min(counts, key=lambda y: (abs(y - years), y))
+
+
+def _timing_cycle(text):
+    match = _TIMING_CYCLE_RE.search(text or '')
+    if not match:
+        return 'all'
+    if match.group(1):
+        return 'pe' + match.group(1)
+    return _CYCLE_WORDS[match.group(2).lower().replace('-', '')]
 
 
 def _timing_target(text, wave_viewer):
@@ -1847,8 +1863,12 @@ def _timing_check_reply(user_message, wave_viewer, target=None, force=False):
     verb = _TIMING_VERB_RE.search(text)
     action = 'buy' if verb and verb.group(1).lower().startswith(('buy', 'add')) else 'sell'
     try:
+        cycle = _timing_cycle(text)
+        years = _timing_years(text)
+        if cycle != 'all' and not _TIMING_YEARS_RE.search(text):
+            years = 'all'   # one year in four: 20 years would leave only 5
         body = timing_check(token, claims, market, ticker, action, _timing_weeks(text),
-                            _timing_years(text))
+                            years, cycle)
     except TimingCheckError as err:
         return (err.message, None)
     except Exception:

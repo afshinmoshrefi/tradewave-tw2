@@ -25,6 +25,9 @@ test('no steady week says timing has not mattered; few years says so', () => {
   expect(none.headline).toBe('Buying KO: Timing Has Not Mattered Much in the Next 13 Weeks')
   expect(none.lines[0]).toBe('No week in the next 13 weeks beat buying today in a steady way. In these years, waiting did not reliably help.')
   expect(timingSummary({ ...BODY, verdict: 'few_years', sample_years: 6 }).headline).toBe('Selling KO: Too Few Years to Judge Timing')
+  const pe = timingSummary({ ...BODY, verdict: 'few_years', sample_years: 5, cycle: 'pe2' })
+  expect(pe.lines[0]).toBe('TradeWave has only 5 completed PE+2 years for these weeks. That is too few to say whether waiting helped.')
+  expect(pe.lines[1]).toBe('A PE cycle year keeps only 1 year in 4. Pick All years under History.')
 })
 
 test('rule text names the two halves of the years', () => {
@@ -48,4 +51,14 @@ test('CSV has every week, both halves, and the dollar columns only with an amoun
   expect(rows).toHaveLength(4)
   expect(rows[1]).toEqual(['2026-12-22', 2, 15, 20, '+1.20%', '+1.20%', 2014, '-6.00%', '7 of 10', '8 of 10', 'Yes', '+$600', '-$3,000'])
   expect(csvText([['a,b', 'c"d']])).toBe('"a,b","c""d"')
+})
+
+test('history and PE cycle choices', () => {
+  const { TIMING_YEARS, yearsLabel, parseYears, currentCycle, cycleLabel } = require('./timingCheck')
+  expect(TIMING_YEARS.map(yearsLabel)).toEqual(['10 years', '15 years', '20 years', '30 years', '40 years', '50 years', 'All years'])
+  expect(parseYears('all')).toBe('all')
+  expect(parseYears('40')).toBe(40)
+  expect(currentCycle(new Date(2026, 11, 8))).toBe('pe2')
+  expect(cycleLabel('pe0')).toBe('PE+0')
+  expect(cycleLabel('all')).toBe('')
 })

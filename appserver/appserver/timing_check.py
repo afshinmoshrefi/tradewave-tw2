@@ -38,7 +38,9 @@ from belief_access import BeliefAccessError, acquire
 SOURCE = 'timing_check'
 ACTIONS = ('buy', 'sell')
 HORIZONS = (4, 8, 13, 26)       # weeks; 26 is checked every 2 weeks
-YEARS = (10, 15, 20)
+YEARS = (10, 15, 20, 30, 40, 50, 'all')   # 'all' = every year TradeWave has (plan caps apply)
+CYCLES = ('all', 'pe0', 'pe1', 'pe2', 'pe3')    # PE = year of the US presidential cycle
+ALL_YEARS = 200                 # engine lookback for 'all'; years before listing are skipped
 MIN_YEARS = 8                   # fewer completed years: "too few years to judge"
 SYMBOL = re.compile(r'^[A-Z0-9.^_=-]{1,32}$')
 
@@ -57,6 +59,35 @@ BELIEF_ERRORS = {
     'exhausted': (None, 403),
     'unavailable': (None, 503),
 }
+
+
+def parse_years(value):
+    text = str(value if value is not None else '20').strip().lower()
+    if text == 'all':
+        return 'all'
+    try:
+        years = int(text)
+    except ValueError:
+        raise TimingCheckError('Choose 10, 15, 20, 30, 40 or 50 years, or all years.')
+    if years not in YEARS:
+        raise TimingCheckError('Choose 10, 15, 20, 30, 40 or 50 years, or all years.')
+    return years
+
+
+def parse_cycle(value):
+    text = str(value or 'all').strip().lower().replace('+', '').replace(' ', '')
+    if text not in CYCLES:
+        raise TimingCheckError('Choose all years or one PE cycle year: pe0, pe1, pe2 or pe3.')
+    return text
+
+
+def engine_years(years, cycle):
+    """ChartData4 `yrs` for a history choice. A PE cycle keeps one year in four from the
+    same span of history: 20 years -> the 5 most recent PE years ("pe2-5")."""
+    span = ALL_YEARS if years == 'all' else int(years)
+    if cycle == 'all':
+        return str(span)
+    return '%s-%d' % (cycle, -(-span // 4))
 
 
 def candidate_weeks(horizon):
@@ -154,9 +185,10 @@ def register_timing_check(app, *, check_for_token, limiter, chart_data, market_t
             raise TimingCheckError('Timing Check needs a plan with unlocked dates for this market.', 403)
         return rows, payload.get('stats') or {}
 
-    def timing_check(token, claims, resource_id, symbol, action, horizon, years):
+    def timing_check(token, claims, resource_id, symbol, action, horizon, years, cycle='all'):
         """`token`/`claims` must be the caller's verified token and its decoded claims."""
         today = market_today()
+        yrs = engine_years(years, cycle)
         try:
             grant = acquire(app, token, claims, str(resource_id), SOURCE)
         except BeliefAccessError as exc:
@@ -166,7 +198,7 @@ def register_timing_check(app, *, check_for_token, limiter, chart_data, market_t
         try:
             weeks = []
             for k in candidate_weeks(horizon):
-                rows, stats = engine(grant, str(resource_id), symbol, today, 7 * k, years)
+                rows, stats = engine(grant, str(resource_id), symbol, today, 7 * k, yrs)
                 week = week_result(rows, stats, action)
                 week.update({'week': k, 'date': (today + dt.timedelta(days=7 * k)).isoformat()})
                 weeks.append(week)
@@ -179,6 +211,7 @@ def register_timing_check(app, *, check_for_token, limiter, chart_data, market_t
         return {
             'symbol': symbol, 'resource_id': str(resource_id), 'action': action,
             'start': today.isoformat(), 'horizon_weeks': horizon, 'years': years,
+            'cycle': cycle,
             'sample_years': min(sample) if sample else 0,
             'first_year': (last.get('older') or {}).get('first'),
             'last_year': (last.get('newer') or {}).get('last'),
@@ -224,15 +257,14 @@ def register_timing_check(app, *, check_for_token, limiter, chart_data, market_t
                 raise TimingCheckError('Choose Buy or Sell.')
             try:
                 horizon = int(args.get('weeks', '13'))
-                years = int(args.get('years', '20'))
             except ValueError:
-                raise TimingCheckError('Weeks and years must be whole numbers.')
+                raise TimingCheckError('Weeks must be a whole number.')
             if horizon not in HORIZONS:
                 raise TimingCheckError('Choose 4, 8, 13 or 26 weeks.')
-            if years not in YEARS:
-                raise TimingCheckError('Choose 10, 15 or 20 years.')
+            years = parse_years(args.get('years', '20'))
+            cycle = parse_cycle(args.get('cycle', 'all'))
             body = timing_check(token, claims, str(args.get('resourceID', '')), symbol,
-                                action, horizon, years)
+                                action, horizon, years, cycle)
         except TimingCheckError as exc:
             return jsonify({'error': exc.message, **exc.extra}), exc.status
         response = jsonify(body)
@@ -260,6 +292,10 @@ def _signed(value):
     return 'n/a' if value is None else '%s%.2f%%' % ('+' if value > 0 else '', value)
 
 
+def cycle_label(cycle):
+    return 'PE+%s' % cycle[2] if cycle in CYCLES[1:] else ''
+
+
 def _words(items):
     return items[0] if len(items) == 1 else '%s and %s' % (', '.join(items[:-1]), items[-1])
 
@@ -277,11 +313,15 @@ def format_timing_check(body, label=None):
     if body['verdict'] == 'few_years':
         lines.append('<b>%s %s: too few years to judge timing.</b>' % (doing, name))
         lines.append('TradeWave has only %d completed years for these weeks.' % body['sample_years'])
+        lines.append('A PE cycle year keeps 1 year in 4. Pick more history or all years.'
+                     if body.get('cycle', 'all') != 'all' else
+                     'Pick more history if TradeWave has it.')
     elif body['verdict'] == 'none':
         lines.append('<b>%s %s: timing has not mattered much in the next %d weeks.</b>'
                      % (doing, name, horizon))
-        lines.append('In %d years (%s to %s), no week beat %s today in a steady way.'
-                     % (body['sample_years'], body['first_year'], body['last_year'], acting))
+        lines.append('In %d %syears (%s to %s), no week beat %s today in a steady way.'
+                     % (body['sample_years'], (cycle_label(body.get('cycle')) + ' ').lstrip(),
+                        body['first_year'], body['last_year'], acting))
     else:
         lines.append('<b>%s %s: waiting helped in a steady way for %d of %d weeks.</b>'
                      % (doing, name, len(steady), len(weeks)))
@@ -295,7 +335,8 @@ def format_timing_check(body, label=None):
                      if (worst['worst_effect'] or 0) < 0 else
                      'Check the worst year for each week before you decide.')
     lines.append('I opened <b>Timing Check</b> with the week-by-week table. '
-                 'You can change Buy or Sell, the weeks, the years, or add an amount there.')
+                 'You can change Buy or Sell, the weeks, the years, the PE cycle year, '
+                 'or add an amount there.')
     access = body.get('access') or {}
     if access.get('mode') == 'free_check' and access.get('free_checks_left') is not None:
         lines.append('Free belief checks left this week: %s of %s.'

@@ -39,7 +39,11 @@ Timing Check uses TradeWave's own history for that exact symbol and those exact 
 2. Open the **Analysis** menu in the bar chart toolbar and pick **Timing Check**.
 3. Choose **Sell** or **Buy**, and choose **within 4, 8, 13 or 26 weeks**.
 4. Optional: type an **amount**, for example 50000, to see results in dollars.
-5. Choose **10, 15 or 20 years** of history and click **Check**.
+5. Choose the **History**: 10, 15, 20, 30, 40 or 50 years, or **All years**. Your plan can limit how many years you see.
+6. Optional: choose one **PE cycle** year. PE+0 is a US presidential election year, PE+1 the year after, PE+2 the midterm year and PE+3 the year before the next election. The check then uses only that kind of year.
+7. Click **Check**.
+
+A PE cycle year keeps only 1 year in 4. The check needs at least 8 completed years to judge, so a PE year needs about 32 years of history. When you pick a PE year, History changes to All years. You can change it back.
 
 You can also ask Tara in the chat: *"I plan to sell HD within 8 weeks. Sell now or wait?"* Tara runs the check, gives a short answer, and opens the full table. Ask *"What about KO?"* to run the same check for another symbol.
 

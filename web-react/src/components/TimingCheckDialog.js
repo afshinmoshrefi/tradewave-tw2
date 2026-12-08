@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react'
 import ReactDOM from 'react-dom'
 import {
-  TIMING_HORIZONS, TIMING_YEARS, csvText, effectMoney, fetchTimingCheck, parseAmount,
-  shortDate, signedPct, steadyRuleText, timingCsvRows, timingSummary,
+  TIMING_CYCLES, TIMING_HORIZONS, TIMING_YEARS, csvText, currentCycle, cycleLabel, effectMoney,
+  fetchTimingCheck, parseAmount, parseYears, shortDate, signedPct, steadyRuleText, timingCsvRows,
+  timingSummary, yearsLabel,
 } from './timingCheck'
 import './styles/TimingCheckDialog.css'
 
@@ -13,6 +14,13 @@ export const TimingCheckDialog = ({ UITheme, onClose, symbol, resourceID, token,
   const [action, setAction] = useState(initialBody?.action === 'buy' ? 'buy' : 'sell')
   const [weeks, setWeeks] = useState(TIMING_HORIZONS.includes(initialBody?.horizon_weeks) ? initialBody.horizon_weeks : 13)
   const [years, setYears] = useState(TIMING_YEARS.includes(initialBody?.years) ? initialBody.years : 20)
+  const [cycle, setCycle] = useState(TIMING_CYCLES.some(c => c.value === initialBody?.cycle) ? initialBody.cycle : 'all')
+  const nowCycle = currentCycle()
+  const pickCycle = (value) => {
+    setCycle(value)
+    // A PE year keeps 1 year in 4: 20 years leaves only 5, too few to judge.
+    if (value !== 'all' && typeof years === 'number' && years < 40) setYears('all')
+  }
   const [amount, setAmount] = useState('')
   const [state, setState] = useState(initialBody ? { status: 'done', body: initialBody } : { status: 'idle' })
   const abortRef = useRef(null)
@@ -29,7 +37,7 @@ export const TimingCheckDialog = ({ UITheme, onClose, symbol, resourceID, token,
     abortRef.current = controller
     setState({ status: 'loading' })
     try {
-      const body = await fetchTimingCheck({ resourceID, symbol, action, weeks, years, token }, controller.signal)
+      const body = await fetchTimingCheck({ resourceID, symbol, action, weeks, years, cycle, token }, controller.signal)
       if (!controller.signal.aborted) setState({ status: 'done', body })
     } catch (error) {
       if (controller.signal.aborted) return
@@ -81,8 +89,13 @@ export const TimingCheckDialog = ({ UITheme, onClose, symbol, resourceID, token,
               <input aria-label="Amount in dollars (optional)" inputMode="decimal" placeholder="optional, e.g. 50000" value={amount} onChange={e => setAmount(e.target.value)} />
             </label>
             <label>History
-              <select aria-label="Years of history" value={years} onChange={e => setYears(Number(e.target.value))}>
-                {TIMING_YEARS.map(y => <option key={y} value={y}>{y} years</option>)}
+              <select aria-label="Years of history" value={String(years)} onChange={e => setYears(parseYears(e.target.value))}>
+                {TIMING_YEARS.map(y => <option key={y} value={String(y)}>{yearsLabel(y)}</option>)}
+              </select>
+            </label>
+            <label title="US presidential cycle. PE+0 is an election year. One PE year keeps 1 year in 4.">PE cycle
+              <select aria-label="PE cycle year" value={cycle} onChange={e => pickCycle(e.target.value)}>
+                {TIMING_CYCLES.map(c => <option key={c.value} value={c.value}>{c.label}{c.value === nowCycle ? ' - now' : ''}</option>)}
               </select>
             </label>
             <button type="button" className="tw-timing-primary" disabled={!sym || state.status === 'loading'} onClick={run}>
@@ -98,7 +111,7 @@ export const TimingCheckDialog = ({ UITheme, onClose, symbol, resourceID, token,
               <h2>{summary.headline}</h2>
               {summary.lines.map(line => <p key={line}>{line}</p>)}
               <p className="tw-timing-sub">
-                Acting today = {shortDate(body.start)}. {body.sample_years} completed years ({body.first_year} to {body.last_year}).
+                Acting today = {shortDate(body.start)}. {body.sample_years} completed {cycleLabel(body.cycle) ? `${cycleLabel(body.cycle)} ` : ''}years ({body.first_year} to {body.last_year}).
                 {' '}Plus means waiting helped you: {body.action === 'buy' ? 'a lower purchase price' : 'a higher sale price'}.
                 {' '}Median year: half of the years did better and half did worse.
               </p>

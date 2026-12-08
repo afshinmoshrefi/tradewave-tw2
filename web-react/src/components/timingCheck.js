@@ -8,7 +8,21 @@ import { twFetch } from './twFetch'
 // (a higher sale price, or a lower purchase price).
 
 export const TIMING_HORIZONS = [4, 8, 13, 26]
-export const TIMING_YEARS = [10, 15, 20]
+// 'all' = every year TradeWave has for the symbol (plan caps still apply on the server).
+export const TIMING_YEARS = [10, 15, 20, 30, 40, 50, 'all']
+export const yearsLabel = y => (y === 'all' ? 'All years' : `${y} years`)
+export const parseYears = v => (v === 'all' ? 'all' : Number(v))
+
+// US presidential cycle year (PE+0 = election year). A PE year keeps 1 year in 4.
+export const TIMING_CYCLES = [
+  { value: 'all', label: 'All years' },
+  { value: 'pe0', label: 'PE+0 (election)' },
+  { value: 'pe1', label: 'PE+1 (post-election)' },
+  { value: 'pe2', label: 'PE+2 (midterm)' },
+  { value: 'pe3', label: 'PE+3 (pre-election)' },
+]
+export const currentCycle = (date = new Date()) => `pe${date.getFullYear() % 4}`
+export const cycleLabel = cycle => (/^pe[0-3]$/.test(cycle || '') ? `PE+${cycle[2]}` : '')
 
 export class TimingCheckError extends Error {
   constructor(message, status = 0, upgrade = false) {
@@ -26,10 +40,10 @@ const FALLBACK = {
   429: 'Too many requests. Wait a moment and try again.',
 }
 
-export const fetchTimingCheck = async ({ resourceID, symbol, action, weeks, years, token }, signal) => {
+export const fetchTimingCheck = async ({ resourceID, symbol, action, weeks, years, cycle = 'all', token }, signal) => {
   const query = new URLSearchParams({
     resourceID: String(resourceID), symbol: String(symbol || '').trim().toUpperCase(),
-    action, weeks: String(weeks), years: String(years), token: token || '',
+    action, weeks: String(weeks), years: String(years), cycle: String(cycle || 'all'), token: token || '',
   })
   const response = await twFetch(`${appserverURL()}/TimingCheck?${query}`, { signal })
   let body = null
@@ -82,7 +96,8 @@ export const timingSummary = (body) => {
   if (body.verdict === 'few_years') {
     return {
       headline: `${doing} ${symbol}: Too Few Years to Judge Timing`,
-      lines: [`TradeWave has only ${body.sample_years} completed ${body.sample_years === 1 ? 'year' : 'years'} for these weeks. That is too few to say whether waiting helped.`],
+      lines: [`TradeWave has only ${body.sample_years} completed ${cycleLabel(body.cycle) ? `${cycleLabel(body.cycle)} ` : ''}${body.sample_years === 1 ? 'year' : 'years'} for these weeks. That is too few to say whether waiting helped.`,
+        cycleLabel(body.cycle) ? 'A PE cycle year keeps only 1 year in 4. Pick All years under History.' : 'Pick more years under History if TradeWave has them.'],
     }
   }
   if (body.verdict === 'none') {
@@ -118,6 +133,7 @@ export const timingCsvRows = (body, amount) => {
   return [
     ['Timing Check', String(body.symbol).toUpperCase(), body.action === 'buy' ? 'Buy' : 'Sell'],
     ['Acting today', body.start], ['Years', `${body.first_year}-${body.last_year}`],
+    ...(cycleLabel(body.cycle) ? [['PE cycle year', `${cycleLabel(body.cycle)} years only`]] : []),
     ['Plus means waiting helped you (a higher sale price or a lower purchase price).'],
     [], header, ...rows, [],
     ['History only, not a forecast or a recommendation. Source: TradeWave.ai'],

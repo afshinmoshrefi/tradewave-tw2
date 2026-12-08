@@ -17,8 +17,8 @@ sys.path.insert(0, str(Path(__file__).parents[1] / 'appserver/appserver'))
 
 import study  # noqa: E402
 from study import free_check_key, register_study  # noqa: E402
-from timing_check import (TimingCheckError, candidate_weeks, register_timing_check,  # noqa: E402
-                          verdict, week_result)
+from timing_check import (TimingCheckError, candidate_weeks, engine_years,  # noqa: E402
+                          register_timing_check, verdict, week_result)
 
 pytestmark = pytest.mark.unit
 
@@ -195,7 +195,9 @@ def test_endpoint_runs_one_exact_window_per_week_from_today():
 @pytest.mark.parametrize('query, message', [
     ({'action': 'hold'}, 'Choose Buy or Sell.'),
     ({'weeks': '5'}, 'Choose 4, 8, 13 or 26 weeks.'),
-    ({'years': '30'}, 'Choose 10, 15 or 20 years.'),
+    ({'years': '25'}, 'Choose 10, 15, 20, 30, 40 or 50 years, or all years.'),
+    ({'years': 'x'}, 'Choose 10, 15, 20, 30, 40 or 50 years, or all years.'),
+    ({'cycle': 'pe4'}, 'Choose all years or one PE cycle year: pe0, pe1, pe2 or pe3.'),
     ({'symbol': 'K O'}, 'Enter a valid symbol.'),
 ])
 def test_bad_input_is_refused_before_any_engine_call(query, message):
@@ -203,6 +205,29 @@ def test_bad_input_is_refused_before_any_engine_call(query, message):
     res = _get(_app(_engine(calls)), **query)
     assert res.status_code == 400 and res.get_json()['error'] == message
     assert calls == []
+
+
+def test_engine_years_for_history_and_pe_cycle():
+    assert engine_years(20, 'all') == '20'
+    assert engine_years('all', 'all') == '200'
+    assert engine_years(20, 'pe2') == 'pe2-5'
+    assert engine_years(30, 'pe0') == 'pe0-8'
+    assert engine_years('all', 'pe3') == 'pe3-50'
+
+
+@pytest.mark.parametrize('query, yrs, years, cycle', [
+    ({'years': '50'}, '50', 50, 'all'),
+    ({'years': 'all'}, '200', 'all', 'all'),
+    ({'years': '40', 'cycle': 'pe2'}, 'pe2-10', 40, 'pe2'),
+    ({'years': 'ALL', 'cycle': 'PE+1'}, 'pe1-50', 'all', 'pe1'),
+])
+def test_longer_history_and_pe_cycle_reach_the_engine(query, yrs, years, cycle):
+    calls = []
+    res = _get(_app(_engine(calls)), weeks='4', **query)
+    assert res.status_code == 200, res.get_json()
+    assert {c['yrs'] for c in calls} == {yrs}
+    body = res.get_json()
+    assert (body['years'], body['cycle']) == (years, cycle)
 
 
 def test_free_user_spends_one_check_for_the_whole_answer():
@@ -283,6 +308,27 @@ def test_words_choose_action_weeks_and_years():
     body = out[1]['body']
     assert (body['action'], body['horizon_weeks'], body['years']) == ('buy', 13, 10)
     assert len(calls) == 13
+
+
+@pytest.mark.parametrize('message, years, cycle', [
+    ('should I wait to sell? use 50 years', 50, 'all'),
+    ('should I wait to sell? use 99 years', 'all', 'all'),
+    ('should I wait to sell? all the history', 'all', 'all'),
+    ('should I wait to sell? only midterm years', 'all', 'pe2'),
+    ('should I wait to sell? PE+3 years, 40 years', 40, 'pe3'),
+    ('should I wait to sell in pe0 years?', 'all', 'pe0'),
+])
+def test_words_choose_history_and_pe_cycle(message, years, cycle):
+    out = _chat(_app(_engine([])), message, level='6', wave_viewer=HD_VIEW)
+    body = out[1]['body']
+    assert (body['years'], body['cycle']) == (years, cycle)
+
+
+def test_few_pe_years_say_to_pick_more_history():
+    from timing_check import format_timing_check
+    body = {'symbol': 'HD', 'action': 'sell', 'horizon_weeks': 4, 'verdict': 'few_years',
+            'sample_years': 5, 'cycle': 'pe2', 'weeks': []}
+    assert 'Pick more history or all years.' in format_timing_check(body)
 
 
 def test_named_symbol_beats_the_loaded_one(monkeypatch):

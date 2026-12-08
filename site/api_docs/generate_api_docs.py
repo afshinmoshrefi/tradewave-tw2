@@ -1556,7 +1556,7 @@ def build_mcp_reference() -> str:
   </div>
   <div class="tool-card-body">
     <p>For a buy or sell the user already plans within 4, 8, 13 or 26 weeks: for every coming week, in how many completed years waiting beat acting today, with the middle (median) year, the worst year, older and newer half counts, and a Steady flag. A positive effect always means waiting helped the user. Steady = waiting helped in at least 2 of 3 years, in both halves of history, and the median year helped. With no Steady week the verdict is that timing has not mattered much. It never names one best week and never says whether to buy or sell.</p>
-    <p><strong>Inputs:</strong> <code class="inline-code">symbol</code> (required), <code class="inline-code">action</code> (required, <code class="inline-code">buy</code> or <code class="inline-code">sell</code>), <code class="inline-code">weeks</code> (4, 8, 13 or 26), <code class="inline-code">years</code> (10, 15 or 20), <code class="inline-code">market</code></p>
+    <p><strong>Inputs:</strong> <code class="inline-code">symbol</code> (required), <code class="inline-code">action</code> (required, <code class="inline-code">buy</code> or <code class="inline-code">sell</code>), <code class="inline-code">weeks</code> (4, 8, 13 or 26), <code class="inline-code">years</code> (10, 15, 20, 30, 40, 50 or all), <code class="inline-code">cycle</code> (all, pe0, pe1, pe2 or pe3: one US presidential cycle year), <code class="inline-code">market</code></p>
     <p><strong>Maps to:</strong> <code class="inline-code">GET /v1/timing-check</code></p>
   </div>
 </div>

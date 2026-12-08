@@ -1701,7 +1701,7 @@ def test_timing_check_passes_the_engine_answer_and_drops_access(client, monkeypa
     assert response.status_code == 200, response.get_json()
     body = response.get_json()
     assert calls == [("/TimingCheck", {"resourceID": "2", "symbol": "HD", "action": "sell",
-                                       "weeks": "4", "years": "20"})]
+                                       "weeks": "4", "years": "20", "cycle": "all"})]
     assert "access" not in body and "resource_id" not in body
     assert body["market"] == {"id": "2", "name": "S&P 500 STOCKS"}
     assert body["steady_weeks"] == [1] and body["weeks"][0]["worst_year"] == 2014
@@ -1719,12 +1719,26 @@ def test_timing_check_none_verdict_summary(client, monkeypatch):
 
 
 @pytest.mark.parametrize("query", ["symbol=HD", "symbol=HD&action=hold", "action=sell",
-                                   "symbol=HD&action=sell&weeks=5", "symbol=HD&action=sell&years=30"])
+                                   "symbol=HD&action=sell&weeks=5", "symbol=HD&action=sell&years=25",
+                                   "symbol=HD&action=sell&cycle=pe5"])
 def test_timing_check_bad_input_never_calls_the_engine(client, monkeypatch, query):
     from apiserver import appserver_client as ac
     _mock_card_chain(monkeypatch)
     monkeypatch.setattr(ac, "get", lambda *a, **k: pytest.fail("engine called"))
     assert client.get("/v1/timing-check?" + query, headers=_hdr()).status_code == 400
+
+
+def test_timing_check_passes_long_history_and_pe_cycle(client, monkeypatch):
+    from apiserver import appserver_client as ac
+    calls = []
+    _mock_card_chain(monkeypatch)
+    monkeypatch.setattr(ac, "resolve_market_for_symbol", lambda sym, scope: ["2"])
+    monkeypatch.setattr(ac, "get", lambda path, params=None: calls.append(params)
+                        or {**_timing_body("none"), "years": "all", "cycle": "pe2"})
+    body = client.get("/v1/timing-check?symbol=HD&action=sell&weeks=4&years=all&cycle=PE%2B2",
+                      headers=_hdr()).get_json()
+    assert calls[0]["years"] == "all" and calls[0]["cycle"] == "pe2"
+    assert body["cycle"] == "pe2" and "20 PE+2 years" in body["summary"][1]
 
 
 def test_timing_check_out_of_scope_market_is_403(client, monkeypatch):
