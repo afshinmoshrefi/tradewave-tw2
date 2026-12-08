@@ -456,6 +456,15 @@
 html:not(.tw-phone) .barchart-controls--heading-layout .tw-toolbar-grow {
     flex: 1 1 auto !important;
 }
+/* Owner 2026-12-08: growing boxes touched each other; keep a small space between controls. */
+html:not(.tw-phone) .barchart-controls--heading-layout {
+    column-gap: 4px;
+}
+html:not(.tw-phone) .barchart-controls--heading-layout .tw-toolbar-control,
+html:not(.tw-phone) .barchart-controls--heading-layout > .barchart-controls-div {
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+}
 html:not(.tw-phone) .barchart-controls--heading-layout .tw-toolbar-grow > :not(.tw-toolbar-title),
 html:not(.tw-phone) .barchart-controls--heading-layout .tw-toolbar-grow select,
 html:not(.tw-phone) .barchart-controls--heading-layout .tw-toolbar-grow input[type=text] {

@@ -3315,7 +3315,7 @@ const SeasonalBarChart = (props) => {
     if (!toolbarRef.current || !window.ResizeObserver) return
     const observer = new ResizeObserver(([entry]) => {
       const width = entry.contentRect.width
-      const mode = width < 1040 ? 'narrow' : width < 1300 ? 'tight' : width < 1360 ? 'compact' : 'full'
+      const mode = width < 1160 ? 'narrow' : width < 1300 ? 'tight' : width < 1360 ? 'compact' : 'full'
       setToolbarMode(current => current === mode ? current : mode)
     })
     observer.observe(toolbarRef.current)
