@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
+import ReactDOM from 'react-dom'
 import {
   TIMING_HORIZONS, TIMING_YEARS, csvText, effectMoney, fetchTimingCheck, parseAmount,
   shortDate, signedPct, steadyRuleText, timingCsvRows, timingSummary,
@@ -52,7 +53,9 @@ export const TimingCheckDialog = ({ UITheme, onClose, symbol, resourceID, token,
   const summary = body ? timingSummary(body) : null
   const sym = String(symbol || '').toUpperCase()
 
-  return (
+  // A portal on <body>, like Ask a Question: on a phone the dialog must sit above
+  // Tara's chat sheet and the top bar, not inside the chart page.
+  return ReactDOM.createPortal(
     <div className="tw-timing-cover" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
       <div className={`tw-timing-dialog tw-timing-${UITheme === 'light' ? 'light' : 'dark'}`} role="dialog" aria-modal="true" aria-label="Timing Check">
         <div className="tw-timing-top">
@@ -114,7 +117,7 @@ export const TimingCheckDialog = ({ UITheme, onClose, symbol, resourceID, token,
                   <tbody>
                     {body.weeks.map(w => (
                       <tr key={w.week} className={w.consistent ? 'tw-timing-steady' : ''}>
-                        <td>{shortDate(w.date)} <span className="tw-timing-dim">({w.week} wk)</span></td>
+                        <td>{shortDate(w.date)} <span className="tw-timing-dim tw-timing-week">({w.week} wk)</span></td>
                         <td>
                           <span className="tw-timing-count">{w.helped} of {w.count}</span>
                           <span className="tw-timing-bar" aria-hidden="true"><span style={{ width: `${w.count ? (100 * w.helped / w.count) : 0}%` }} /></span>
@@ -142,7 +145,8 @@ export const TimingCheckDialog = ({ UITheme, onClose, symbol, resourceID, token,
           <button type="button" className="tw-timing-secondary" onClick={onClose}>Close</button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }
 

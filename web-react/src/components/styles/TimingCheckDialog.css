@@ -1,7 +1,7 @@
 .tw-timing-cover {
   position: fixed;
   inset: 0;
-  z-index: 3000;
+  z-index: 12000;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -16,6 +16,7 @@
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
   font-size: 14px;
   line-height: 1.5;
+  text-align: left;
 }
 .tw-timing-dark { background: rgb(30, 27, 42); color: #ececf1; border: 1px solid #3a3550; }
 .tw-timing-light { background: #fff; color: #1d1d1f; border: 1px solid #ccc; }
@@ -52,3 +53,12 @@
 .tw-timing-check { color: #2fa65a; font-weight: 800; }
 .tw-timing-foot { font-size: 12px; opacity: 0.75; }
 .tw-timing-actions { display: flex; justify-content: flex-end; gap: 10px; padding: 10px 18px 14px; border-top: 1px solid rgba(128, 128, 128, 0.25); }
+/* Phones: the table fits the width (no sideways scroll for Worst year and Steady). */
+@media (max-width: 560px) {
+  .tw-timing-body { padding: 4px 12px 10px; }
+  .tw-timing-table { font-size: 12px; }
+  .tw-timing-table th, .tw-timing-table td { padding: 5px 4px; }
+  .tw-timing-table th { font-size: 11px; white-space: normal; }
+  .tw-timing-bar, .tw-timing-week { display: none; }
+  .tw-timing-count { min-width: 0; }
+}
