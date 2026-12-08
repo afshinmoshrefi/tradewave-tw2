@@ -72,7 +72,7 @@ Click the leftmost portfolio icon to add a wave to your portfolio. This allows y
 The **Analysis** menu in the bar chart toolbar holds tools that work on the loaded pattern or symbol:
 
 - **Explain This Pattern** writes a short plain-English article about the loaded pattern: how often it worked, the middle and average result, the worst year and the deepest dip inside the window. You can copy or download it.
-- **Timing Check** is for when you already plan to buy or sell the loaded symbol in the next few weeks. For each coming week, it shows how often waiting beat acting today in past years, with the typical result and the worst year. See [Timing Check: Sell Now or Wait?](/learn/timing-check-sell-now-or-wait.html).
+- **Timing Check** is for when you already plan to buy or sell the loaded symbol in the next few weeks. For each coming week, it shows how often waiting beat acting today in past years, with the median year and the worst year. See [Timing Check: Sell Now or Wait?](/learn/timing-check-sell-now-or-wait.html).
 - **Ask a Question** tests a market belief, for example "When SPY was down in November, what did SPY do in December?"
 - **Compare Symbols**, **Compare Date Ranges**, **Buy & Hold**, **Buy & Hold Across Time** and **Exclude Current Range** compare the loaded window with other symbols, other dates, or the full year.
 

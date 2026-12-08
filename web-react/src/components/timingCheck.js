@@ -103,14 +103,14 @@ export const steadyRuleText = (body) => {
   const halves = last && last.older?.first
     ? ` the older half (${last.older.first} to ${last.older.last}) and the newer half (${last.newer.first} to ${last.newer.last})`
     : ' both halves of the years'
-  return `Steady means waiting helped in at least 2 of 3 years, in${halves}, and the typical result also helped.`
+  return `Steady means waiting helped in at least 2 of 3 years, in${halves}, and the median year also helped.`
 }
 
 export const timingCsvRows = (body, amount) => {
   const money = parseAmount(amount)
-  const header = ['Wait until', 'Weeks', 'Years waiting helped', 'Years', 'Typical result for you', 'Average result for you',
+  const header = ['Wait until', 'Weeks', 'Years waiting helped', 'Years', 'Median year for you', 'Average result for you',
     'Worst year', 'Worst result for you', 'Older half helped', 'Newer half helped', 'Steady',
-    ...(money ? ['Typical result on amount', 'Worst result on amount'] : [])]
+    ...(money ? ['Median on amount', 'Worst result on amount'] : [])]
   const rows = (body.weeks || []).map(w => [w.date, w.week, w.helped, w.count, signedPct(w.median_effect),
     signedPct(w.average_effect), w.worst_year, signedPct(w.worst_effect),
     `${w.older.helped} of ${w.older.count}`, `${w.newer.helped} of ${w.newer.count}`, w.consistent ? 'Yes' : 'No',

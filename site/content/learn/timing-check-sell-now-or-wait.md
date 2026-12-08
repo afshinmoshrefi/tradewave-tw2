@@ -1,7 +1,7 @@
 ---
 title: "Timing Check: Sell Now or Wait?"
 slug: "timing-check-sell-now-or-wait"
-summary: "Already planning to buy or sell? Timing Check shows, week by week, how often waiting a few weeks beat acting today in past years, with the typical result and the worst year. Learn how to run it, how to read it, and what a Steady week means."
+summary: "Already planning to buy or sell? Timing Check shows, week by week, how often waiting a few weeks beat acting today in past years, with the median year and the worst year. Learn how to run it, how to read it, and what a Steady week means."
 date: "2026-12-08"
 author: "TradeWave Research"
 reading_minutes: 4
@@ -10,9 +10,9 @@ tags: ['timing-check', 'wave-viewer', 'platform', 'analysis-tools']
 related: ['using-the-wave-viewer', 'median-vs-average-return', 'how-many-years-of-data-seasonal-backtest', 'when-to-exit-a-seasonal-trade']
 faq:
   - q: "What does Timing Check do?"
-    a: "For a buy or sell you already plan to make within 4, 8, 13 or 26 weeks, it checks every coming week against acting today. For each week it shows in how many past years waiting helped, the typical result (half of the years did better, half did worse) and the worst result."
+    a: "For a buy or sell you already plan to make within 4, 8, 13 or 26 weeks, it checks every coming week against acting today. For each week it shows in how many past years waiting helped, the median year (half of the years did better, half did worse) and the worst result."
   - q: "What does Steady mean in Timing Check?"
-    a: "A week is Steady only when waiting helped in at least 2 of 3 years, it helped in both the older half and the newer half of the years, and the typical result also helped."
+    a: "A week is Steady only when waiting helped in at least 2 of 3 years, it helped in both the older half and the newer half of the years, and the median year also helped."
   - q: "What if no week is Steady?"
     a: "Then timing has not mattered much for that symbol in that period, and you can act on your own schedule. That is a normal and useful answer."
   - q: "Is Timing Check a trading signal?"
@@ -23,7 +23,7 @@ faq:
 
 - Timing Check is for a buy or sell you **already plan** to make, for example to raise cash, rebalance, take a gain, or put new money to work.
 - It answers one question: **in past years, did waiting a few weeks turn out better than acting today?**
-- For each coming week you see how often waiting helped, the typical result and the worst year.
+- For each coming week you see how often waiting helped, the median year and the worst year.
 - A week is marked **Steady** only when the history is strong and consistent. If no week is Steady, timing has not mattered much.
 - It never picks one "best" week, and it is not a forecast.
 
@@ -51,13 +51,13 @@ Each row is one coming week. The window always starts today.
 |---|---|
 | Wait until | The date of that week. |
 | Waiting helped | In how many past years waiting until that date beat acting today. |
-| Typical result | Half of the past years did better than this and half did worse (the median), from your side. |
+| Median year | Half of the past years did better than this and half did worse (the median), from your side. |
 | Worst year | The worst result from your side, and the year it happened. |
 | Steady | A check mark when the week passes all three Steady rules. |
 
 **Plus always means waiting helped you.** For a sell, a plus means the price was higher later, so you would have received more. For a buy, a plus means the price was lower later, so you would have paid less.
 
-If you typed an amount, two more columns show the typical and worst results in dollars.
+If you typed an amount, two more columns show the median and worst results in dollars.
 
 ## What Steady Means
 
@@ -65,7 +65,7 @@ A week is marked **Steady** only when all three are true:
 
 1. Waiting helped in **at least 2 of 3 years**.
 2. It helped in **both the older half and the newer half** of the years. A pattern that worked only long ago, or only recently, is not Steady.
-3. The **typical result** also helped, so a few big years cannot carry a weak record.
+3. The **median year** also helped, so a few big years cannot carry a weak record.
 
 With fewer than 8 completed years, Timing Check says there are too few years to judge.
 
