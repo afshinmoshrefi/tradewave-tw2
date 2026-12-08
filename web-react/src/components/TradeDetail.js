@@ -6,7 +6,7 @@ import { UserContext } from './UserContext'
 import { incrementDate } from './Common'
 
 import PatternTable from './PatternTable'
-import { patternStatsRows, patternDetailRows } from './patternStatsRows'
+import { patternStatsRows, patternDetailRows, avgGainTip } from './patternStatsRows'
 import useStockLastPrice from './useStockLastPrice'
 import { cumulativeReturn } from './Common'
 import { monthsOptionsListS, getTodayDate, appserverURL } from './Common'
@@ -273,7 +273,8 @@ const TradeDetail = (props) => {
                 ["Percent Profitable", trData['Percent Profitable']],
                 ["Biggest Winner", biggest_winner + '%'],
                 ["Avg Loss", trData['Avg Loss']],
-                ["Avg Profit", trData['Avg Profit']],
+                ["Avg Profit (Winning Years)", trData['Avg Profit']],
+                ["Avg Profit (All Years)", trData['Avg Profit - All']],
                 ["Median Profit", trData['Median Profit']],
                 ["Std Dev", trData['Std Dev']],
                 ["Cumulative Return", trData['Cumulative Return']],
@@ -513,7 +514,7 @@ const TradeDetail = (props) => {
                             return (
                                 <div className="report-div-row pattern-row" style={{ backgroundColor: tc.panelBg }}>
                                     <div className="report-div pattern-div">
-                                        <PatternTable title="Pattern Stats" rows={stats} tooltips={tradeDetailToolTips} tooltipSW={props.tooltipSW} />
+                                        <PatternTable title="Pattern Stats" rows={stats} valueTips={{ 'Avg Gain': avgGainTip(props.tradeDetailData) }} tooltips={tradeDetailToolTips} tooltipSW={props.tooltipSW} />
                                     </div>
                                     <div className="report-div pattern-div">
                                         <PatternTable title="Pattern Details" rows={details.rows} trendIcon={details.trendIcon} tooltips={tradeDetailToolTips} tooltipSW={props.tooltipSW} lastPriceDate={props.lastPrice[0]} />

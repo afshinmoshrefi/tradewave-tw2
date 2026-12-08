@@ -19,7 +19,7 @@ const valueColor = (label, value, tc) => {
     return Number.isFinite(n) && n < 0 ? 'red' : tc.text
 }
 
-const PatternTable = ({ title, rows, tooltips = {}, tooltipSW, trendIcon = '', lastPriceDate }) => {
+const PatternTable = ({ title, rows, tooltips = {}, valueTips = {}, tooltipSW, trendIcon = '', lastPriceDate }) => {
     const { UITheme } = useContext(UserContext)
     const tc = themeColors(UITheme)
     const [showTrendPopup, SetShowTrendPopup] = useState(false)
@@ -35,10 +35,13 @@ const PatternTable = ({ title, rows, tooltips = {}, tooltipSW, trendIcon = '', l
                 const value = rows[label]
                 const isTrend = label === 'Trend Alignment'
                 const longTip = tooltipSW && tooltips[label] ? tooltips[label] : ''
-                const tip = longTip || (isTrend ? 'Trend vs pattern direction' + (lastPriceDate ? ' as of ' + lastPriceDate : '') : '')
+                // valueTips show on hover even when the long tooltips are off.
+                const valueTip = valueTips[label] || ''
+                const tip = [valueTip, longTip || (isTrend ? 'Trend vs pattern direction' + (lastPriceDate ? ' as of ' + lastPriceDate : '') : '')]
+                    .filter(Boolean).join('\n\n')
                 const rowBg = i % 2 === 0 ? tc.statValueBg : tc.statLabelBg
                 return (
-                    <Tippy key={label} disabled={!tip} placement={isTrend ? 'top' : 'right'} content={<div theme="tw">{tip}</div>}>
+                    <Tippy key={label} disabled={!tip} placement={isTrend ? 'top' : 'right'} content={<div theme="tw" style={{ whiteSpace: 'pre-line' }}>{tip}</div>}>
                         <div className="pattern-table-row" style={{ backgroundColor: rowBg }}>
                             <div className="pattern-table-label" style={cellBorder}>
                                 {label}

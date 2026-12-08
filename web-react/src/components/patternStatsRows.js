@@ -42,6 +42,15 @@ export const lookbackSampleLabel = (stats, { seasonalYears, peSelected, yearRows
     return `${counted} (${setting} selected)`
 }
 
+// Hover text for the Avg Gain value: both averages, labeled (owner 2026-12-08). The cell
+// shows the winning-years average; the tip adds the all-years average.
+export const avgGainTip = (stats) => {
+    const win = stats && stats['Avg Profit']
+    const all = stats && stats['Avg Profit - All']
+    if (!win || !all) return ''
+    return `Winning years: ${win}\nAll years: ${all}`
+}
+
 export const seasonalBias = (direction) => (direction === 'short' ? 'Bearish' : 'Bullish')
 
 export const patternStatsRows = (stats, { seasonalYears, peSelected }) => ({

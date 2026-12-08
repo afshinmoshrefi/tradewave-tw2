@@ -69,3 +69,10 @@ test('a short history shows the years it has, beside the years asked for', () =>
   expect(lookbackSampleLabel({ 'Num Winners': 5, 'Num Losers': 4 }, { seasonalYears: '20', peSelected: 'cons', yearRows: years(2017, 2025) })).toBe('9 Years (20 selected)')
   expect(lookbackSampleLabel({ 'Num Winners': 5, 'Num Losers': 2 }, { seasonalYears: '10', peSelected: 'pe1' })).toBe('7 PE+1 Years (10 selected)')
 })
+
+test('avgGainTip shows both averages, labeled, or nothing when one is missing', () => {
+    const { avgGainTip } = require('./patternStatsRows')
+    expect(avgGainTip({ 'Avg Profit': '2.64%', 'Avg Profit - All': '2.02%' })).toBe('Winning years: 2.64%\nAll years: 2.02%')
+    expect(avgGainTip({ 'Avg Profit': '2.64%' })).toBe('')
+    expect(avgGainTip(null)).toBe('')
+})
