@@ -192,9 +192,19 @@ def register_timing_check(app, *, check_for_token, limiter, chart_data, market_t
 
     app.extensions['tw_timing_check'] = timing_check
 
+    def _service_caller():
+        # The API gateway (MCP / developer API) calls with one shared service login and
+        # rate-limits each customer itself; one shared 10/minute bucket would starve them.
+        try:
+            claims = jwt.decode(request.args.get('token') or '', app.config['SECRET_KEY'],
+                                algorithms=['HS256'], audience='tw2-appserver', issuer='tw2-web')
+        except jwt.InvalidTokenError:
+            return False
+        return bool(claims.get('is_service_account')) and not claims.get('study_grant')
+
     @app.route('/TimingCheck', methods=['GET'])
     @check_for_token
-    @limiter.limit('10/minute')
+    @limiter.limit('10/minute', exempt_when=_service_caller)
     def run_timing_check():
         try:
             args = request.args

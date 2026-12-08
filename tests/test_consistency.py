@@ -36,7 +36,7 @@ def _generated_manifest():
 MANIFEST = _generated_manifest()
 
 _FLAGSHIP = ["find_best_opportunities", "analyze_symbol", "explain_pick",
-             "morning_briefing", "whats_seasonal_now", "compare_opportunities", "basket_scenarios"]
+             "morning_briefing", "whats_seasonal_now", "compare_opportunities", "basket_scenarios", "timing_check"]
 _PRIMITIVES = ["list_markets", "whoami", "describe_tradewave", "list_symbols",
                "get_seasonal_opportunities", "get_symbol_patterns", "get_seasonal_pattern",
                "get_opportunity_chart", "score_opportunities", "get_daily_pick",
@@ -73,7 +73,7 @@ def test_deploy_checklist_uses_current_mcp_and_stripe_inventory():
     checklist = (REPO / "ops" / "API_MCP_DEPLOY_CHECKLIST.md").read_text(
         encoding="utf-8"
     )
-    assert "MCP lists 19 tools (7 flagship + 12 primitives)" in checklist
+    assert "MCP lists 20 tools (8 flagship + 12 primitives)" in checklist
     assert "MCP lists 15 tools" not in checklist
     assert "3 paid API products with their monthly prices (monthly only - no annual)" in checklist
 

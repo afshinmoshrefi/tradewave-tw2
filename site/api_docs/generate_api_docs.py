@@ -3,14 +3,14 @@
 TradeWave API developer-docs generator.
 
 Reads  /home/flask/api/openapi.yaml   (the frozen REST contract)
-Reads  /home/flask/api/MCP_TOOLS.md   (19 MCP tools - 7 flagship + 12 primitives)
+Reads  /home/flask/api/MCP_TOOLS.md   (20 MCP tools - 8 flagship + 12 primitives)
 Reads  /home/flask/apiserver/tiers.py (tier limits - imported directly)
 Writes 7 static HTML files into the same directory as this script:
 
   quickstart.html    - get a key + first call in 5 minutes
   authentication.html - Bearer auth, key creation/rotation, BYOK for MCP
   api-reference.html  - all 13 endpoints, regenerated from openapi.yaml
-  mcp-reference.html  - 19 tools (7 flagship + 12 primitives) + OAuth and BYOK connection paths
+  mcp-reference.html  - 20 tools (8 flagship + 12 primitives) + OAuth and BYOK connection paths
   data-dictionary.html - every field + all 15 live markets defined in plain English
   rate-limits.html    - per-tier limits, headers, error shape, upgrade stub
   changelog.html      - v1 release notes
@@ -1452,7 +1452,7 @@ def build_mcp_reference() -> str:
 """
     body = f"""
 <h1>MCP Reference</h1>
-<p>The TradeWave MCP server exposes 19 tools (7 flagship + 12 primitives) for detected seasonal patterns, ML scoring, chart data, and the published daily-pick record. ChatGPT and Claude authorize a TradeWave account. Other developer clients can use OAuth when compatible or the developer bearer-authentication path. Access follows the account or developer credential used for the connection.</p>
+<p>The TradeWave MCP server exposes 20 tools (8 flagship + 12 primitives) for detected seasonal patterns, ML scoring, chart data, and the published daily-pick record. ChatGPT and Claude authorize a TradeWave account. Other developer clients can use OAuth when compatible or the developer bearer-authentication path. Access follows the account or developer credential used for the connection.</p>
 {preview_banner}
 <div class="callout">
   <p><strong>A research partner, not a black box.</strong> TradeWave supplies seasonal and machine-learning evidence about timing. It is blind to fundamentals, valuation, news, catalysts, macro/rates, analyst views, earnings dates, and the live price. It is designed to pair with the assistant's own web, news, and reasoning tools: TradeWave gives the seasonal/ML edge, the assistant extends it with fundamentals/news/macro, and the two synthesize one view. Every card carries a research hand-off, and the <code class="inline-code">describe_tradewave</code> tool self-documents the method. Tools use progressive disclosure - a one-line decision by default, full receipts / the Trend Chart data on request.</p>
@@ -1546,6 +1546,18 @@ def build_mcp_reference() -> str:
     <p>Studies a hypothetical basket of 1-15 symbols with percentage weights against history: every symbol from one start date over each horizon and the same completed years. Returns the average and middle result, best and worst year, every year's result with each symbol's contribution, and an optional benchmark on the same years. Educational only: it accepts symbols and weights, never holdings, share counts, dollar amounts or cost basis.</p>
     <p><strong>Inputs:</strong> <code class="inline-code">basket</code> (required, e.g. <code class="inline-code">[{{"symbol": "PG", "weight_pct": 60}}, {{"symbol": "NVDA", "weight_pct": 40}}]</code>), <code class="inline-code">end_date</code> or <code class="inline-code">custom_days</code>, <code class="inline-code">horizons</code>, <code class="inline-code">start_date</code>, <code class="inline-code">years</code>, <code class="inline-code">pe_cycle</code>, <code class="inline-code">benchmark</code></p>
     <p><strong>Maps to:</strong> <code class="inline-code">POST /v1/basket-scenarios</code></p>
+  </div>
+</div>
+
+<div class="tool-card">
+  <div class="tool-card-header">
+    <span class="tool-name">timing_check</span>
+    <span class="tier-badge tier-all">All tiers</span>
+  </div>
+  <div class="tool-card-body">
+    <p>For a buy or sell the user already plans within 4, 8, 13 or 26 weeks: for every coming week, in how many completed years waiting beat acting today, with the middle (median) year, the worst year, older and newer half counts, and a Steady flag. A positive effect always means waiting helped the user. Steady = waiting helped in at least 2 of 3 years, in both halves of history, and the median year helped. With no Steady week the verdict is that timing has not mattered much. It never names one best week and never says whether to buy or sell.</p>
+    <p><strong>Inputs:</strong> <code class="inline-code">symbol</code> (required), <code class="inline-code">action</code> (required, <code class="inline-code">buy</code> or <code class="inline-code">sell</code>), <code class="inline-code">weeks</code> (4, 8, 13 or 26), <code class="inline-code">years</code> (10, 15 or 20), <code class="inline-code">market</code></p>
+    <p><strong>Maps to:</strong> <code class="inline-code">GET /v1/timing-check</code></p>
   </div>
 </div>
 
@@ -1739,10 +1751,10 @@ def build_mcp_reference() -> str:
 """
     return page(
         title="MCP Reference",
-        description="TradeWave MCP server - 19 tools (7 flagship + 12 primitives) for AI assistants, plus connection instructions for ChatGPT, Claude.ai, Claude Desktop, and Cursor.",
+        description="TradeWave MCP server - 20 tools (8 flagship + 12 primitives) for AI assistants, plus connection instructions for ChatGPT, Claude.ai, Claude Desktop, and Cursor.",
         active_href="mcp-reference.html",
         hero_title="MCP Reference",
-        hero_sub="19 tools for AI assistants (7 flagship + 12 primitives) - sign in from ChatGPT or Claude, or connect with your own API key.",
+        hero_sub="20 tools for AI assistants (8 flagship + 12 primitives) - sign in from ChatGPT or Claude, or connect with your own API key.",
         body=body,
     )
 

@@ -25,7 +25,7 @@ pytestmark = pytest.mark.unit
 def test_all_public_tools_have_async_boundaries():
     tool_names = (
         "find_best_opportunities", "analyze_symbol", "explain_pick", "morning_briefing",
-        "whats_seasonal_now", "compare_opportunities", "basket_scenarios", "list_markets", "whoami",
+        "whats_seasonal_now", "compare_opportunities", "basket_scenarios", "timing_check", "list_markets", "whoami",
         "describe_tradewave", "list_symbols", "get_seasonal_opportunities",
         "get_symbol_patterns", "get_seasonal_pattern", "get_opportunity_chart",
         "score_opportunities", "get_daily_pick", "get_pick_track_record",

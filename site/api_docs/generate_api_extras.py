@@ -62,7 +62,7 @@ _SCORE_BODY = {
 # We never import server.py (it pulls in fastmcp + the full server runtime); we read it as text
 # and walk the AST, so this generator stays a pure, dependency-light build step. For every
 # @mcp.tool-decorated function we take the def name and its description= kwarg (an implicitly
-# concatenated string literal). Source order is preserved (server.py defines the 7 flagships
+# concatenated string literal). Source order is preserved (server.py defines the 8 flagships
 # first, then the 11 primitives), so the manifest cannot drift from the live tool surface.
 
 # Sentence terminators followed by whitespace + the start of a new sentence. We require the next
@@ -169,7 +169,7 @@ def _derive_mcp_tools() -> list[tuple[str, str]]:
     return tools
 
 
-# Derived once at import; 19 tools = 7 flagship + 12 primitives, in server.py source order.
+# Derived once at import; 20 tools = 8 flagship + 12 primitives, in server.py source order.
 _MCP_TOOLS = _derive_mcp_tools()
 
 

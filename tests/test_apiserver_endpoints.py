@@ -1673,3 +1673,79 @@ def test_chart_years_accept_max_for_all_history():
         routes._clean_chart_args("2026-01-01", "365", "151")
     with pytest.raises(ValueError):
         routes._clean_chart_args("2026-01-01", "365", "lots")
+
+
+# ---- Timing Check (2026-12-08) -------------------------------------------------------------
+
+def _timing_body(verdict="consistent"):
+    week = {"week": 1, "date": "2026-07-08", "count": 20, "helped": 15,
+            "older": {"count": 10, "helped": 7, "first": 2006, "last": 2015},
+            "newer": {"count": 10, "helped": 8, "first": 2016, "last": 2025},
+            "median_change": 2.0, "average_change": 1.5, "median_effect": 2.0,
+            "average_effect": 1.5, "worst_year": 2014, "worst_change": -6.0,
+            "worst_effect": -6.0, "consistent": verdict == "consistent"}
+    return {"symbol": "HD", "resource_id": "2", "action": "sell", "start": "2026-07-01",
+            "horizon_weeks": 4, "years": 20, "sample_years": 20, "first_year": 2006,
+            "last_year": 2025, "weeks": [week], "verdict": verdict,
+            "consistent_weeks": [1] if verdict == "consistent" else [],
+            "rule": {}, "access": {"mode": "plan", "free_checks_left": None}}
+
+
+def test_timing_check_passes_the_engine_answer_and_drops_access(client, monkeypatch):
+    from apiserver import appserver_client as ac
+    calls = []
+    _mock_card_chain(monkeypatch)
+    monkeypatch.setattr(ac, "resolve_market_for_symbol", lambda sym, scope: ["2"])
+    monkeypatch.setattr(ac, "get", lambda path, params=None: calls.append((path, params)) or _timing_body())
+    response = client.get("/v1/timing-check?symbol=hd&action=sell&weeks=4", headers=_hdr())
+    assert response.status_code == 200, response.get_json()
+    body = response.get_json()
+    assert calls == [("/TimingCheck", {"resourceID": "2", "symbol": "HD", "action": "sell",
+                                       "weeks": "4", "years": "20"})]
+    assert "access" not in body and "resource_id" not in body
+    assert body["market"] == {"id": "2", "name": "S&P 500 STOCKS"}
+    assert body["steady_weeks"] == [1] and body["weeks"][0]["worst_year"] == 2014
+    assert body["summary"][0] == "Selling HD: waiting helped in a steady way for 1 of 1 weeks."
+    assert "Jul 8" in body["summary"][1] and body["disclaimer"]
+
+
+def test_timing_check_none_verdict_summary(client, monkeypatch):
+    from apiserver import appserver_client as ac
+    _mock_card_chain(monkeypatch)
+    monkeypatch.setattr(ac, "resolve_market_for_symbol", lambda sym, scope: ["2"])
+    monkeypatch.setattr(ac, "get", lambda path, params=None: _timing_body("none"))
+    body = client.get("/v1/timing-check?symbol=HD&action=sell&weeks=4", headers=_hdr()).get_json()
+    assert body["summary"][0] == "Selling HD: timing has not mattered much in the next 4 weeks."
+
+
+@pytest.mark.parametrize("query", ["symbol=HD", "symbol=HD&action=hold", "action=sell",
+                                   "symbol=HD&action=sell&weeks=5", "symbol=HD&action=sell&years=30"])
+def test_timing_check_bad_input_never_calls_the_engine(client, monkeypatch, query):
+    from apiserver import appserver_client as ac
+    _mock_card_chain(monkeypatch)
+    monkeypatch.setattr(ac, "get", lambda *a, **k: pytest.fail("engine called"))
+    assert client.get("/v1/timing-check?" + query, headers=_hdr()).status_code == 400
+
+
+def test_timing_check_out_of_scope_market_is_403(client, monkeypatch):
+    from apiserver import appserver_client as ac
+    _mock_card_chain(monkeypatch)
+    monkeypatch.setattr(ac, "get", lambda *a, **k: pytest.fail("engine called"))
+    response = client.get("/v1/timing-check?symbol=GC&action=sell&market=7", headers=_hdr())
+    assert response.status_code == 403
+
+
+@pytest.mark.parametrize("status, code", [(422, 404), (500, 503), (None, 503)])
+def test_timing_check_upstream_errors(client, monkeypatch, status, code):
+    import requests
+    from apiserver import appserver_client as ac
+    _mock_card_chain(monkeypatch)
+    monkeypatch.setattr(ac, "resolve_market_for_symbol", lambda sym, scope: ["2"])
+
+    def boom(*a, **k):
+        err = requests.HTTPError("x")
+        if status:
+            err.status_code = status
+        raise err
+    monkeypatch.setattr(ac, "get", boom)
+    assert client.get("/v1/timing-check?symbol=HD&action=buy", headers=_hdr()).status_code == code

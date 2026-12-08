@@ -1717,6 +1717,53 @@ async def basket_scenarios(
     )
 
 
+@mcp.tool(
+    description=(
+        "Timing Check: for a buy or sell the user ALREADY plans to make within the next 4, 8, 13 "
+        "or 26 weeks, did waiting until a later week beat acting today in past years? REACH FOR "
+        "THIS when the user asks 'sell now or wait?', 'should I wait a few weeks to buy SPY?', "
+        "'I need to raise cash from HD by February - does the timing matter?', or 'is now a good "
+        "time to sell X' about a decision already made. Returns, for every coming week (every 2 "
+        "weeks for 26), in how many completed years waiting helped, the engine's middle (median) "
+        "and worst year with its year, older/newer half counts, a Steady flag, a verdict "
+        "(consistent | none = 'timing has not mattered much' | few_years), and summary lines. A "
+        "positive effect always means waiting helped the user (higher sale price, lower purchase "
+        "price). Steady = helped in >= 2 of 3 years, in both halves of history, and the median "
+        "year helped. Present the verdict first, then the Steady weeks WITH their worst year; "
+        "never name one 'best week' and never tell the user whether to buy or sell at all. "
+        "'When is the best seasonal window to buy X' is NOT this tool (use analyze_symbol). "
+        "History only, not a forecast."
+    )
+)
+@_tool_errors
+async def timing_check(
+    symbol: Annotated[str, Field(description="Ticker the user plans to buy or sell, e.g. 'HD'.")],
+    action: Annotated[Literal["buy", "sell"], Field(description="'sell' or 'buy'.")],
+    weeks: Annotated[Optional[Literal[4, 8, 13, 26]], Field(description=(
+        "Time limit for the planned trade in weeks: 4, 8, 13 or 26 (default 13). Map 'a month' "
+        "to 4, '2 months' to 8, 'a quarter' to 13, 'six months' to 26."))] = None,
+    years: Annotated[Optional[Literal[10, 15, 20]], Field(description=(
+        "Completed years of history: 10, 15 or 20 (default 20)."))] = None,
+    market: Annotated[Optional[str], Field(description=(
+        "Optional market id from list_markets; resolved from the symbol when omitted."))] = None,
+    ctx: Optional[Context] = None,
+) -> str:
+    _bind_request_key(ctx)
+    params: dict[str, Any] = {"symbol": symbol, "action": action}
+    for key, value in (("weeks", weeks), ("years", years), ("market", market)):
+        if value is not None:
+            params[key] = value
+    data = await _get("/timing-check", params)
+    return _lead(
+        f"Timing Check for a planned {action} of {str(symbol).upper()} - lead with the summary "
+        "lines (the verdict), then each Steady week with its worst year. If the verdict is "
+        "'none', say timing has not mattered much historically, which is a useful answer. Do "
+        "not name a single best week and do not direct the user to trade:",
+        data,
+        handoff=True,
+    )
+
+
 # ===========================================================================
 # LOW-LEVEL PRIMITIVES - prefer the flagships above unless you need an exact slice.
 # ===========================================================================

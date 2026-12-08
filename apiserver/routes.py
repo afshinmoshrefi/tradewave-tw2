@@ -1956,6 +1956,108 @@ def basket_scenarios():
     })
 
 
+_TIMING_ACTIONS = ("buy", "sell")
+_TIMING_WEEKS = (4, 8, 13, 26)
+_TIMING_YEARS = (10, 15, 20)
+_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def _timing_summary(body):
+    """Plain summary lines from the appserver's own Timing Check verdict and counts."""
+    def day(iso):
+        d = datetime.date.fromisoformat(iso)
+        return "%s %d" % (_MONTHS[d.month - 1], d.day)
+    sym, horizon = body["symbol"], body["horizon_weeks"]
+    doing = "Buying" if body["action"] == "buy" else "Selling"
+    acting = "buying" if body["action"] == "buy" else "selling"
+    weeks = body.get("weeks") or []
+    steady = [w for w in weeks if w.get("consistent")]
+    if body["verdict"] == "few_years":
+        return ["%s %s: too few completed years (%s) to judge timing." % (doing, sym, body["sample_years"])]
+    if body["verdict"] == "none":
+        return ["%s %s: timing has not mattered much in the next %d weeks." % (doing, sym, horizon),
+                "In %s years (%s to %s), no week beat %s today in a steady way."
+                % (body["sample_years"], body["first_year"], body["last_year"], acting)]
+    lines = ["%s %s: waiting helped in a steady way for %d of %d weeks." % (doing, sym, len(steady), len(weeks))]
+    lines += ["Steady: wait until %s - waiting helped in %d of %d years; middle year %+.2f%%, worst year %+.2f%% (%s)."
+              % (day(w["date"]), w["helped"], w["count"], w["median_effect"], w["worst_effect"], w["worst_year"])
+              for w in steady]
+    return lines
+
+
+@v1.get("/timing-check")
+@require_api_key
+def timing_check():
+    """Timing Check (2026-12-08): for a buy or sell the user ALREADY plans within 4/8/13/26
+    weeks, how often did waiting until each coming week beat acting today in past years?
+    Every return/median is the appserver engine's (GET /TimingCheck); this route only
+    validates, scopes, and drops internal access fields. Query: symbol, action=buy|sell,
+    weeks=4|8|13|26 (default 13), years=10|15|20 (default 20), market (optional)."""
+    symbol = str(request.args.get("symbol") or "").strip().upper()
+    action = str(request.args.get("action") or "").strip().lower()
+    if not _SYMBOL_RE.fullmatch(symbol):
+        return _err("invalid_request", "query param 'symbol' is required (a ticker such as HD)", 400)
+    if action not in _TIMING_ACTIONS:
+        return _err("invalid_request", "query param 'action' must be 'buy' or 'sell'", 400)
+    try:
+        weeks = int(request.args.get("weeks", 13))
+        years = int(request.args.get("years", 20))
+    except ValueError:
+        return _err("invalid_request", "'weeks' and 'years' must be whole numbers", 400)
+    if weeks not in _TIMING_WEEKS:
+        return _err("invalid_request", "'weeks' must be 4, 8, 13 or 26", 400)
+    if years not in _TIMING_YEARS:
+        return _err("invalid_request", "'years' must be 10, 15 or 20", 400)
+    r = _demo_guard_symbol(symbol)
+    if r:
+        return r
+    market = request.args.get("market")
+    if market:
+        market, m_err = _market_arg(str(market))
+        if m_err:
+            return m_err
+    else:
+        market = _resolve_symbol_market(symbol, None)
+    if not market:
+        return _err("not_found", "symbol '%s' not found in any of your in-scope markets" % symbol, 404)
+    scope_err = _require_scope(market)
+    if scope_err:
+        return scope_err
+    try:
+        body = appserver_client.get("/TimingCheck", params={
+            "resourceID": market, "symbol": symbol, "action": action,
+            "weeks": str(weeks), "years": str(years)})
+    except requests.RequestException as e:
+        status = getattr(e, "status_code", None)
+        log.warning("timing-check upstream failed for %s/%s: %s", market, symbol, e)
+        if status == 422:
+            return _err("not_found", "not enough history for '%s'" % symbol, 404)
+        if status == 403:
+            return _err("forbidden", "Timing Check is not available for '%s'" % symbol, 403)
+        return _err("upstream_unavailable", "Timing Check temporarily unavailable - retry shortly", 503)
+    if not isinstance(body, dict) or not isinstance(body.get("weeks"), list) or not body.get("verdict"):
+        return _err("upstream_unavailable", "Timing Check temporarily unavailable - retry shortly", 503)
+    keep = ("week", "date", "count", "helped", "older", "newer", "median_change", "average_change",
+            "median_effect", "average_effect", "worst_year", "worst_change", "worst_effect", "consistent")
+    out = {
+        "symbol": body["symbol"], "action": body["action"],
+        "market": {"id": str(market), "name": appserver_client.market_name_map().get(str(market))},
+        "start": body["start"], "horizon_weeks": body["horizon_weeks"], "years": body["years"],
+        "sample_years": body["sample_years"], "first_year": body["first_year"],
+        "last_year": body["last_year"],
+        "weeks": [{k: w.get(k) for k in keep} for w in body["weeks"]],
+        "verdict": body["verdict"], "steady_weeks": body.get("consistent_weeks", []),
+        "steady_rule": ("waiting helped in at least 2 of 3 completed years, in more than half of "
+                        "both the older and the newer half of the years, and the middle (median) "
+                        "year also helped; fewer than 8 years = too few to judge"),
+        "effect_sign": "positive effect = waiting helped (a higher sale price, or a lower purchase price)",
+    }
+    out["summary"] = _timing_summary(out)
+    out["disclaimer"] = cards.DISCLAIMER
+    out["as_of"] = _today()
+    return jsonify(out)
+
+
 @v1.get("/patterns/<market_id>/<symbol>")
 @require_api_key
 def pattern(market_id, symbol):

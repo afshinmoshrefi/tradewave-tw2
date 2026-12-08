@@ -426,6 +426,30 @@ paths:
         "200": { description: "OK - settings, basket[], horizons[]" }
         "400": { description: "invalid request" }
         "503": { description: "evidence temporarily unavailable - retry" }
+  /timing-check:
+    get:
+      tags: [patterns]
+      summary: Timing Check - did waiting a few weeks help a planned buy or sell?
+      description: >
+        For a buy or sell the user already plans within 4, 8, 13 or 26 weeks: for every
+        coming week (every 2 weeks for 26), in how many completed years waiting until that
+        week beat acting today, the engine's median and worst year (effect > 0 = waiting
+        helped the user: a higher sale price or a lower purchase price), older/newer half
+        counts, a Steady flag (helped in >= 2 of 3 years, in both halves, and the median year
+        helped), verdict consistent | none | few_years, and summary lines. History only;
+        never names one best week.
+      parameters:
+        - { name: symbol, in: query, required: true, schema: { type: string } }
+        - { name: action, in: query, required: true, schema: { type: string, enum: [buy, sell] } }
+        - { name: weeks, in: query, schema: { type: integer, enum: [4, 8, 13, 26], default: 13 } }
+        - { name: years, in: query, schema: { type: integer, enum: [10, 15, 20], default: 20 } }
+        - { name: market, in: query, schema: { type: string }, description: "resolved from the symbol when omitted" }
+      responses:
+        "200": { description: "OK - weeks[], verdict, steady_weeks, summary" }
+        "400": { description: "invalid request" }
+        "403": { description: "market not in plan scope" }
+        "404": { description: "symbol not found or not enough history" }
+        "503": { description: "temporarily unavailable - retry" }
   /daily-pick:
     get:
       tags: [daily-pick]

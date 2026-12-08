@@ -7,9 +7,9 @@ REST mirror: the model reaches for a small set of FLAGSHIP tools that each retur
 ready, evidence-backed answer, and falls back to the low-level primitives only when
 it needs one exact slice.
 
-**Inventory: 19 tools - 7 flagship + 12 primitives.** Flagship:
+**Inventory: 20 tools - 8 flagship + 12 primitives.** Flagship:
 `find_best_opportunities`, `analyze_symbol`, `explain_pick`, `morning_briefing`,
-`whats_seasonal_now`, `compare_opportunities`, `basket_scenarios`. Primitives: `list_markets`, `whoami`, `describe_tradewave`,
+`whats_seasonal_now`, `compare_opportunities`, `basket_scenarios`, `timing_check`. Primitives: `list_markets`, `whoami`, `describe_tradewave`,
 `list_symbols`, `get_seasonal_opportunities`, `get_symbol_patterns`,
 `get_seasonal_pattern`, `get_opportunity_chart`, `score_opportunities`,
 `get_daily_pick`, `get_pick_track_record`, `my_affiliate_program`. (There is NO `get_opportunity_for_symbol`;
@@ -83,6 +83,7 @@ pick's ML is free/unmetered (it is the teaser). Responses include `ml_remaining_
 | `whats_seasonal_now` | `markets?`, `min_win_rate?`, `view?` (full\|decision\|table; default `decision`), `chart_style?` (`publication` default or explicit `wave_viewer`) | setups entering their window in the next 14 calendar days, as ranked PatternCards (weekly digest) | `GET /v1/scan` with `window="now"` | all |
 | `compare_opportunities` | `symbols[]` (2-10), `market?`, `view?` (full\|decision\|table; default `decision`); same-window mode: `entry_date` + `days_out` or `period`, `years?`, `pe_cycle?`, `direction?` | Without a window: N symbols deep-dived side-by-side (each its own best setup that has not passed yet). With a window: every symbol on ONE shared setup and the SAME completed years (the app's Symbol Comparison): average, typical, profitable years, best/worst year, average MFE/MAE, deepest drop, Sharpe, cumulative, same-years buy-and-hold benchmark, yearly results, and deterministic findings (tied leaders named; a newer symbol's shorter history explained) | N x `GET /v1/analyze/{symbol}`, or `GET /v1/compare` | all (ML metered daily) |
 | `basket_scenarios` | `basket[]` (1-15 of `{symbol, weight_pct, market?, direction?}`), `end_date?` or `custom_days?`, `horizons?` (30\|60\|90\|eoy\|custom), `start_date?`, `years?`, `pe_cycle?`, `benchmark?` | a HYPOTHETICAL weighted basket measured from one start date over each horizon and the same completed years (the app's Portfolio Scenarios math, in percentages): average/middle result, best/worst year, years up/down, yearly results with each symbol's contribution, optional benchmark on the same years, summary lines. Educational-only: weights only - never holdings, share counts, dollars, cost basis or P&L | `POST /v1/basket-scenarios` | all |
+| `timing_check` | `symbol`, `action` (buy\|sell), `weeks?` (4\|8\|13\|26, default 13), `years?` (10\|15\|20, default 20), `market?` | for a buy or sell the user ALREADY plans: per coming week (every 2 weeks for 26), in how many completed years waiting beat acting today, the engine's median and worst year (effect > 0 = waiting helped the user), older/newer half counts, Steady flag (>= 2 of 3 years, both halves, median helps), verdict consistent\|none\|few_years, summary lines. Never names one best week; never says whether to trade | `GET /v1/timing-check` | all |
 
 - `find_best_opportunities` is THE "what should I trade right now" entry point; the
   description is opinionated so the model reaches for it on "find me / what's good /

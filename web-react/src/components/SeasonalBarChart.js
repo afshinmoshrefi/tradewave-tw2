@@ -3510,7 +3510,9 @@ const SeasonalBarChart = (props) => {
                 Rendered even when props.symbol === '' so there's always somewhere to type a ticker
                 (on desktop the toolbar box is now hidden). */}
             {!rdd.isMobile &&
-              <span className="tw-toolbar-control" style={{ position: 'relative', display: 'flex', alignItems: 'center', marginRight: '6px' }} onFocus={handleSymbolFocus} onBlur={handleSymbolBlur}>
+              // Nothing loaded: Save, Remind and Best Waves are hidden, so the Ticker is the
+              // first control. Keep it off the toolbar's left edge (owner 2026-12-08).
+              <span className="tw-toolbar-control" style={{ position: 'relative', display: 'flex', alignItems: 'center', marginRight: '6px', ...(props.seasonalBarChartData.length === 0 ? { marginLeft: '12px' } : {}) }} onFocus={handleSymbolFocus} onBlur={handleSymbolBlur}>
                 {toolbarTitle('Ticker')}
                 <TextBox securityTypeList2={props.securityTypeList2} selectedSecurity={props.selectedSecurity} tooltipContent={!showToolbarTitles && props.tooltipSW ? 'b,Ticker Symbol to analyze.  Ticker must be a part of current securities group' : ''} text={props.symbol} width={barchartControlTickerWidth} tbBlur={handleBlur} tbEnter={handleEnter} name="symbol" syncNonce={symbolBoxSyncNonce} qparams={props.qparams} />
                 {watchlistDropdownOpen && props.defaultWatchlistItems && props.defaultWatchlistItems.length > 0 &&

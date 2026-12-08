@@ -41,6 +41,7 @@ export const PHONE_HELP = Object.freeze({
       'Tap the down triangle at the top to change the start date, ticker, days, years or cycle.',
       'Swipe left for the Trend Chart, Pattern Stats and more.',
       'The dots under the chart show which page you are on. Tap a dot to jump to that page.',
+      'Already planning to buy or sell this symbol in the next few weeks? Ask Tara, for example: "I plan to sell HD within 8 weeks. Sell now or wait?" Tara runs a Timing Check: for each coming week, how often waiting beat acting today in past years.',
     ],
   },
   seasonal_chart: {
