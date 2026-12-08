@@ -3482,7 +3482,7 @@ const SeasonalBarChart = (props) => {
             box stay until the measured slack leaves under 3px per side (bwWide); only then
             drop to the compact undecorated label. */}
         {!rdd.isMobile && oppBySymbolOptions.length > 0 &&
-          <div ref={bwWrapRef} className="tw-toolbar-control tw-toolbar-waves" style={{ paddingLeft: '2px', paddingRight: '6px', flex: showToolbarTitles ? '0 0 120px' : '1 1 0', minWidth: showToolbarTitles ? '120px' : 0, display: 'flex', justifyContent: 'center' }}>
+          <div ref={bwWrapRef} className="tw-toolbar-control tw-toolbar-waves tw-toolbar-grow" style={{ paddingLeft: '2px', paddingRight: '6px', flex: showToolbarTitles ? '0 0 120px' : '1 1 0', minWidth: showToolbarTitles ? '120px' : 0, display: 'flex', justifyContent: 'center' }}>
           {toolbarTitle('Best waves')}
           <SelectBox
             optionList={showToolbarTitles ? [{ ...oppBySymbolOptions[0], label: 'Best Waves' }, ...oppBySymbolOptions.slice(1)] : (bwWide ? [{ ...oppBySymbolOptions[0], label: '── Best Waves ──' }, ...oppBySymbolOptions.slice(1)] : oppBySymbolOptions)}
@@ -3512,7 +3512,7 @@ const SeasonalBarChart = (props) => {
             {!rdd.isMobile &&
               // Nothing loaded: Save, Remind and Best Waves are hidden, so the Ticker is the
               // first control. Keep it off the toolbar's left edge (owner 2026-12-08).
-              <span className="tw-toolbar-control" style={{ position: 'relative', display: 'flex', alignItems: 'center', marginRight: '6px', ...(props.seasonalBarChartData.length === 0 ? { marginLeft: '12px' } : {}) }} onFocus={handleSymbolFocus} onBlur={handleSymbolBlur}>
+              <span className="tw-toolbar-control tw-toolbar-grow" style={{ position: 'relative', display: 'flex', alignItems: 'center', marginRight: '6px', ...(props.seasonalBarChartData.length === 0 ? { marginLeft: '12px' } : {}) }} onFocus={handleSymbolFocus} onBlur={handleSymbolBlur}>
                 {toolbarTitle('Ticker')}
                 <TextBox securityTypeList2={props.securityTypeList2} selectedSecurity={props.selectedSecurity} tooltipContent={!showToolbarTitles && props.tooltipSW ? 'b,Ticker Symbol to analyze.  Ticker must be a part of current securities group' : ''} text={props.symbol} width={barchartControlTickerWidth} tbBlur={handleBlur} tbEnter={handleEnter} name="symbol" syncNonce={symbolBoxSyncNonce} qparams={props.qparams} />
                 {watchlistDropdownOpen && props.defaultWatchlistItems && props.defaultWatchlistItems.length > 0 &&
@@ -3532,7 +3532,7 @@ const SeasonalBarChart = (props) => {
                   {props.tooltipSW ? 'Date Range for the Wave strategy' : ''}
                 </div>
               }>
-                <span className="tw-toolbar-control">
+                <span className="tw-toolbar-control tw-toolbar-grow">
                   {toolbarTitle('Date range')}
                   <span className={rdd.isMobile ? 'tw-wave-date-range tw-wave-date-range--mobile' : 'tw-wave-date-range'} style={{ fontWeight: 'bold', marginTop: '1px', border: '1px solid ' + tc.border, paddingLeft: '4px', paddingRight: '4px', marginRight: '5px', whiteSpace: 'nowrap', visibility: props.symbol !== '' ? 'visible' : 'hidden', width: '16ch', textAlign: 'center', boxSizing: 'border-box', display: 'inline-block' }}>{dateStartDisp} to {dateEndDisp}</span>
                 </span>
@@ -3659,7 +3659,7 @@ const SeasonalBarChart = (props) => {
             }
           </div>
 
-          <div className='barchart-controls-div tw-toolbar-control' style={StyleDaysOut}>
+          <div className='barchart-controls-div tw-toolbar-control tw-toolbar-grow' style={StyleDaysOut}>
             {toolbarTitle('Days hold')}
             <SelectBox tooltipContent={!showToolbarTitles && props.tooltipSW ? 'b,Wave Viewer Control: Select number of days for the date range. Changes the end date while keeping the start date fixed' : ''} optionList={daysOutList} value={props.daysOut} suffix=" days" name="daysout" ariaLabel="Days hold" compactLabel={compactToolbarControls ? true : undefined} suppressNativeTitle={showToolbarTitles} sbChanged={selectboxChanged} />
           </div>
@@ -3674,16 +3674,16 @@ const SeasonalBarChart = (props) => {
 
 
 
-          <div className='barchart-controls-div tw-toolbar-control' style={StyleSeasonalYears}>
+          <div className='barchart-controls-div tw-toolbar-control tw-toolbar-grow' style={StyleSeasonalYears}>
             {toolbarTitle('Years analyzed')}
             <SelectBox tooltipContent={!showToolbarTitles && props.tooltipSW ? 'b,Select how many matching years to include: if Cycle Filter is Consecutive, “10 years” means the last 10 calendar years; if Cycle Filter is PE/PE+1/PE+2/PE+3, “10 years” means the most recent 10 years in that cycle category (for example, the last 10 PE+2 years).' : ''} optionList={includeSelectedWindowOption(seasonalYearsList, props.seasonalYears, 999)} value={props.seasonalYears} suffix=" years" name="years" ariaLabel="Years" compactLabel={compactToolbarControls ? true : undefined} suppressNativeTitle={showToolbarTitles} sbChanged={selectboxChanged} />
           </div>
-          <div className='barchart-controls-div tw-toolbar-control' style={StylePEselection} >
+          <div className='barchart-controls-div tw-toolbar-control tw-toolbar-grow' style={StylePEselection} >
             {toolbarTitle('Cycle filter')}
             <SelectBox optionList={PEselectionList} value={props.PEselected} suffix="" name="PEselection" ariaLabel="Cycle filter" compactLabel={compactToolbarControls ? true : undefined} suppressNativeTitle={showToolbarTitles} sbChanged={selectboxChanged} tooltipContent={!showToolbarTitles && props.tooltipSW ? 'b,Choose which years are included: Consecutive uses the last N years in a row, while PE/PE+1/PE+2/PE+3 uses only years matching that Presidential Election cycle phase.)' : ''} />
           </div>
           <div className='barchart-controls-div tw-toolbar-actions' style={{ ...StyleMQtrs, alignItems: 'center', gap: '3px', flexShrink: 0 }}>
-            <div className="tw-toolbar-control">
+            <div className="tw-toolbar-control tw-toolbar-grow">
               {toolbarTitle('Analysis')}
             <SelectBox
               ariaLabel="Analysis"
@@ -3761,7 +3761,7 @@ const SeasonalBarChart = (props) => {
               }}
             />
             </div>
-            <div className="tw-toolbar-control">
+            <div className="tw-toolbar-control tw-toolbar-grow">
               {toolbarTitle('Date presets')}
             <SelectBox
               ariaLabel="Months and Quarters"

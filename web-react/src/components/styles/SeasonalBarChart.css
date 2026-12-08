@@ -447,6 +447,25 @@
     padding: 0 4px;
     height: 20px;
 }
+/* Desktop toolbar fills its full width (owner 2026-12-08). The controls had fixed or
+   capped widths and the toolbar only shrinks in steps (full / compact / tight / narrow),
+   so between steps the leftover space piled up on the right (63-291px). Now the text
+   controls (Best Waves, Ticker, Date range, Days, Years, Cycle, Analysis, Presets) share
+   the leftover space equally; icons, checkboxes, Start date and Help keep their size.
+   The steps measure only the toolbar's own width, so growing the controls cannot loop. */
+html:not(.tw-phone) .barchart-controls--heading-layout .tw-toolbar-grow {
+    flex: 1 1 auto !important;
+}
+html:not(.tw-phone) .barchart-controls--heading-layout .tw-toolbar-grow > :not(.tw-toolbar-title),
+html:not(.tw-phone) .barchart-controls--heading-layout .tw-toolbar-grow select,
+html:not(.tw-phone) .barchart-controls--heading-layout .tw-toolbar-grow input[type=text] {
+    width: 100% !important;
+    max-width: none !important;
+    box-sizing: border-box;
+}
+html:not(.tw-phone) .barchart-controls--heading-layout .tw-toolbar-grow .tw-wave-date-range {
+    text-align: center;
+}
 /* Desktop "+" save (owner 2026-12-08): the icon box (--tw-plus-size) is taller than the
    input boxes and both sit on the same bottom line, so the "+" looked a few pixels high.
    Move it down by half the difference so its middle lines up with the other controls.
