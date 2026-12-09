@@ -486,10 +486,10 @@ section{padding:var(--s6) 0}
 #ai-access{padding-top:80px;padding-bottom:80px}
 .plan .feat{list-style:none;margin:14px 0 20px;padding:0;font-size:.9rem;color:var(--muted)}
 .plan .feat li{position:relative;padding-left:22px;margin-bottom:9px;line-height:1.45}
-.plan .feat li::before{content:"";position:absolute;left:0;top:7px;width:12px;height:12px;border-radius:3px;
-  background:var(--accent-soft);border:1px solid rgba(124,92,255,.5)}
+.plan .feat li::before{content:"\2713";position:absolute;left:0;top:2px;width:16px;height:16px;display:grid;place-items:center;border-radius:50%;
+  font-size:.7rem;font-weight:700;line-height:1;color:var(--win);background:rgba(63,182,139,.14);border:1px solid rgba(63,182,139,.6)}
 .plan .feat li.upgrade-cue{color:var(--ink);font-weight:600;margin-top:14px}
-.plan .feat li.upgrade-cue::before{content:"\2713";top:1px;width:16px;height:16px;display:grid;place-items:center;border-radius:50%;font-size:.7rem;line-height:1;color:var(--win);background:rgba(63,182,139,.12);border-color:rgba(63,182,139,.55)}
+.plan .feat li.upgrade-cue::before{content:"\2191";top:1px;color:#c9bbff;background:var(--accent-soft);border-color:rgba(124,92,255,.6)}
 .plan .feat li b{color:var(--ink);font-weight:600}
 .plan .roi{font-size:.84rem;color:var(--muted);border-left:2px solid var(--accent);padding-left:10px;margin:0 0 18px;line-height:1.5}
 .plan .ctamicro{font-size:.72rem;color:var(--faint);text-align:center;margin-top:10px;line-height:1.45;min-height:2.9em}
@@ -526,9 +526,9 @@ footer{border-top:1px solid var(--line);padding:56px 0 64px;color:var(--faint);f
 .sw.yr20{background:#DCA63C} .sw.yr41{background:#8878F0}
 /* reveal motion */
 @media(prefers-reduced-motion:no-preference){
-  .reveal{opacity:0;transform:translateY(12px);transition:opacity .5s ease,transform .5s cubic-bezier(.2,.7,.2,1)}
+  .reveal{opacity:0;transform:translateY(8px);transition:opacity .25s ease,transform .25s cubic-bezier(.2,.7,.2,1)}
   .reveal.in{opacity:1;transform:none}
-  .reveal.d1{transition-delay:.08s}.reveal.d2{transition-delay:.16s}.reveal.d3{transition-delay:.24s}.reveal.d4{transition-delay:.32s}.reveal.d5{transition-delay:.40s}
+  .reveal.d1{transition-delay:.03s}.reveal.d2{transition-delay:.06s}.reveal.d3{transition-delay:.09s}.reveal.d4{transition-delay:.12s}.reveal.d5{transition-delay:.15s}
 }
 @media(max-width:880px){
   .two,.cols3{grid-template-columns:minmax(0,1fr)}
@@ -972,7 +972,7 @@ body{background-image:none !important;}
   <div class="ledger-aside reveal">Seasonality sounds like astrology until you see twenty years of evidence.</div>
   <div style="text-align:center">
     <div class="eyebrow reveal" style="justify-content:center">Accountability</div>
-    <h2 class="reveal">We Do Not Ask for Trust &mdash; We Publish the Proof</h2>
+    <h2 class="reveal">We Do Not Ask for Trust - We Publish the Proof</h2>
     <p class="section-sub reveal d1" style="margin:14px auto 0;color:var(--ink);font-weight:600">Every pick is published for you to see before the outcome.<br>Losses included. Nothing removed.</p>
   </div>
   <div class="live-ledger reveal d1">
@@ -1513,10 +1513,12 @@ document.addEventListener('click', function(e){
   var revs = document.querySelectorAll('.reveal');
   if(reduce){ revs.forEach(function(el){ el.classList.add('in'); }); }
   else {
-    var io = new IntersectionObserver(function(entries){ entries.forEach(function(e){ if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); } }); }, {threshold:0.12, rootMargin:'0px 0px 0px 0px'});
+    var io = new IntersectionObserver(function(entries){ entries.forEach(function(e){ if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); } }); }, {threshold:0, rootMargin:'0px 0px 25% 0px'});
     revs.forEach(function(el){ io.observe(el); });
     window.addEventListener('load', function(){ document.querySelectorAll('.hero .reveal').forEach(function(el){ el.classList.add('in'); }); });
     setTimeout(function(){ document.querySelectorAll('.hero .reveal').forEach(function(el){ el.classList.add('in'); }); }, 60);
+    // Safety net: never leave a section blank (jumps via #links, print, page captures, slow observers).
+    window.addEventListener('load', function(){ setTimeout(function(){ revs.forEach(function(el){ el.classList.add('in'); }); }, 1500); });
 
   }
 })();

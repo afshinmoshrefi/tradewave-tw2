@@ -1144,7 +1144,7 @@ def generate_html(opportunities_by_tab, featured_data=None, market_bar_items=Non
             "control_points": [
                 {"lead": "You ask.",
                  "text": ("Ask Tara to find opportunities, study historical "
-                          "patterns, or explain market concepts—in your own words.")},
+                          "patterns, or explain market concepts - in your own words.")},
                 {"lead": "You set the parameters.",
                  "text": ("Markets, test period, election cycle - "
                           "the analysis runs on your choices.")},
@@ -1353,7 +1353,7 @@ def generate_html(opportunities_by_tab, featured_data=None, market_bar_items=Non
                     # Free start = the ONLY genuinely card-free path (locked
                     # decision 4); the micro-line may say "no card" here ONLY.
                     "cta": "Get the Free Plan",
-                    "cta_micro": "No card required - free forever.",
+                    "cta_micro": "No card. 7 days of the full platform, then free forever.",
                     "monthly_url": PRICING_EXPLORER_URL,
                     "yearly_url": PRICING_EXPLORER_URL,
                     "highlighted": False,
@@ -1382,8 +1382,8 @@ def generate_html(opportunities_by_tab, featured_data=None, market_bar_items=Non
                     ],
                     # Paid trial: honest label (locked decision 4) - Stripe
                     # collects a card at checkout, so never say "no card" here.
-                    "cta": "Try Free for 7 Days",
-                    "cta_micro": "Card required at checkout. Cancel anytime in one click.",
+                    "cta": "Start 7-Day Paid Trial",
+                    "cta_micro": "Card required at checkout. Not charged for 7 days. Cancel anytime in one click.",
                     "monthly_url": PRICING_NAVIGATOR_MONTHLY_URL,
                     "yearly_url": PRICING_NAVIGATOR_YEARLY_URL,
                     "checkout_tier": "navigator",
@@ -1417,8 +1417,8 @@ def generate_html(opportunities_by_tab, featured_data=None, market_bar_items=Non
                         "LIVE weekly Q&A webinar",
                         "Email Support",
                     ],
-                    "cta": "Try Free for 7 Days",
-                    "cta_micro": "Card required at checkout. Cancel anytime in one click.",
+                    "cta": "Start 7-Day Paid Trial",
+                    "cta_micro": "Card required at checkout. Not charged for 7 days. Cancel anytime in one click.",
                     "monthly_url": PRICING_ANALYST_MONTHLY_URL,
                     "yearly_url": PRICING_ANALYST_YEARLY_URL,
                     "checkout_tier": "analyst",
@@ -1448,8 +1448,8 @@ def generate_html(opportunities_by_tab, featured_data=None, market_bar_items=Non
                         "50 watchlists, up to 100 symbols each",
                         "Premium Support",
                     ],
-                    "cta": "Try Free for 7 Days",
-                    "cta_micro": "Card required at checkout. Cancel anytime in one click.",
+                    "cta": "Start 7-Day Paid Trial",
+                    "cta_micro": "Card required at checkout. Not charged for 7 days. Cancel anytime in one click.",
                     "monthly_url": PRICING_STRATEGIST_MONTHLY_URL,
                     "yearly_url": PRICING_STRATEGIST_YEARLY_URL,
                     "checkout_tier": "strategist",
