@@ -1,0 +1,57 @@
+/* Phone "Share chart" button (PhoneShareButton.js). Same white icon as the bar buttons. */
+.phone-share-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  color: #fff;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.phone-share-btn svg { fill: currentColor; }
+.phone-share-btn:disabled { opacity: 0.45; cursor: default; }
+.phone-share-btn:focus-visible { outline: 2px solid #8ab4ff; outline-offset: -2px; }
+.phone-share-note {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  z-index: 13000;
+  transform: translateX(-50%);
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: rgba(20, 18, 30, 0.95);
+  border: 1px solid #3a3550;
+  color: #ececf1;
+  font: 14px Arial, sans-serif;
+}
+.phone-share-cover {
+  position: fixed;
+  inset: 0;
+  z-index: 13000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.5);
+}
+.phone-share-sheet {
+  width: min(300px, 88vw);
+  padding: 16px;
+  border-radius: 10px;
+  background: rgb(30, 27, 42);
+  border: 1px solid #3a3550;
+  color: #ececf1;
+  font: 15px Arial, sans-serif;
+}
+.phone-share-sheet p { margin: 0 0 14px; }
+.phone-share-actions { display: flex; justify-content: flex-end; gap: 10px; }
+.phone-share-primary, .phone-share-secondary {
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 6px;
+  font: 700 15px Arial, sans-serif;
+  cursor: pointer;
+}
+.phone-share-primary { background: #6b3fc4; color: #fff; border: 0; }
+.phone-share-secondary { background: transparent; color: inherit; border: 1px solid currentColor; }

@@ -14,7 +14,7 @@ import './styles/SeasonalChart.css';
 import { minDaysOut, maxDaysOut, customYearsDesc } from './Common';
 import CheckBox from './CheckBox';
 import { userAccessToSelectedSecurity } from './Common';
-import { BsDownload, BsPencilSquare, BsZoomIn } from 'react-icons/bs';
+import { BsDownload, BsPencilSquare } from 'react-icons/bs';
 import { UIcolors, themeColors } from './Common';
 import { opp_dashboard_dialog_content } from './Common';
 import { BsFillCircleFill } from "react-icons/bs";
@@ -23,7 +23,8 @@ import { peCycleAfterYearDelta } from './viewerCycleState'
 import { getTrendChartResizeTooltips } from './trendChartResizeTooltips'
 import { trendChartStartDateFor } from './startDateNudge'
 import { rightResizeDays } from './trendRightResize'
-import { TREND_ZOOM_OPTIONS, cleanTrendZoom, loadTrendZoom, saveTrendZoom, trendZoomRange } from './trendZoom'
+import TrendZoomButton from './TrendZoomButton'
+import { cleanTrendZoom, loadTrendZoom, saveTrendZoom, trendZoomRange } from './trendZoom'
 
 // Outline + hint colour for the draggable trend window on phones.
 const TREND_DRAG_ACCENT = 'rgba(0, 220, 255, 0.9)';
@@ -413,6 +414,7 @@ const SeasonalChart = (props) => {
     var div2W = '60%';
     var div3W = '20%';
 
+    const phonePortraitHeader = rdd.isMobile && !rdd.isTablet && browserH > browserW;
     if (rdd.isMobile && !rdd.isTablet && browserH > browserW) { div1W = '30%'; div2W = '63%'; div3W = '7%'; }
     else if (rdd.isMobile && !rdd.isTablet && browserH < browserW) { }
     else if (rdd.isMobile && rdd.isTablet && browserH > browserW) { }
@@ -1377,7 +1379,7 @@ const SeasonalChart = (props) => {
 
             <div className="seasonal-chart-controls noselect" style={linechartControlsStyle}>
 
-                <div style={{ backgroundColor: 'transparent', width: div1W, display: 'flex', alignItems: 'center' }}>
+                <div style={phonePortraitHeader ? { backgroundColor: 'transparent', flex: 'none', display: 'flex', alignItems: 'center' } : { backgroundColor: 'transparent', width: div1W, display: 'flex', alignItems: 'center' }}>
 
                     {!rdd.isMobile || (rdd.isMobile && rdd.isTablet && browserH < browserW) ?
 
@@ -1425,12 +1427,7 @@ const SeasonalChart = (props) => {
                         <Tippy disabled={!props.tooltipSW} placement={'bottom'} content={
                             <div theme="tw">Zoom the Trend Chart to the pattern window, with this much time shown before and after it.</div>
                         }>
-                            <label className="tw-trend-zoom">
-                                <BsZoomIn size={17} aria-hidden="true" />
-                                <select aria-label="Trend chart zoom" value={String(zoomDays)} onChange={zoomChanged}>
-                                    {TREND_ZOOM_OPTIONS.map(option => <option key={option.days} value={String(option.days)} title={option.label}>{option.short}</option>)}
-                                </select>
-                            </label>
+                            <span className="tw-trend-zoom-wrap"><TrendZoomButton value={zoomDays} onChange={days => zoomChanged({ target: { value: days } })} /></span>
                         </Tippy>
                         :
                         null
@@ -1438,7 +1435,9 @@ const SeasonalChart = (props) => {
 
                 </div>
 
-                <div style={{ backgroundColor: 'transparent', width: div2W, padding: "10px" }}>
+                {/* Phone portrait (owner 2026-12-09): the left controls keep their size and the
+                    title takes the rest; a long title ends in "..." and the symbol always shows. */}
+                <div style={phonePortraitHeader ? { backgroundColor: 'transparent', flex: '1 1 0', minWidth: 0, padding: '10px 4px', overflow: 'hidden' } : { backgroundColor: 'transparent', width: div2W, padding: "10px" }}>
 
                     {props.seasonalBarChartData.length > 0 ?
                         <div style={{ height: '100%', width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' }}>
@@ -1447,12 +1446,12 @@ const SeasonalChart = (props) => {
                                     {props.tooltipSW ? 'TradeWave Trend Charts show the overall average trend of the financial instrument by normalizing and averaging the financial instrument yearly price charts.  The overall trend of the chart shows the average trend of the instrument during that time of the year. Make sure to look at sharpe-ratio of any date range selected to understand the overall stability of the profits for the date range.' : ''}
                                 </div>
                             }>
-                                <span style={{ color: tc.textOnControl, fontSize: infoTextSize, whiteSpace: 'nowrap' }}>
+                                <span style={phonePortraitHeader ? { color: tc.textOnControl, fontSize: infoTextSize, whiteSpace: 'nowrap', display: 'flex', alignItems: 'baseline', minWidth: 0, maxWidth: '100%' } : { color: tc.textOnControl, fontSize: infoTextSize, whiteSpace: 'nowrap' }}>
 
                                     {/* {yearsDisplay()}&nbsp;  <span style={{ color: UIcolors(loggedinUser)['security_name'], fontSize: infoTextSize, fontWeight: 'bold' }}> {companyName}</span> */}
                                     {/* {yearsDisplay()}&nbsp;  <span style={{ color: UIcolors(loggedinUser)['security_name'], fontSize: infoTextSize, fontWeight: 'bold' }}>{props.symbol}</span> */}
                                     {/* {yearsDisplay()}&nbsp;  {(!rdd.isMobile || (rdd.isMobile && rdd.isTablet && browserH < browserW)) && <span style={{ color: UIcolors(loggedinUser)['security_name'], fontSize: infoTextSize, fontWeight: 'bold' }}>{props.company}</span>} */}
-                                    {yearsDisplay()}&nbsp;  <span style={{ color: UIcolors(loggedinUser)['security_name'], fontSize: infoTextSize, fontWeight: 'bold' }}>{(rdd.isMobile && !rdd.isTablet) || (rdd.isTablet && browserH > browserW) ? props.symbol : props.company}</span>
+                                    {phonePortraitHeader ? <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{yearsDisplay()}</span> : yearsDisplay()}&nbsp;  <span style={{ color: UIcolors(loggedinUser)['security_name'], fontSize: infoTextSize, fontWeight: 'bold', flex: 'none' }}>{(rdd.isMobile && !rdd.isTablet) || (rdd.isTablet && browserH > browserW) ? props.symbol : props.company}</span>
                                     {/* 4/5/2025  */}
                                     {!rdd.isMobile && <span style={{ color: 'red', fontSize: "1vw", paddingLeft: '10px' }}>{props.tradeActive ? "ACTIVE" : ""}</span>}
                                 </span>
@@ -1515,7 +1514,7 @@ const SeasonalChart = (props) => {
 
                     </div>
                     :
-                    <div style={{ width: div3W, display: 'flex', alignItems: 'center', backgroundColor: 'transparent', justifyContent: 'right', paddingRight: '2vw' }}>
+                    <div style={{ width: phonePortraitHeader ? 'auto' : div3W, flex: phonePortraitHeader ? 'none' : undefined, display: 'flex', alignItems: 'center', backgroundColor: 'transparent', justifyContent: 'right', paddingRight: '2vw' }}>
                         {/* phone-help-hit: the icon stays small, its tap area is 44x44 on phones (PhoneTouch.css) */}
                         <span className="phone-help-hit" role="button" aria-label="What is this page?" style={{ display: questionDisplay === 'none' ? 'none' : 'inline-flex' }} onClick={handleHelpClicked}>
                             <BsQuestionCircle size={questionSize} style={{ fill: "white" }} aria-hidden="true" />

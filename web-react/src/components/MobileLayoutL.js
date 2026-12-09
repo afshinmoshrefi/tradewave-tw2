@@ -24,6 +24,7 @@ import TradeReport from "./PortfolioTradeReport"
 import AIScorePanel from './AIScorePanel'
 import PhoneChartHelp from './PhoneChartHelp'
 import PhonePageIndicator from './PhonePageIndicator'
+import PhoneShareButton from './PhoneShareButton'
 import { BsListUl, BsQuestionCircle, BsChatDots, BsXLg } from "react-icons/bs"
 import { liveSwiper } from './swiperInstance'
 import { supportsAIScoreSlide, getLandscapeSlides, resolveLandscapeSlideIndex, resolveTaraLandscapeSlideIndex } from './bottomSlides'
@@ -283,6 +284,16 @@ const MobileLayoutL = (props) => {
                     {summary && <span ref={summaryRef} className="p-pattern-summary" aria-label={summary.spoken}>{summaryText}</span>}
                 </div>
                 <PhonePageIndicator slides={landscapeSlides} activeIndex={activeSlideIndex} onJump={chartTo} />
+                {!noPattern &&
+                    <PhoneShareButton
+                        className="l-bar-btn"
+                        swiper={props.swiper}
+                        slides={landscapeSlides}
+                        activeIndex={activeSlideIndex}
+                        theme={props.UITheme}
+                        info={{ symbol: props.symbol, company: props.company, startDate: props.startDate, daysOut: props.daysOut, years: props.seasonalYears }}
+                    />
+                }
                 {loggedinUser !== '0' &&
                     <button type="button" className="l-bar-btn" aria-label="Watchlist settings" onClick={() => props.SetShowWatchlistSettings(true)}>
                         <BsListUl size={16} aria-hidden="true" style={{ fill: props.showWatchlistSettings ? 'cyan' : 'white' }} />

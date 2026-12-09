@@ -139,37 +139,55 @@
     z-index: 5;
 }
 
-/* Trend chart zoom (owner 2026-12-07): margin around the pattern window. */
+/* Trend chart zoom (owner 2026-12-09): only the icon; a tap opens the choices
+   (TrendZoomButton.js). The title box next to it overlaps this row: stay on top so
+   the icon gets the click. White like the pencil and download icons in the row. */
+.tw-trend-zoom-wrap { position: relative; z-index: 5; display: inline-flex; flex-shrink: 0; }
 .tw-trend-zoom {
-  /* The title box next to it is wider than its text and overlaps this row:
-     stay on top so the select gets the click (owner 2026-12-07: "nothing happens").
-     Owner 2026-12-08: styled like the toolbar boxes (icon + small filled select),
-     white like the pencil and download icons in the same row. */
-  position: relative;
-  z-index: 5;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  flex-shrink: 0;
+  justify-content: center;
+  width: 30px;
+  height: 26px;
+  padding: 0;
   color: #fff;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.tw-trend-zoom svg { fill: currentColor; flex-shrink: 0; }
-.tw-trend-zoom select {
-  height: 22px;
-  min-width: 62px;
-  padding: 0 4px;
-  font: 13px Arial, sans-serif;
-  color: #fff;
-  background-color: rgba(0, 0, 0, 0.3);
-  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: transparent;
+  border: 1px solid transparent;
   border-radius: 4px;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
-.tw-trend-zoom select:hover { border-color: rgba(255, 255, 255, 0.6); }
-.tw-trend-zoom select:focus-visible { outline: 2px solid #8ab4ff; outline-offset: 1px; }
-.tw-trend-zoom select option {
-  color: #111;
-  background: #fff;
+.tw-trend-zoom svg { fill: currentColor; }
+.tw-trend-zoom:hover { border-color: rgba(255, 255, 255, 0.4); }
+.tw-trend-zoom:focus-visible { outline: 2px solid #8ab4ff; outline-offset: 1px; }
+/* Zoomed: the icon turns cyan so the user knows the chart is not the full view. */
+.tw-trend-zoom.is-zoomed { color: rgb(0, 220, 255); }
+.tw-trend-zoom-menu {
+  position: fixed;
+  z-index: 13000;
+  box-sizing: border-box;
+  padding: 4px 0;
+  background: rgb(30, 27, 42);
+  border: 1px solid #3a3550;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  color: #ececf1;
+  font: 13px Arial, sans-serif;
 }
+.tw-trend-zoom-head { padding: 4px 12px 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; opacity: 0.65; }
+.tw-trend-zoom-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  height: 32px;
+  padding: 0 12px 0 6px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.tw-trend-zoom-item:hover, .tw-trend-zoom-item:focus-visible { background: rgba(255, 255, 255, 0.1); outline: none; }
+.tw-trend-zoom-tick { display: inline-flex; width: 18px; color: rgb(0, 220, 255); }

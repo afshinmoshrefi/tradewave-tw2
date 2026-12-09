@@ -35,6 +35,7 @@ import { useTaraPhonePanelRequest, taraPanelRequestIsPending } from './taraPhone
 import { liveSwiper } from './swiperInstance'
 import { BsXLg, BsChevronDoubleDown } from "react-icons/bs";
 import PhonePageIndicator from './PhonePageIndicator'
+import PhoneShareButton from './PhoneShareButton'
 import { PHONE_EMPTY_PROMPT } from './TradeDetailMobile'
 import { cumulativeSeries, loadedPatternRecord } from './phonePatternStats'
 
@@ -264,6 +265,16 @@ const MobileLayoutP = (props) => {
                 first and then ends in an ellipsis. The right column is always kept for
                 the down triangle, so nothing runs under it. */}
             <div className={"p-title-content" + (phoneControlsInTitle ? " p-title-content--phone" : "")} style={{ backgroundColor: 'rgb(30, 27, 42)', color: 'cyan', height: FEATURES.phonePatternSummary ? '7%' : undefined }}>
+                {phoneControlsInTitle && !noPattern &&
+                    <PhoneShareButton
+                        className="p-title-share"
+                        swiper={props.swiper}
+                        slides={mobileSlides}
+                        activeIndex={activeSlideIndex}
+                        theme={props.UITheme}
+                        info={{ symbol: props.symbol, company: props.company, startDate: props.startDate, daysOut: props.daysOut, years: props.seasonalYears }}
+                    />
+                }
                 <div className="p-title-main">
                     <span className="p-title-name-row">
                         <span className="p-title-name" style={{ fontSize: FITitleFont }}>{noPattern ? 'Choose a Pattern' : props.company}</span>

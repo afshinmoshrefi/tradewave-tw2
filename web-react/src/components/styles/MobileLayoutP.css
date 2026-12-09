@@ -150,13 +150,25 @@
    inset + the watchlist button's 8px overhang), so nothing runs under it. */
 .p-title-content--phone {
   display: grid;
-  grid-template-columns: minmax(8px, 1fr) minmax(0, auto) minmax(54px, 1fr);
+  /* Left column = the Share button, right column = the down triangle (both 54px). */
+  grid-template-columns: minmax(54px, 1fr) minmax(0, auto) minmax(54px, 1fr);
   align-items: center;
   justify-items: stretch;
 }
 .p-title-content--phone .p-title-main { grid-column: 2; width: auto; }
 .p-title-content--phone .p-title-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .p-title-content--phone .p-pattern-summary { max-width: 100%; }
+
+/* Share button at the left of the title bar (owner 2026-12-09), the mirror of the triangle. */
+.p-title-share {
+  position: absolute;
+  left: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  min-width: 40px;
+  height: 100%;
+  max-height: 48px;
+}
 
 /* Down triangle in the title bar: on every phone page (owner 2026-12-05). */
 .p-controls-toggle {
