@@ -458,9 +458,12 @@ const DesktopLayout = (props) => {
     const [publishOpen, SetPublishOpen] = useState(false);
     const [publishBusy, SetPublishBusy] = useState(false);
     const [publishStatus, SetPublishStatus] = useState('');
+    const [publishReady, SetPublishReady] = useState(false);
     useEffect(() => {
         if (props.exportImage) {
             SetPublishStatus('');
+            // Nothing loaded = nothing to download (owner 2026-12-09).
+            SetPublishReady(barChartHasData());
             SetPublishOpen(true);
             props.SetShowWatermark(false);
         }
@@ -472,6 +475,14 @@ const DesktopLayout = (props) => {
         props.SetBackgroundColor(theme === 'light' ? LightBGColor : DarkBGColor);
     };
 
+    // True when the bar chart shows a loaded symbol (any dataset with points).
+    const barChartHasData = () => {
+        if (!props.symbol) return false;
+        const canvas = chartCanvasIn(document.querySelector('.seasonal-barchart-parent'));
+        const chart = canvas && ChartJS.getChart(canvas);
+        return Boolean(chart && (chart.data?.datasets || []).some(set => (set.data || []).length > 0));
+    };
+
     // The biggest drawn Chart.js canvas inside an element (a slide or the bar chart panel).
     const chartCanvasIn = (element) => {
         if (!element) return null;
@@ -480,6 +491,7 @@ const DesktopLayout = (props) => {
     };
 
     const runPublishExport = async (chosen, background) => {
+        if (!barChartHasData()) { SetPublishReady(false); return; }
         const startTheme = props.UITheme;
         const swiper = swiperRef.current || props.swiper;
         const startSlide = swiper ? swiper.activeIndex : 0;
@@ -2062,6 +2074,7 @@ const DesktopLayout = (props) => {
                 <PublishExportDialog
                     UITheme={props.UITheme}
                     busy={publishBusy}
+                    ready={publishReady}
                     status={publishStatus}
                     onDownload={runPublishExport}
                     onClose={() => SetPublishOpen(false)}
