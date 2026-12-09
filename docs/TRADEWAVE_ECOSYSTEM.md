@@ -4125,6 +4125,13 @@ the appserver EOD completion marker, no post when nothing closes),
 `web/mailerlite_lifecycle.py --limit 15` (every minute), `expire_trials.py`
 (04:15), appserver EOD `update_client2.py` (03:05-05:05 UTC Tue-Sat after the
 keyprovider's 20:03 ET EODHD load), ticker regen (02:00 + hourly 09-16).
+**Price files must be re-copied whole every week (TW-BUG-0041, 2026-12-09):** `update_client2.py`
+only APPENDS new days, but the central price server (keyprovider, intranet 10.0.0.30) re-adjusts each
+symbol's whole history (splits, dividends) and keeps old years an app server may have lost. An
+append-only copy drifts: unapplied splits (fake crashes) and short history (the centrally built opp
+table promises years the chart cannot show). `data_updater/full_price_sync.py` replaces every resource
+CSV with the server's whole file on Saturday 08:15 UTC under the same `update.lock`
+(`ops/install_eod_cron.sh`), and clears the 11.5-day `spbd_*` price cache for changed symbols.
 The MailerLite worker takes a Postgres advisory lock, reclaims ten-minute stale
 claims, and is a no-write operation unless production explicitly enables it.
 The X worker is also inert outside production and until its independent outbound

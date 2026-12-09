@@ -392,7 +392,7 @@ Restart matrix (which service to bounce after the pull):
 | `web/mailerlite_lifecycle.py` or its cron | run `ops/install_mailerlite_lifecycle_cron.sh`; the next minute uses the new worker |
 | `appserver/` | `tradewave-appserver` (app box) |
 | Tara gateway credentials or `tradewave-appserver` restart | `tradewave-apiserver` follows automatically via `PartOf`; its startup login canary must pass |
-| `data_updater/update_client2.py`, `data_updater/prefetch_ml_scores.py`, or `ops/install_eod_cron.sh` | switch the immutable app release pointer, run `sudo bash <release>/ops/install_eod_cron.sh`, then let the next authoritative marker-gated run execute; no daemon restart is required for the cron-only code |
+| `data_updater/update_client2.py`, `data_updater/full_price_sync.py`, `data_updater/prefetch_ml_scores.py`, or `ops/install_eod_cron.sh` | switch the immutable app release pointer, run `sudo bash <release>/ops/install_eod_cron.sh`, then let the next authoritative marker-gated run execute; no daemon restart is required for the cron-only code |
 | `web/report_renderer.py` | `tradewave-web` **and** `tradewave-appserver` (appserver invokes it via `dr_report_publish`) |
 | `smn/` used by the pipeline services | `tradewave-blog-queue` + `tradewave-article-processor` (web box) |
 | `smn/` cron-only scripts (generate_security_pages, rebuild_news_home, daily_article_queue, update_news_quotes …) | none — next cron run uses new code |
