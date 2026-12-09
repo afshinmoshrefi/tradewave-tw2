@@ -108,3 +108,39 @@ def test_dry_run_writes_nothing(tmp_path, monkeypatch):
     assert sync.main(['--dry-run']) == 0
     assert pd.read_csv(folder / 'IPAR.csv')['date'].iloc[0] == '2002-01-02'
     assert not (tmp_path / 'status.json').exists()
+
+
+def _setup(tmp_path, monkeypatch, symbols, served):
+    folder = tmp_path / 'US'
+    folder.mkdir(exist_ok=True)
+    monkeypatch.setattr(sync.config, 'csv_folder', str(tmp_path) + '/')
+    monkeypatch.setattr(sync, 'resource_symbols_by_exchange', lambda only: {'US': (['4'], symbols)})
+    monkeypatch.setattr(sync, '_redis_client', lambda: None)
+    monkeypatch.setattr(sync, 'STATUS_FILE', str(tmp_path / 'status.json'))
+    import data_updater.update_client2 as uc
+    monkeypatch.setattr(uc, 'set_file_date_tomorrow_if_post_market', lambda p: None)
+    monkeypatch.setattr(sync, 'request_symbol_update', lambda rid, s, last: {'update': served[s]})
+    return folder
+
+
+def test_existing_only_never_adds_files(tmp_path, monkeypatch):
+    served = {'IPAR': rows(['1989-01-03', '2002-01-02']), 'NEWCO': rows(['2020-01-02'])}
+    folder = _setup(tmp_path, monkeypatch, ['IPAR', 'NEWCO'], served)
+    frame(['2002-01-02']).to_csv(folder / 'IPAR.csv')
+    assert sync.main(['--existing-only']) == 0
+    assert pd.read_csv(folder / 'IPAR.csv')['date'].iloc[0] == '1989-01-03'
+    assert not (folder / 'NEWCO.csv').exists()
+
+
+def test_low_disk_stops_writes_and_fails(tmp_path, monkeypatch):
+    served = {'IPAR': rows(['1989-01-03', '2002-01-02'])}
+    folder = _setup(tmp_path, monkeypatch, ['IPAR'], served)
+    frame(['2002-01-02']).to_csv(folder / 'IPAR.csv')
+    monkeypatch.setattr(sync, 'has_room', lambda folder, needed: False)
+    assert sync.main([]) == 1
+    assert pd.read_csv(folder / 'IPAR.csv')['date'].iloc[0] == '2002-01-02'
+
+
+def test_has_room_respects_floor(tmp_path):
+    assert sync.has_room(str(tmp_path), 0, min_free_bytes=0)
+    assert not sync.has_room(str(tmp_path), 0, min_free_bytes=10 ** 18)

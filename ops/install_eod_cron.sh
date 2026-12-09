@@ -33,9 +33,16 @@ tw2_env=$(grep -m1 '^TW2_ENV=' /etc/tradewave/secrets.env 2>/dev/null | cut -d= 
 case "$tw2_env" in
   dev)
     RELEASE_ROOT='/home/flask/.tw2-app-current'
+    FULL_SYNC_ARGS=''
     ;;
-  staging|prod)
+  staging)
     RELEASE_ROOT='/home/flask'
+    # Staging keeps a data SUBSET on a small disk: refresh only files it already has.
+    FULL_SYNC_ARGS=' --existing-only'
+    ;;
+  prod)
+    RELEASE_ROOT='/home/flask'
+    FULL_SYNC_ARGS=''
     ;;
   *)
     echo "FAIL: TW2_ENV must be dev, staging, or prod"; exit 1
@@ -45,7 +52,7 @@ esac
 # today?" (data_updater/warm_scan_cache.py). A warm key is a cheap cache HIT; a new
 # New York date or a new nightly data load makes new keys that this run builds.
 WARM_LINE="*/10 * * * * set -a; . /etc/tradewave/secrets.env; set +a; cd $RELEASE_ROOT/data_updater && flock -n /var/lib/tradewave/eod/scan_warm.lock /home/flask/venv/bin/python warm_scan_cache.py >> /var/log/tradewave/scan_warm.log 2>&1"
-FULL_LINE="15 8 * * 6 set -a; . /etc/tradewave/secrets.env; set +a; cd $RELEASE_ROOT/data_updater && flock -w 7200 /var/lib/tradewave/eod/update.lock /home/flask/venv/bin/python full_price_sync.py >> /var/log/tradewave/full_price_sync.log 2>&1"
+FULL_LINE="15 8 * * 6 set -a; . /etc/tradewave/secrets.env; set +a; cd $RELEASE_ROOT/data_updater && flock -w 7200 /var/lib/tradewave/eod/update.lock /home/flask/venv/bin/python full_price_sync.py$FULL_SYNC_ARGS >> /var/log/tradewave/full_price_sync.log 2>&1"
 LINE="5 3-5 * * 2-6 set -a; . /etc/tradewave/secrets.env; set +a; cd $RELEASE_ROOT/data_updater && flock -n /var/lib/tradewave/eod/update.lock /home/flask/venv/bin/python update_client2.py >> /var/log/tradewave/update_client.log 2>&1"
 
 # Sanity: every piece the cron needs must exist on THIS box.

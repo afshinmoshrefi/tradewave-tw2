@@ -45,6 +45,9 @@ Read-only checks on 2026-12-09:
   `/var/lib/tradewave/eod/full_price_sync_status.json`. Options `--dry-run`, `--only EX:SYM,...`.
 - `ops/install_eod_cron.sh`: adds `15 8 * * 6` (Saturday 08:15 UTC) under the same
   `/var/lib/tradewave/eod/update.lock` (`flock -w 7200`), log `/var/log/tradewave/full_price_sync.log`.
+- Staging holds a data SUBSET on a 30 GB disk: its cron runs `--existing-only` (refresh only files already there,
+  never add). Every box has a free-disk floor (`TW2_FULL_SYNC_MIN_FREE_GB`, default 2): writes stop and the run
+  exits non-zero before the disk fills. The 2027 frozen snapshot (`data/2027/csv`) is never touched.
 - Production must use the intranet address of the price server; production `TW2_UPDATE_SERVER` is already private.
 - Rollback: rerun the previous release's `install_eod_cron.sh` (removes the weekly line). The data change is a
   move toward the central truth; the central server keeps the full set.

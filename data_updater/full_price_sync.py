@@ -26,7 +26,10 @@
 #
 # Run it under the SAME lock as update_client2.py so the two never overlap:
 #   flock -w 7200 /var/lib/tradewave/eod/update.lock python full_price_sync.py
-# Options: --dry-run (report only), --only US:IPAR,US:AAPL (limit scope).
+# Options: --dry-run (report only), --only US:IPAR,US:AAPL (limit scope),
+#   --existing-only (refresh files already on this box, never add new ones; staging
+#   holds a data SUBSET on a small disk). A free-disk floor (TW2_FULL_SYNC_MIN_FREE_GB,
+#   default 2) stops all writes before the disk fills; the run then exits non-zero.
 
 import argparse
 import datetime
@@ -53,6 +56,7 @@ FULL_HISTORY_FROM = '1800-01-01'
 MIN_ROW_RATIO = 0.5
 CUSTOM_SYMBOLS = frozenset({'LBR'})  # maintained by separate splice logic (see get_symbol_csv.py)
 MAX_FAILED_RATIO = 0.05
+MIN_FREE_BYTES = int(float(os.environ.get('TW2_FULL_SYNC_MIN_FREE_GB', '2')) * 1024 ** 3)
 STATUS_FILE = os.environ.get(
     'TW2_FULL_PRICE_SYNC_STATUS_FILE',
     '/var/lib/tradewave/eod/full_price_sync_status.json',
@@ -106,6 +110,13 @@ def frames_equal(local_frame, server_frame):
         if not same.all():
             return False
     return True
+
+
+def has_room(folder, needed_bytes, min_free_bytes=None):
+    """True when writing needed_bytes still leaves the free-disk floor."""
+    floor = MIN_FREE_BYTES if min_free_bytes is None else min_free_bytes
+    stats = os.statvfs(folder)
+    return stats.f_bavail * stats.f_frsize - needed_bytes >= floor
 
 
 def spbd_patterns(resource_ids, symbol):
@@ -162,6 +173,8 @@ def resource_symbols_by_exchange(only=None):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--dry-run', action='store_true', help='report only, write nothing')
+    parser.add_argument('--existing-only', action='store_true',
+                        help='refresh only files already on this box (staging subset)')
     parser.add_argument('--only', default='', help='comma list of EXCHANGE:SYMBOL to limit scope')
     args = parser.parse_args(argv)
     only = {item.strip().upper() for item in args.only.split(',') if item.strip()} or None
@@ -176,6 +189,7 @@ def main(argv=None):
 
     counts = {'total': 0, 'replaced': 0, 'unchanged': 0, 'new_file': 0,
               'history_extended': 0, 'skipped': 0, 'failed': 0, 'cache_keys_cleared': 0}
+    low_disk = False
     reasons = {}
 
     def note(reason, key):
@@ -193,6 +207,14 @@ def main(argv=None):
                 note('custom_symbol', key)
                 continue
             path = symbol_csv_path(folder, symbol)
+            if args.existing_only and not os.path.isfile(path):
+                counts['skipped'] += 1
+                note('not_on_this_box', key)
+                continue
+            if low_disk:
+                counts['skipped'] += 1
+                note('low_disk', key)
+                continue
             local = None
             if os.path.isfile(path):
                 try:
@@ -225,6 +247,13 @@ def main(argv=None):
                 counts['history_extended'] += 1
                 note('history_extended', key)
             if not args.dry_run:
+                growth = max(0, 100 * len(frame) - (os.path.getsize(path) if os.path.isfile(path) else 0))
+                if not has_room(folder, growth):
+                    low_disk = True
+                    counts['skipped'] += 1
+                    note('low_disk', key)
+                    print(f'STOP WRITING: free disk below the {MIN_FREE_BYTES // 1024 ** 3} GB floor')
+                    continue
                 try:
                     write_symbol_csv(frame, folder, symbol)
                 except Exception:
@@ -247,11 +276,14 @@ def main(argv=None):
         print(f'{reason}: {len(keys)} e.g. {", ".join(keys[:15])}')
     print('=' * 50)
 
-    ok = counts['total'] > 0 and counts['failed'] <= MAX_FAILED_RATIO * counts['total']
+    ok = (counts['total'] > 0 and not low_disk
+          and counts['failed'] <= MAX_FAILED_RATIO * counts['total'])
     status = {
         'started_at': started.isoformat(),
         'completed_at': datetime.datetime.now(datetime.timezone.utc).isoformat(),
         'dry_run': args.dry_run,
+        'existing_only': args.existing_only,
+        'low_disk': low_disk,
         'source': str(config.update_server),
         'ok': ok,
         **counts,
