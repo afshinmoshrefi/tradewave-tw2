@@ -225,3 +225,19 @@ describe('frozen release entry-date limit', () => {
     expect(text).not.toMatch(/—/);
   });
 });
+
+describe('year switch landing (owner rule 2026-12-09)', () => {
+  const { firstTradingDayOfYear, yearSwitchLandingDate } = require('./analyticsYear');
+  test('first trading day skips Jan 1, weekends and the observed Monday holiday', () => {
+    expect(firstTradingDayOfYear(2027)).toBe('2027-01-04'); // Jan 1 Fri, Jan 2-3 weekend
+    expect(firstTradingDayOfYear(2026)).toBe('2026-01-02'); // Jan 1 Thu
+    expect(firstTradingDayOfYear(2023)).toBe('2023-01-03'); // Jan 1 Sun -> Jan 2 observed
+    expect(firstTradingDayOfYear(2028)).toBe('2028-01-03'); // Jan 1 Sat
+  });
+  test('switching to another year lands on its first trading day; back to now = today', () => {
+    const dec9 = new Date('2026-12-09T15:00:00Z');
+    expect(yearSwitchLandingDate(2027, dec9)).toBe('2027-01-04');
+    expect(yearSwitchLandingDate(2026, dec9)).toBe('2026-12-09');
+    expect(yearSwitchLandingDate(null, dec9)).toBe(null);
+  });
+});

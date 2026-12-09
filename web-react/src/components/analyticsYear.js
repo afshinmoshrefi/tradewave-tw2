@@ -106,6 +106,31 @@ export const getAnalyticsTodayDate = (now = new Date()) => {
   return activeYear ? remapDateToYear(today, activeYear) : today;
 };
 
+// First NYSE trading day of a calendar year: Jan 1 is always closed; when it falls on a
+// Sunday the holiday is observed Monday Jan 2; weekends are closed. (2027: Jan 1 is a
+// Friday, so the first trading day is Monday Jan 4.)
+export const firstTradingDayOfYear = (year) => {
+  const y = Number(year);
+  const jan1Weekday = new Date(Date.UTC(y, 0, 1)).getUTCDay(); // 0 = Sunday
+  for (let day = 2; day <= 7; day += 1) {
+    const weekday = new Date(Date.UTC(y, 0, day)).getUTCDay();
+    if (weekday === 0 || weekday === 6) continue;
+    if (day === 2 && jan1Weekday === 0) continue; // observed New Year holiday
+    return `${y}-01-0${day}`;
+  }
+  return `${y}-01-02`;
+};
+
+// Where the viewer lands when the user switches the analytics year (owner rule 2026-12-09):
+// back to the current New York year -> today; any other year -> that year's first trading
+// day in January (a December 2026 view switched to 2027 opens on 2027-01-04, not Dec 2027).
+// Date-locked (free) markets keep the server's lock date and do not use this.
+export const yearSwitchLandingDate = (toYear, now = new Date()) => {
+  if (!toYear) return null;
+  if (Number(toYear) === nyCurrentYear(now)) return nyTodayDate(now);
+  return firstTradingDayOfYear(toYear);
+};
+
 // Keep the tab's explicit year on every URL the app writes (pattern links, query scrubs).
 export const keepAnalyticsYearInUrl = (url, year) => {
   if (!year || typeof url !== 'string') return url;
@@ -201,7 +226,7 @@ export const formatLimitDate = (date) => {
 export const analyticsLimitNoteText = (year, limit) =>
   `The ${year} analytics year has opportunities through ${formatLimitDate(limit)}. Showing ${formatLimitDate(limit)}.`;
 
-const addDaysIso = (date, days) => {
+export const addDaysIso = (date, days) => {
   const d = new Date(Date.UTC(Number(date.substring(0, 4)), Number(date.substring(5, 7)) - 1,
     Number(date.substring(8, 10))));
   d.setUTCDate(d.getUTCDate() + days);

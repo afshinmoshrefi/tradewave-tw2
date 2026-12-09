@@ -46,7 +46,8 @@ import { getCookie, setCookie } from './Common'
 import { lsGet, lsSet, lsRemove, clearUserStorage } from './Common'
 import { twFetch, registerTwFetchAuth } from './twFetch'
 import {
-  getAnalyticsTodayDate, keepAnalyticsYearInUrl, nyCurrentYear, readAnalyticsYearFromUrl,
+  addDaysIso, getAnalyticsTodayDate, keepAnalyticsYearInUrl, nyCurrentYear, readAnalyticsYearFromUrl,
+  yearSwitchLandingDate,
   resolveEffectiveAnalyticsYear, setActiveAnalyticsYear, shiftDateByYears, urlWithAnalyticsYear,
   analyticsLimitNoteText, clampDateToAnalyticsLimit, clampTrendStartToAnalyticsLimit, clampViewToAnalyticsLimit,
   filterDaysOfMonthList, isPastAnalyticsLimit, lastEntryDateForYear, setActiveAnalyticsLastEntryDate,
@@ -2010,7 +2011,14 @@ const App = () => {
     // The new year's entry-date limit applies to the date shift below (functional updates clamp).
     const toLimit = lastEntryDateForYear(analyticsYearsInfo, toYear)
     setActiveAnalyticsLastEntryDate(toLimit)
-    if (fromYear && toYear && fromYear !== toYear && isPastAnalyticsLimit(shiftDateByYears(startDate, fromYear, toYear), toLimit)) {
+    const yearChanged = Boolean(fromYear && toYear && fromYear !== toYear)
+    // Owner rule 2026-12-09: a year switch opens the new year at its start (first trading day
+    // of January; back to the current year = today), not at the same month and day. A
+    // date-locked (free) market keeps the shifted date: the server pins it to its lock date.
+    const lockedMarket = userAccessToSelectedSecurity(securityTypeList2, selectedSecurity)[0] === 'F'
+    const landing = yearChanged && !lockedMarket
+      ? clampDateToAnalyticsLimit(yearSwitchLandingDate(toYear), toLimit) : null
+    if (yearChanged && !landing && isPastAnalyticsLimit(shiftDateByYears(startDate, fromYear, toYear), toLimit)) {
       SetAnalyticsLimitNote({ requested: shiftDateByYears(startDate, fromYear, toYear), at: Date.now() })
     }
     // While a pattern is in the URL, the pattern-link effect pushes the history entry (the
@@ -2024,11 +2032,18 @@ const App = () => {
     ReactDOM.unstable_batchedUpdates(() => {
       SetAnalyticsYear(next)
       if (fromYear && toYear && fromYear !== toYear) {
-        if (!datesRestoredByPattern) {
+        if (!datesRestoredByPattern && landing) {
+          SetStartDate(landing)
+          SetTrendChartStartDate((d) => (d ? addDaysIso(landing, -trend_chart_left_gap_days) : d)) // keep the pair together
+          const landingMonth = monthsOptionsList[Number(landing.substring(5, 7)) - 1].value
+          SetOppTableMonth(landingMonth)
+          dayOfMonthList(landingMonth)
+          SetDayOfTheMonth(String(Number(landing.substring(8, 10))))
+        } else if (!datesRestoredByPattern) {
           SetStartDate((d) => shiftDateByYears(d, fromYear, toYear))
           SetTrendChartStartDate((d) => (d ? shiftDateByYears(d, fromYear, toYear) : d)) // keep the pair together
         }
-        if (String(dayOfTheMonth) === '29' && oppTableMonth === 'February') {
+        if (!landing && String(dayOfTheMonth) === '29' && oppTableMonth === 'February') {
           const leap = (toYear % 4 === 0 && toYear % 100 !== 0) || toYear % 400 === 0
           if (!leap) SetDayOfTheMonth('28')
         }
