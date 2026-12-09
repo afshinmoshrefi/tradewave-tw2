@@ -220,3 +220,10 @@ input[type=text], select, textarea{
    pointer-events: auto;
  }
  
+
+/* Narrow opportunity panel: drop the word "tooltips" (the switch stays) so the
+   video icon and the group picker keep their room. */
+.security-selection { container: tw-panel-head / inline-size; }
+@container tw-panel-head (max-width: 330px) {
+   .tw-tooltips-word { display: none; }
+}

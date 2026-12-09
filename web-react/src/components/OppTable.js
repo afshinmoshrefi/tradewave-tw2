@@ -2161,12 +2161,12 @@ const OppTable = (props) => {
   //-------------------------------------------------------------------------------------------------------
   return (
 
-    <div className='opp-container' style={{ backgroundColor: tc.panelBg }}>
+    <div className={'opp-container' + (rdd.isMobile ? '' : ' opp-container--desktop')} style={{ backgroundColor: tc.panelBg }}>
 
       <div className={'opp-table-controls' + (showTableTitles ? ' opp-table-controls--titles' : '')} style={oppTableControlsStyle}>
 
         {/* if on mobile put the security selection pull down in oppTable otherwise its on desktoplayout.js */}
-        <div style={{ backgroundColor: "transparent", width: "100%", height: "100%", display: "flex", alignItems: "center" }}>
+        <div className="opp-nav-wrap" style={{ backgroundColor: "transparent", width: "100%", height: "100%", display: "flex", alignItems: "center" }}>
           <div style={{ backgroundColor: "transparent", height: "100%", width: "20%" }}>
             <div style={StyleNavDiv} >
 
@@ -2572,8 +2572,9 @@ const OppTable = (props) => {
               </span>
             </span>
           ) : (
-            // Desktop View: With Tippy
-            <span style={{ fontSize: globalTextSize, color: "white" }}>
+            // Desktop View: With Tippy. Two groups that share a line when there is room
+            // and stack when the panel is narrow, so nothing slides under the filter.
+            <span className="opp-footer-counts opp-footer-counts--desktop" style={{ fontSize: globalTextSize, color: "white" }}>
               <Tippy
                 placement={'top'}
                 content={
@@ -2582,9 +2583,9 @@ const OppTable = (props) => {
                   </div>
                 }
               >
-                <span>{props.oppTableLength} opportunities</span>
+                <span className="opp-footer-counts__group">{props.oppTableLength} opportunities</span>
               </Tippy>
-              &nbsp;
+              <span className="opp-footer-counts__group">
               <Tippy
                 placement={'top'}
                 content={
@@ -2639,6 +2640,7 @@ const OppTable = (props) => {
 
                 </span>
               </Tippy>
+              </span>
             </span>
           )}
         </div>

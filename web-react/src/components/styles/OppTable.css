@@ -475,3 +475,48 @@ html.tw-phone-portrait .opp-filter-expand { width: 40px !important; height: 44px
   html.tw-phone-portrait .opp-table-controls-items { min-height: 26px; }
 }
 
+
+/* ======================================================================
+   Desktop: the opportunity panel can be dragged down to 20% of the window.
+   The control rows wrap onto a second line instead of pushing controls past
+   the panel edge (owner report 2026-12-09: PE+2 and the year box were cut off
+   even at 1920 wide). The table takes whatever height is left.
+   ====================================================================== */
+.opp-container--desktop { display: flex; flex-direction: column; min-height: 0; }
+.opp-container--desktop > .opp-table-controls,
+.opp-container--desktop > .opp-table-search,
+.opp-container--desktop > .opp-filter {
+    height: auto !important;
+    min-height: 30px;
+    flex: 0 0 auto;
+}
+.opp-container--desktop > .opp-table-controls--titles { min-height: 52px; }
+.opp-container--desktop > .opp-table { height: auto !important; flex: 1 1 0; min-height: 0; }
+.opp-container--desktop .opp-nav-wrap { display: none !important; }
+.opp-container--desktop > .opp-table-controls {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    row-gap: 2px;
+    padding: 2px 0;
+}
+.opp-container--desktop > .opp-table-search {
+    flex-wrap: wrap;
+    row-gap: 2px;
+    padding: 2px 0;
+}
+.opp-container--desktop > .opp-table-search > * { min-height: 24px; }
+.opp-container--desktop > .opp-filter { padding-top: 2px; padding-bottom: 2px; }
+.opp-container--desktop .opp-filter-span { min-width: 0; flex: 1 1 auto; }
+.opp-container--desktop .opp-filter-select { flex: 0 1 auto; min-width: 0; }
+.opp-footer-counts--desktop { column-gap: 6px; }
+.opp-footer-counts--desktop .opp-footer-counts__group { gap: 4px; }
+/* Each control was 100% of the row height; with wrapping that pushed line 2 out of view. */
+.opp-container--desktop > .opp-table-controls > .opp-table-controls-items { height: auto; }
+.opp-container--desktop > .opp-table-search > * { height: auto !important; align-self: stretch; }
+.opp-container--desktop > .opp-table-search > .opp-filter-search-control { align-self: center; }
+.opp-container--desktop > .opp-table-search > .opp-filter-control__label { display: flex; align-items: center; }
+.opp-container--desktop .opp-filter-span { overflow: hidden; }
+.opp-footer-counts--desktop .opp-footer-counts__group { flex-wrap: wrap; row-gap: 1px; }
+/* The filter picker has a fixed vw width; on a narrow panel it spilled left over the counts. */
+.opp-container--desktop .opp-filter-select > *,
+.opp-container--desktop .opp-filter-select select { max-width: 100%; min-width: 0; }

@@ -944,7 +944,7 @@ const DesktopLayout = (props) => {
                             </Tippy>
                         }
                         <div style={{ paddingTop: '2px', display: 'flex', alignItems: 'center', backgroundColor: 'transparent', flexShrink: 1, minWidth: 0, overflow: 'hidden' }} >
-                            <span style={{ color: "white", margin: "4px 6px", whiteSpace: 'nowrap', flexShrink: 1 }} >tooltips</span>
+                            <span className="tw-tooltips-word" style={{ color: "white", margin: "4px 6px", whiteSpace: 'nowrap', flexShrink: 1 }} >tooltips</span>
                             {
                                 props.tooltipSW
                                     ? <img src={"data:image/png;base64, " + toggle_on_64} alt="" style={{ width: toggle_width, flexShrink: 0 }} onClick={handleTooltipSW} />
