@@ -35,14 +35,13 @@ case "$tw2_env" in
     RELEASE_ROOT='/home/flask/.tw2-app-current'
     FULL_SYNC_ARGS=''
     ;;
-  staging)
-    RELEASE_ROOT='/home/flask'
-    # Staging keeps a data SUBSET on a small disk: refresh only files it already has.
-    FULL_SYNC_ARGS=' --existing-only'
-    ;;
-  prod)
+  staging|prod)
     RELEASE_ROOT='/home/flask'
     FULL_SYNC_ARGS=''
+    # Staging keeps a data SUBSET on a small disk: refresh only files it already has.
+    if [ "$tw2_env" = staging ]; then
+      FULL_SYNC_ARGS=' --existing-only'
+    fi
     ;;
   *)
     echo "FAIL: TW2_ENV must be dev, staging, or prod"; exit 1

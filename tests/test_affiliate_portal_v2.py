@@ -1055,7 +1055,8 @@ class TestJoinPage:
         aff, user = h.seed_rich(portal.db, portal.world)
         s = portal.factory()
         camp = s.query(__import__("models").PromoCampaign).one()
-        camp.ends_at = dt.datetime(2026, 12, 1, 4, 59, tzinfo=UTC)
+        # A far-future end keeps the sale live whatever day the suite runs.
+        camp.ends_at = dt.datetime(2099, 12, 1, 4, 59, tzinfo=UTC)
         s.commit()
         html = self._render(portal, afs.display_offers(s, s.get(type(aff), aff.id), h.CATALOG))
         assert "Sale ends 30 Nov, 11:59 pm ET." in html

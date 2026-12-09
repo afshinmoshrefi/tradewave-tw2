@@ -912,7 +912,9 @@ def test_the_confirm_endpoint_needs_a_session_and_the_right_user(app, monkeypatc
     assert publisher.calls == []
 
 
-def test_a_free_plan_is_told_its_limit_and_gets_no_card(app):
+def test_a_free_plan_is_told_its_limit_and_gets_no_card(app, monkeypatch):
+    # The date-lock check reads the real US market date; this test is about the cap only.
+    monkeypatch.setattr(chatbot, "_portfolio_date_locked", lambda spec: False)
     cap = config.num_opp_reports_allowed_by_level["1"]
     app.portfolio_store.data["user_reports_%s" % USER] = json.dumps(
         [_record(i, "S%d" % i, "2026-11-%02d" % i, 10, market="0") for i in range(1, cap + 1)])
