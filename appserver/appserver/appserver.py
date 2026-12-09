@@ -5508,8 +5508,12 @@ def get_consolidated_seasonal_chart2(resourceID, symbol, sy, chart_start_date, o
             l = df2.index[(df2['date'] >= dd[0]) & (df2['date'] <= dd[1])].tolist()
             allr[k] = l
 
-        # Assign group number to dates of each date range
+        # Assign group number to dates of each date range. A window with no prices (a frozen
+        # release whose newest window starts after its price cutoff, e.g. a 2027 trend starting
+        # 2026-12-21) is skipped, exactly like a partial window below (shape != 365).
         for k in allr.keys():
+            if not allr[k]:
+                continue
             maxi = max(allr[k])
             mini = min(allr[k])
             df2.loc[mini:maxi, 'group'] = int(k[:4])
@@ -5538,6 +5542,10 @@ def get_consolidated_seasonal_chart2(resourceID, symbol, sy, chart_start_date, o
                 minC = dfy['close'].min()
                 maxC = dfy['close'].max()
                 dfc['p' + str(g[0])] = list(100 * (dfy['close'] - minC) / (maxC - minC))
+
+        if not any(c.startswith('p') for c in dfc.columns):
+            # No complete year window: an empty chart (the client reports it), never NaN means.
+            return jsonify({'cons_seas_chart': [], 'request': request_meta})
 
         dfc['mean'] = dfc.mean(axis=1, numeric_only=True)
         dfc = dfc.round(2)

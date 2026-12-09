@@ -843,3 +843,17 @@ def test_cutoff_anniversary_is_the_last_valid_day(limit_server):
     assert all(r[0] <= '2027-12-03' for r in body['OppList'])
     bad, body = _get(api, '/OppList4/0/December/4/10/9/-/0/0', _token(api), analytics_year='2027')
     assert bad.status_code == 400 and body['last_valid_date'] == '2027-12-03'
+
+
+def test_trend_window_past_the_frozen_price_cutoff_is_skipped_not_a_500(tmp_server):
+    """2026-12-09 staging: a 2027 trend chart starting after the release's price cutoff
+    (2026-12-03) built a newest year window with no prices; max() of it raised and the
+    route returned 500, so the bar chart drew but the trend chart stayed empty. The
+    January landing of a year switch (2027-01-04, trend start 2026-12-21) always hit it."""
+    api = tmp_server[0]
+    token = _token(api)
+    response, trend = _get(api, '/consolidated_seasonal_chart2/0/KO/5/2026-12-21/2027-01-04', token,
+                           analytics_year='2027')
+    assert response.status_code == 200
+    assert trend['cons_seas_chart']
+    assert all(row[1] == row[1] for row in trend['cons_seas_chart'])   # no NaN means
