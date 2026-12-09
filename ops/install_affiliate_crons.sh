@@ -66,7 +66,7 @@ done
 { printf '%s\n' "$current"; printf '%s\n' "${lines[@]}"; } | grep -vE '^$' | sudo -u flask crontab -
 
 for l in "${lines[@]}"; do
-  if sudo -u flask crontab -l | grep -qF "$l"; then echo "OK: $l"; else echo "FAIL: missing after install: $l" >&2; exit 1; fi
+  if grep -qF "$l" <<<"$(sudo -u flask crontab -l)"; then echo "OK: $l"; else echo "FAIL: missing after install: $l" >&2; exit 1; fi
 done
 
 # Partner lifecycle emails + background job runner (TW-TASK-0039 B, fix-0039)

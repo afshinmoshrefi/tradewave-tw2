@@ -65,9 +65,9 @@ current=$(printf '%s\n' "$current" | grep -v 'affiliate_comms.py' | grep -v 'aff
 { printf '%s\n' "$current"; printf '%s\n' "$LINE"; printf '%s\n' "$JOBS_LINE"; } | grep -vE '^$' | sudo -u flask crontab -
 
 for l in "$LINE" "$JOBS_LINE"; do
-  if sudo -u flask crontab -l | grep -qF "$l"; then echo "OK: $l"; else echo "FAIL: missing after install: $l" >&2; exit 1; fi
+  if grep -qF "$l" <<<"$(sudo -u flask crontab -l)"; then echo "OK: $l"; else echo "FAIL: missing after install: $l" >&2; exit 1; fi
 done
-if sudo -u flask crontab -l | grep -E 'affiliate_report\.py' | grep -qE -- '[[:space:]]--email([[:space:]]|$)'; then
+if grep -E 'affiliate_report\.py' <<<"$(sudo -u flask crontab -l)" | grep -qE -- '[[:space:]]--email([[:space:]]|$)'; then
   echo "FAIL: affiliate_report.py cron line still carries --email" >&2; exit 1
 fi
 echo "OK: no affiliate_report.py cron line sends statement emails"

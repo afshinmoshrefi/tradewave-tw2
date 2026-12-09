@@ -82,7 +82,7 @@ cur=$(sudo -u flask crontab -l 2>/dev/null || true)
 cleaned=$(printf '%s\n' "$cur" | grep -v -e 'update_client2.py' -e 'warm_scan_cache.py' -e 'full_price_sync.py' || true)
 { printf '%s\n' "$cleaned"; printf '%s\n' "$LINE"; printf '%s\n' "$FULL_LINE"; printf '%s\n' "$WARM_LINE"; } | grep -vE '^$' | sudo -u flask crontab -
 
-if sudo -u flask crontab -l | grep -qF "$LINE" && sudo -u flask crontab -l | grep -qF "$WARM_LINE" && sudo -u flask crontab -l | grep -qF "$FULL_LINE"; then
+if grep -qF "$LINE" <<<"$(sudo -u flask crontab -l)" && grep -qF "$WARM_LINE" <<<"$(sudo -u flask crontab -l)" && grep -qF "$FULL_LINE" <<<"$(sudo -u flask crontab -l)"; then
   echo "OK: appserver EOD refresh cron installed (03:05-05:05 UTC Tue-Sat, marker-gated)."
   echo "OK: weekly full price sync installed (Saturday 08:15 UTC, same update.lock)."
   echo "OK: Tara scan-cache warm installed (every 10 minutes)."

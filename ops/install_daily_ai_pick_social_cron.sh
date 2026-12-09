@@ -41,13 +41,13 @@ cleaned=$(printf '%s\n' "$cleaned" | grep -v 'm_daily_pick_close_social.py' || t
   printf '%s\n' "$CLOSE_LINE"
 } | grep -vE '^$' | sudo -u flask crontab -
 
-if sudo -u flask crontab -l | grep -qF '10 7 * * 1-5 set -a; . /etc/tradewave/secrets.env; set +a; /home/flask/venv/bin/python /home/flask/site/m_daily_ai_pick_social.py --send'; then
+if grep -qF '10 7 * * 1-5 set -a; . /etc/tradewave/secrets.env; set +a; /home/flask/venv/bin/python /home/flask/site/m_daily_ai_pick_social.py --send' <<<"$(sudo -u flask crontab -l)"; then
   echo "OK: daily AI pick X cron installed (07:10 weekdays, flask)."
 else
   echo "FAIL: daily AI pick X cron missing after install" >&2
   exit 1
 fi
-if sudo -u flask crontab -l | grep -qF "$CLOSE_LINE"; then
+if grep -qF "$CLOSE_LINE" <<<"$(sudo -u flask crontab -l)"; then
   echo "OK: close-ledger X cron installed (03:00-06:59 UTC Tue-Sat, EOD-marker-gated)."
 else
   echo "FAIL: close-ledger X cron missing after install" >&2

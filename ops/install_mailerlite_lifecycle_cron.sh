@@ -31,7 +31,7 @@ cleaned=$(printf '%s\n' "$current" | grep -v 'mailerlite_lifecycle.py' || true)
   printf '%s\n' "$LINE"
 } | grep -vE '^$' | sudo -u flask crontab -
 
-if sudo -u flask crontab -l | grep -qF '/web/mailerlite_lifecycle.py --limit 15'; then
+if grep -qF '/web/mailerlite_lifecycle.py --limit 15' <<<"$(sudo -u flask crontab -l)"; then
   echo "OK: MailerLite lifecycle cron installed (once per minute, flask)."
 else
   echo "FAIL: MailerLite lifecycle cron missing after install" >&2
