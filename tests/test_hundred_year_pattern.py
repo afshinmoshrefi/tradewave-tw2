@@ -165,7 +165,8 @@ def test_completed_2026_occurrence_becomes_observation_25():
     assert command["spec"]["entry_date"] == "2026-09-27"
     assert command["spec"]["years"] == 25
     assert hundred_year_years_value(after_end) == "pe2-25"
-    assert "viewer now includes it in the completed n=25" in command["reply"]
+    assert "viewer now includes the 2026 cycle in the completed n=25" in command["reply"]
+    assert "the next one starts Sep 27, 2030" in command["reply"]
     assert is_hundred_year_chart_request(
         "5", "2026-09-27", "SPX", "294", "pe2-25", today=after_end
     )

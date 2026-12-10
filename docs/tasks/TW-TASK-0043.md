@@ -1,6 +1,6 @@
 # TW-TASK-0043: Named periods (Santa Claus Rally and general start/end anchor rules)
 
-- Status: phases 1-2 live on dev (08eb52ca); phase 3 (Tara) next
+- Status: phases 1-2 live on dev (08eb52ca); phase 3 (Tara) built, local commit on feat/named-periods-tara (not pushed, not activated)
 - Confidence: requirement stated by owner
 - Priority: P2 - new research capability; Santa Claus Rally is timely in December
 - First observed / last updated: 2026-12-10 UTC
@@ -109,6 +109,15 @@ Phase 2 (React Wave Viewer) built 2026-12-10 by Claude, local commit only (not p
 - `NamedPeriodBanner.js` (between toolbar and bars, both themes, phones), `NamedPeriodTrendChart.js` (one average line, "Day 0..N" when `trend.base` is `prior_close`, else "Day 1..N"; `TrendChartSlot` swaps it for SeasonalChart in all three layouts). Bar tooltip and phone bar readout show each season's dates; StockLineChart uses the row window. Pattern Stats, phone title summary and share/publish titles use this season's entry..exit.
 - Tests: `namedPeriod.test.js`, `NamedPeriodTrendChart.test.js`.
 - Not covered yet: Tara screen context (`viewerDataState`) is not reported in named mode (phase 3); AI Scores slide still keys on the viewer's own days; benchmark (compare) and Buy & Hold stats are not fetched in named mode.
+
+Phase 3 (Tara) built 2026-12-10 by Claude, local commit only (branch `feat/named-periods-tara`, worktree `/home/tradewave-worktrees/named-periods-tara`; not pushed, not activated):
+- `appserver/appserver/tara_named_periods.py`: recognises a period by the names/aliases in `named_periods.PERIODS` (full name or alias only; "santa" alone or "christmas gift ideas" is not a period), resolves a named market/symbol in the rest of the message with `tara_research._find_securities` (default = the period's own market/symbol), calls `/NamedPeriod` on loopback with the user's token and `comparison_direction=long` (so Num Winners = seasons up, Avg Profit - All = the average move), verifies the echo (period_id, market, symbol), and answers in format A: lead = this season's dates + status (starts in N days / running now, ends X), facts = engine up/down, average, median, last completed season's row value (+ "so far" while active), how = definition (source). Years: the user's "N years" or 20; the view action carries the engine's echoed (plan-capped) count. 403 market_not_in_plan = plan upsell, 403 date_locked = paid-dates boundary, 400 release limit = the engine message.
+- Dispatch: `chatbot.py` runs it right after the capability boundary, before the security-list and research commands.
+- View action: `{named_period, market, symbol[, years]}`. Server `_VS_FIELDS` + `_validate_named_period_spec` (known period id only, no other fields); the model's `update_view` tool keeps its old field list (`_VS_MODEL_FIELDS`). `chatbot._clean_signed_spec` / `_clean_observed_view` accept `named_period`. Client `normalizeTaraViewSpec` mirrors it; `taraViewKey` has a named form `np|id|market|SYMBOL|years|pe` (every other key unchanged).
+- App: `beginTaraNamedPeriodAction` calls `enterNamedPeriod` (the one entry point) with required_sources `['primary']`; SeasonalBarChart's `/NamedPeriod` effect now gates on the pending transaction, registers its abort, and reports every outcome as source 'primary' with the named view, so the echo-verified response alone confirms the action. Tara's screen context is therefore not view_ready in named mode (before, a stale ChartData4 key could still read as ready).
+- 100-Year Pattern wording (`build_hundred_year_pattern_command`): active = "The 2026 cycle is running now. It started Sep 27, 2026 and ends Jul 18, 2027 ..."; between cycles = "only happens in midterm years. The last cycle ended Jul 18, 2027, and the next one starts Sep 27, 2030", heading "Next cycle"; the view spec is unchanged (past cycles load).
+- Capability list + `chatbot_knowledge.txt` mention named periods.
+- Tests: `tests/test_tara_named_periods.py`; jest additions in `taraActionContract.test.js`, `namedPeriod.test.js`.
 
 ## Environment Verification
 

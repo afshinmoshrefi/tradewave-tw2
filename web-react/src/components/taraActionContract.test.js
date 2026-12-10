@@ -641,3 +641,88 @@ test.each([
 ])('rejects malformed or mixed published list specs %p', spec => {
   expect(normalizeTaraViewSpec(spec)).toEqual({});
 });
+
+// ---------------------------------------------------------------------------------------
+// Named periods (TW-TASK-0043 phase 3)
+// ---------------------------------------------------------------------------------------
+const namedSpec = { named_period: 'santa_claus_rally', market: '5', symbol: 'spx', years: 12 };
+
+test('normalizes a named-period view spec and nothing else with it', () => {
+  expect(normalizeTaraViewSpec(namedSpec)).toEqual({
+    named_period: 'santa_claus_rally', market: '5', symbol: 'SPX', years: 12,
+  });
+  expect(normalizeTaraViewSpec({ named_period: 'santa_claus_rally', market: '5', symbol: 'NDX' }))
+    .toEqual({ named_period: 'santa_claus_rally', market: '5', symbol: 'NDX' });
+  [
+    { ...namedSpec, entry_date: '2026-12-24' },
+    { ...namedSpec, days_out: 7 },
+    { ...namedSpec, pe_cycle: 'pe2' },
+    { ...namedSpec, show_mfe: true },
+    { ...namedSpec, named_period: 'Santa Claus' },
+    { ...namedSpec, named_period: 7 },
+    { ...namedSpec, years: 0 },
+    { ...namedSpec, market: '14' },
+    { named_period: 'santa_claus_rally', symbol: 'SPX' },
+    { named_period: 'santa_claus_rally', market: '5' },
+  ].forEach(spec => expect(normalizeTaraViewSpec(spec)).toEqual({}));
+});
+
+test('existing view specs normalize exactly as before', () => {
+  expect(normalizeTaraViewSpec({
+    symbol: 'msft', market: '2', entry_date: '2026-03-02', days_out: 20, years: 10, pe_cycle: 'consecutive',
+  })).toEqual({
+    symbol: 'MSFT', market: '2', entry_date: '2026-03-02', days_out: 20, years: 10, pe_cycle: 'cons',
+  });
+  expect(normalizeTaraViewSpec({ market: '2', published_list: 'My List' }))
+    .toEqual({ market: '2', published_list: 'My List' });
+  expect(normalizeTaraViewSpec({ symbol: 'MSFT', named: 'x' })).toEqual({});
+});
+
+test('a named view has its own key; every other key is unchanged', () => {
+  expect(taraViewKey({
+    named_period: 'santa_claus_rally', market: '5', symbol: 'spx', years: 12, pe_cycle: 'cons',
+  })).toBe('np|santa_claus_rally|5|SPX|12|cons');
+  expect(taraViewKey({ named_period: 'santa_claus_rally', market: '5', symbol: 'SPX', years: 12 }))
+    .toBe('np|santa_claus_rally|5|SPX|12|cons');
+  expect(taraViewKey({
+    market: '2', symbol: 'tsla', entry_date: '2026-07-24', days_out: 21, years: 10, pe_cycle: 'pe2', cut_off_year: 2020,
+  })).toBe('2|TSLA|2026-07-24|21|10|pe2|2020');
+  expect(taraViewKey({ market: '2', named_period: '' })).toBe('2|||||cons|0');
+});
+
+test('a signed named-period action merges and is confirmed by the named source alone', () => {
+  const merged = mergeTaraViewActions(signedActions([['a', namedSpec]]));
+  expect(merged.ok).toBe(true);
+  expect(merged.spec).toEqual({ named_period: 'santa_claus_rally', market: '5', symbol: 'SPX', years: 12 });
+
+  const target = { named_period: 'santa_claus_rally', market: '5', symbol: 'SPX', years: 12, pe_cycle: 'cons' };
+  const requestKey = taraViewKey(target);
+  const pending = {
+    status: 'loading',
+    request_key: requestKey,
+    load_generation: 4,
+    requires_chart_data: true,
+    required_sources: ['primary'],
+    source_states: {},
+    source_points: {},
+  };
+  expect(taraActionRequiresChartData(merged.spec, target)).toBe(true);
+  expect(taraActionAllowsViewerRequest(pending, target, 4)).toBe(true);
+  expect(taraActionAllowsViewerRequest(pending, { ...target, symbol: 'NDX' }, 4)).toBe(false);
+  // A ChartData4 view never matches a pending named transaction.
+  expect(taraActionAllowsViewerRequest(pending, {
+    market: '5', symbol: 'SPX', entry_date: '2026-12-24', days_out: 7, years: 12, pe_cycle: 'cons',
+  }, 4)).toBe(false);
+
+  const loading = advanceTaraActionFromViewerReport(pending, {
+    source: 'primary', status: 'loading', request_key: requestKey, load_generation: 4, view: target,
+  });
+  expect(loading.chart_started).toBe(true);
+  const done = advanceTaraActionFromViewerReport(loading, {
+    source: 'primary', status: 'succeeded', request_key: requestKey, load_generation: 4, view: target, data_points: 12,
+  });
+  expect(done.status).toBe('succeeded');
+  expect(done.data_points).toBe(12);
+  expect(taraRequestedSpecMatches(done.observed_view, merged.spec)).toBe(true);
+  expect(taraRequestedSpecMatches({ ...target, named_period: 'other' }, merged.spec)).toBe(false);
+});

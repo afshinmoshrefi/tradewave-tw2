@@ -132,6 +132,37 @@ export function planEnterNamedPeriod(request, current = {}) {
   };
 }
 
+// Tara's validated named-period view action (phase 3). `requested` is the normalized spec
+// { named_period, market, symbol[, years] }; years missing = the viewer's current years.
+//   target: the view the transaction waits for (taraViewKey's named form)
+//   enter:  the enterNamedPeriod request
+// null when the spec cannot be entered.
+export function planTaraNamedPeriodAction(requested, current = {}) {
+  if (!requested || !isNamedPeriodId(requested.named_period)) return null;
+  const market = requested.market !== undefined && requested.market !== null ? String(requested.market) : '';
+  const symbol = String(requested.symbol || '').toUpperCase();
+  if (!market || !SYMBOL_RE.test(symbol)) return null;
+  const years = Number.isInteger(requested.years) ? requested.years : parseInt(current.seasonalYears, 10);
+  if (!Number.isInteger(years) || years < 1 || years > 99) return null;
+  return {
+    // enterNamedPeriod with a plain year count selects consecutive years.
+    target: { named_period: requested.named_period, market, symbol, years, pe_cycle: 'cons' },
+    enter: { id: requested.named_period, market, symbol, years: String(years) },
+  };
+}
+
+// The named view as the viewer has it now, in the shape taraViewKey reads. The /NamedPeriod
+// fetch reports with it, and App compares it with a pending Tara transaction.
+export function namedViewSnapshot({ id, market, symbol, seasonalYears, PEselected }) {
+  return {
+    named_period: String(id || ''),
+    market: String(market ?? ''),
+    symbol: String(symbol || '').toUpperCase(),
+    years: parseInt(seasonalYears, 10),
+    pe_cycle: PEselected || 'cons',
+  };
+}
+
 // What leaving named mode changes. restore=false (another pattern is being loaded)
 // leaves the viewer state alone; restore=true goes back to the saved pattern, or stays
 // on the current market/symbol in the normal viewer when there was none.

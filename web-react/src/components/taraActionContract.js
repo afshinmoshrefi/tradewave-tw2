@@ -10,7 +10,28 @@ const VALID_BOTTOM_SLIDES = new Set(['trend_chart', 'wave_stats', 'ai_scores', '
 const VALID_FIELDS = new Set([
   'symbol', 'market', 'entry_date', 'days_out', 'years', 'pe_cycle',
   'show_mfe', 'show_mae', 'show_tooltips', 'bottom_slide', 'published_list',
+  'named_period',
 ]);
+// A named-period view (TW-TASK-0043): { named_period, market, symbol[, years] } only.
+const NAMED_PERIOD_ID_RE = /^[a-z0-9_]{1,40}$/;
+const NAMED_PERIOD_FIELDS = new Set(['named_period', 'market', 'symbol', 'years']);
+
+const normalizeNamedPeriodSpec = (spec) => {
+  if (Object.keys(spec).some(key => !NAMED_PERIOD_FIELDS.has(key))) return {};
+  if (typeof spec.named_period !== 'string' || !NAMED_PERIOD_ID_RE.test(spec.named_period)) return {};
+  if (typeof spec.symbol !== 'string' || !SYMBOL_RE.test(spec.symbol)) return {};
+  if (spec.market == null || !VALID_MARKETS.has(String(spec.market))) return {};
+  const out = {
+    named_period: spec.named_period,
+    market: String(spec.market),
+    symbol: spec.symbol.toUpperCase(),
+  };
+  if (Object.prototype.hasOwnProperty.call(spec, 'years')) {
+    if (!Number.isInteger(spec.years) || spec.years < 1 || spec.years > 99) return {};
+    out.years = spec.years;
+  }
+  return out;
+};
 
 export const TARA_ACTION_TIMEOUT_MS = 30000;
 
@@ -215,6 +236,7 @@ export const taraActionManifest = (actions) => {
 export const normalizeTaraViewSpec = (spec) => {
   if (!spec || typeof spec !== 'object' || Array.isArray(spec)) return {};
   if (Object.keys(spec).some(key => !VALID_FIELDS.has(key))) return {};
+  if (Object.prototype.hasOwnProperty.call(spec, 'named_period')) return normalizeNamedPeriodSpec(spec);
   const out = {};
 
   if (Object.prototype.hasOwnProperty.call(spec, 'symbol')) {
@@ -412,6 +434,18 @@ export const mergeTaraViewActions = (actions, nowMs = Date.now()) => {
 
 export const taraViewKey = (view) => {
   const v = view || {};
+  // A named-period view has no start date or days: its own key. Every other view keeps the
+  // original seven-field key byte for byte.
+  if (v.named_period) {
+    return [
+      'np',
+      String(v.named_period),
+      String(v.market ?? ''),
+      String(v.symbol ?? '').toUpperCase(),
+      String(v.years ?? ''),
+      String(v.pe_cycle ?? 'cons').toLowerCase(),
+    ].join('|');
+  }
   return [
     String(v.market ?? ''),
     String(v.symbol ?? '').toUpperCase(),

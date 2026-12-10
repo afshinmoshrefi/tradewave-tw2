@@ -86,7 +86,7 @@ import {
 import { FaAngleRight } from "react-icons/fa";
 import { includeSelectedWindowOption, sharedPatternQuery } from './viewerPatternLink';
 import NamedPeriodBanner from './NamedPeriodBanner'
-import { namedResponseMatches, namedSeasonLabel } from './namedPeriod'
+import { namedResponseMatches, namedSeasonLabel, namedViewSnapshot } from './namedPeriod'
 
 const DAYS_OUT_OPTIONS = Array.from(
   { length: maxDaysOut - minDaysOut + 1 },
@@ -181,6 +181,15 @@ const SeasonalBarChart = (props) => {
     years: parseInt(props.seasonalYears, 10),
     pe_cycle: props.PEselected || 'cons',
     cut_off_year: Number(props.trimYear || 0),
+  })
+
+  // The named-period view in taraViewKey's named form (Tara named_period actions).
+  const namedChartViewSnapshot = () => namedViewSnapshot({
+    id: namedId,
+    market: marketId,
+    symbol: props.symbol,
+    seasonalYears: props.seasonalYears,
+    PEselected: props.PEselected,
   })
 
   const reportViewerLoad = (
@@ -796,7 +805,8 @@ const SeasonalBarChart = (props) => {
   const [taraRetry, setTaraRetry] = useState(0)
   useEffect(() => {
     if (!taraBlockedRef.current) return
-    if (taraActionAllowsViewerRequest(props.taraActionState, chartViewSnapshot(),
+    if (taraActionAllowsViewerRequest(props.taraActionState,
+      namedId ? namedChartViewSnapshot() : chartViewSnapshot(),
       Number(props.taraLoadGeneration || 0))) {
       taraBlockedRef.current = false
       setTaraRetry(n => n + 1)
@@ -1049,12 +1059,30 @@ const SeasonalBarChart = (props) => {
     if (marketId === undefined || marketId === null || String(marketId) === '-1') return
     if (!props.seasonalYears) return
 
+    // A pending Tara transaction owns the viewer's requests: only its own exact view may
+    // load (a manual change made meanwhile is retried once the gate opens).
+    const loadGeneration = Number(props.taraLoadGeneration || 0)
+    const requestView = namedChartViewSnapshot()
+    if (!taraActionAllowsViewerRequest(props.taraActionState, requestView, loadGeneration)) {
+      taraBlockedRef.current = true
+      return
+    }
+    taraBlockedRef.current = false
+
     const reqId = ++reqChartRef.current
     const controller = new AbortController()
     const abortRequest = () => {
       if (reqId === reqChartRef.current) reqChartRef.current += 1
       controller.abort()
     }
+    const unregisterAbort = typeof props.RegisterTaraLoadAbort === 'function'
+      ? props.RegisterTaraLoadAbort(loadGeneration, abortRequest, taraViewKey(requestView))
+      : () => {}
+    // Every outcome is reported, so a Tara named_period action is confirmed (or failed) by
+    // this response alone, and Tara's screen context never claims the previous pattern.
+    const report = (status, reason = '', points = 0) =>
+      reportViewerLoad('primary', status, requestView, loadGeneration, reason, points)
+    report('loading')
     primaryReadyKeyRef.current = ''
     clearCaptureReady('seasonal')
     ReactDOM.unstable_batchedUpdates(() => {
@@ -1086,6 +1114,7 @@ const SeasonalBarChart = (props) => {
           props.SetDialogType('rate-limit')
           props.SetInfoBoxVisible(true)
           setPrimaryChartLoading(false)
+          report('failed', 'rate_limited')
           return undefined
         }
         if (res.status === 403) {
@@ -1096,8 +1125,10 @@ const SeasonalBarChart = (props) => {
               // Free (date-locked) market: the same upsell as choosing another date there.
               props.SetDialogType('free-register')
               props.SetInfoBoxVisible(true)
+              report('failed', 'date_locked')
               return undefined
             }
+            report('failed', 'market_not_in_plan')
             props.SetDialogType('info-box')
             props.SetDialogProp(upsellDialogForMatch({ resourceID: marketId, label: props.selectedSecurity }, props.symbol))
             props.SetInfoBoxVisible(true)
@@ -1108,6 +1139,7 @@ const SeasonalBarChart = (props) => {
           return readBody(res).then(body => {
             if (reqId !== reqChartRef.current) return undefined
             setPrimaryChartLoading(false)
+            report('failed', body && body.error ? String(body.error) : `http_${res.status}`)
             if (body && body.error === 'unknown_period') {
               showDialog('Not Available', 'This named period is not available. Showing the normal viewer.')
               if (typeof props.exitNamedPeriod === 'function') props.exitNamedPeriod()
@@ -1123,25 +1155,30 @@ const SeasonalBarChart = (props) => {
           console.log('NamedPeriod response status = ', res.status)
           setPrimaryChartLoading(false)
           unavailable()
+          report('failed', `http_${res.status}`)
           return undefined
         }
         const contentType = res.headers.get('content-type')
         if (contentType && contentType.indexOf('application/json') !== -1) return res.json()
         setPrimaryChartLoading(false)
         unavailable()
+        report('failed', 'non_json_response')
         return undefined
       })
       .then(t => {
         if (reqId !== reqChartRef.current) return
         if (!t) return
+        // The echo (period_id, market, symbol) is the only confirmation of this view.
         if (!namedResponseMatches(request, t)) {
           setPrimaryChartLoading(false)
+          report('failed', 'server_normalized_or_unverified_request')
           return
         }
         const rows = t['NamedPeriod']
         if (typeof rows === 'string' && rows.includes('Not Enough Data')) {
           setPrimaryChartLoading(false)
           showDialog('Not Enough Data', `${props.symbol} does not have enough data. At least 5 years are required`)
+          report('failed', 'not_enough_data')
           return
         }
         ReactDOM.unstable_batchedUpdates(() => {
@@ -1152,6 +1189,7 @@ const SeasonalBarChart = (props) => {
           }
           if (!isValidTaraPrimaryPayload(rows, t.stats)) {
             showDialog('Not Enough Data', `${props.symbol} has no completed ${t.period && t.period.name ? t.period.name : 'period'} windows for these years.`)
+            report('failed', 'empty_or_malformed_chart_data')
             return
           }
           props.SetSeasonalBarChartData(rows)
@@ -1160,6 +1198,7 @@ const SeasonalBarChart = (props) => {
           // The newest season (current, in progress, or the upcoming placeholder).
           props.SetLineChartYear(Number(rows[rows.length - 1]['year']))
           markCaptureReady('seasonal', { symbol: props.symbol, years: props.seasonalYears, points: rows.length })
+          report('succeeded', '', rows.length)
           const name = t.period && t.period.name ? t.period.name : namedId
           props.SetDownloadImageName(`TradeWave ${name} for ${props.symbol}.jpg`)
         })
@@ -1171,10 +1210,14 @@ const SeasonalBarChart = (props) => {
         props.SetSeasonalBarChartData([])
         setPrimaryChartLoading(false)
         unavailable()
+        report('failed', 'network_error')
       })
 
-    return () => abortRequest()
-  }, [namedId, props.refreshKey, marketId, props.symbol, props.seasonalYears, props.PEselected, token]) // eslint-disable-line react-hooks/exhaustive-deps
+    return () => {
+      unregisterAbort()
+      abortRequest()
+    }
+  }, [namedId, props.refreshKey, props.taraLoadGeneration, marketId, props.symbol, props.seasonalYears, props.PEselected, token, taraRetry]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Pair the original snapshot with the exact successful ChartData4 response
   // for the range produced by the protected Reverse Date Range branch.

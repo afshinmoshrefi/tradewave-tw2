@@ -241,3 +241,48 @@ describe('date range surfaces', () => {
       .toEqual({ startDate: '2026-12-24', daysOut: '13' });
   });
 });
+
+// ---------------------------------------------------------------------------------------
+// Tara named_period action (phase 3)
+// ---------------------------------------------------------------------------------------
+describe('planTaraNamedPeriodAction', () => {
+  const { planTaraNamedPeriodAction, namedViewSnapshot } = require('./namedPeriod');
+  const { taraViewKey } = require('./taraActionContract');
+
+  test('plans the enterNamedPeriod request and the target the transaction waits for', () => {
+    const plan = planTaraNamedPeriodAction(
+      { named_period: 'santa_claus_rally', market: '5', symbol: 'ndx', years: 12 },
+      { seasonalYears: '10' },
+    );
+    expect(plan).toEqual({
+      target: { named_period: 'santa_claus_rally', market: '5', symbol: 'NDX', years: 12, pe_cycle: 'cons' },
+      enter: { id: 'santa_claus_rally', market: '5', symbol: 'NDX', years: '12' },
+    });
+    // The viewer state enterNamedPeriod produces gives the same key.
+    const planned = planEnterNamedPeriod(plan.enter, {});
+    const shown = namedViewSnapshot({
+      id: planned.namedPeriod.id, market: planned.view.market, symbol: planned.view.symbol,
+      seasonalYears: planned.view.years, PEselected: planned.view.pe,
+    });
+    expect(taraViewKey(shown)).toBe(taraViewKey(plan.target));
+  });
+
+  test('missing years keep the viewer years; invalid specs are refused', () => {
+    expect(planTaraNamedPeriodAction(
+      { named_period: 'santa_claus_rally', market: '5', symbol: 'SPX' }, { seasonalYears: '15' },
+    ).target.years).toBe(15);
+    expect(planTaraNamedPeriodAction({ named_period: 'Bad Id', market: '5', symbol: 'SPX', years: 5 })).toBeNull();
+    expect(planTaraNamedPeriodAction({ named_period: 'santa_claus_rally', symbol: 'SPX', years: 5 })).toBeNull();
+    expect(planTaraNamedPeriodAction({ named_period: 'santa_claus_rally', market: '5', symbol: '$$', years: 5 })).toBeNull();
+    expect(planTaraNamedPeriodAction({ named_period: 'santa_claus_rally', market: '5', symbol: 'SPX' }, {})).toBeNull();
+    expect(planTaraNamedPeriodAction(null)).toBeNull();
+  });
+
+  test('the named snapshot changes key when the user changes market, symbol, years or cycle', () => {
+    const base = { id: 'santa_claus_rally', market: '5', symbol: 'SPX', seasonalYears: '12', PEselected: 'cons' };
+    const key = taraViewKey(namedViewSnapshot(base));
+    expect(key).toBe('np|santa_claus_rally|5|SPX|12|cons');
+    [{ market: '6' }, { symbol: 'NDX' }, { seasonalYears: '10' }, { PEselected: 'pe2' }]
+      .forEach(change => expect(taraViewKey(namedViewSnapshot({ ...base, ...change }))).not.toBe(key));
+  });
+});

@@ -1732,6 +1732,12 @@ def _today() -> _datetime.date:
     return _datetime.date.today()
 
 
+def _short_date(value: _datetime.date) -> str:
+    """'Sep 27, 2026' (the house short date with year)."""
+
+    return f"{value.strftime('%b')} {value.day}, {value.year}"
+
+
 def is_hundred_year_pattern_question(message: Any) -> bool:
     """Return True for the book/signature phrases that always load the public exhibit."""
 
@@ -1782,19 +1788,27 @@ def build_hundred_year_pattern_command(
             f"from the completed n={completed_count}."
         )
     elif occurrence_status == "active":
+        # A cycle runs from a midterm year into the next year (Sep 27 - Jul 18), so in a
+        # pre-election year it is still running: say when it started and when it ends.
         day_number = (current - occurrence_start).days + 1
         occurrence_line = (
-            f"{occurrence_start.year} is active on calendar day {day_number} of "
+            f"The {occurrence_start.year} cycle is running now. It started "
+            f"{_short_date(occurrence_start)} and ends {_short_date(occurrence_end)}, "
+            f"so {occurrence_start.year} is active on calendar day {day_number} of "
             f"{HUNDRED_YEAR_DISPLAY_DAYS}. Its partial row is shown separately and "
-            f"excluded from the completed n={completed_count} until the window ends "
-            f"{occurrence_end.strftime('%b')} {occurrence_end.day}, "
-            f"{occurrence_end.year}."
+            f"excluded from the completed n={completed_count} until the window ends."
         )
     else:
+        # Between cycles (after Jul 18 of a pre-election year, until the next midterm
+        # year's start): the pattern only happens in midterm years.
+        next_start = _datetime.date(
+            occurrence_start.year + 4, occurrence_start.month, occurrence_start.day
+        )
         occurrence_line = (
-            f"The {occurrence_start.year} window ended "
-            f"{occurrence_end.strftime('%b')} {occurrence_end.day}, "
-            f"{occurrence_end.year}; the viewer now includes it in the completed "
+            f"The 100-Year Pattern only happens in midterm years. The last cycle ended "
+            f"{_short_date(occurrence_end)}, and the next one starts "
+            f"{_short_date(next_start)}. The chart shows the past cycles: the viewer "
+            f"now includes the {occurrence_start.year} cycle in the completed "
             f"n={completed_count}."
         )
 
@@ -1816,7 +1830,8 @@ def build_hundred_year_pattern_command(
         f"<div class=\"tara-analysis-section\"><span class=\"tara-analysis-heading\">"
         f"Historical result</span> {record_text}</div>",
         f"<div class=\"tara-analysis-section\"><span class=\"tara-analysis-heading\">"
-        f"Current row</span> {occurrence_line}</div>",
+        f"{'Next cycle' if occurrence_status == 'completed' else 'Current row'}</span> "
+        f"{occurrence_line}</div>",
         "<div class=\"tara-analysis-section tara-analysis-scope\"><span "
         "class=\"tara-analysis-heading\">Book</span> This is the pattern documented "
         "in <a href=\"https://www.amazon.com/dp/B0FCX61K4Y\" target=\"_blank\" "

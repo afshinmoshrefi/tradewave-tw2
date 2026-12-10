@@ -38,6 +38,7 @@ from featured_patterns import (
     hundred_year_end_date,
     hundred_year_occurrence_start,
 )
+import named_periods
 
 from AI_tools_appserver import AnthropicConfigurationError, send_claude_messages
 from tara_runtime_policy import CLAUDE_EFFORT
@@ -448,7 +449,37 @@ _VS_BOTTOM_SLIDES = {"trend_chart", "wave_stats", "ai_scores", "price_chart"}
 _VS_FIELDS = {
     "symbol", "market", "entry_date", "days_out", "years", "pe_cycle",
     "show_mfe", "show_mae", "show_tooltips", "bottom_slide", "published_list",
+    "named_period",
 }
+# A named period (TW-TASK-0043) is loaded only by Tara's deterministic named-period command,
+# never by the model's update_view tool: the tool keeps its original field list.
+_VS_MODEL_FIELDS = _VS_FIELDS - {"named_period"}
+_VS_NAMED_PERIOD_FIELDS = {"named_period", "market", "symbol", "years"}
+_VS_NAMED_PERIOD_ID_RE = re.compile(r"^[a-z0-9_]{1,40}$")
+
+
+def _validate_named_period_spec(spec):
+    """A named-period view: {named_period, market, symbol[, years]} and nothing else."""
+
+    if set(spec) - _VS_NAMED_PERIOD_FIELDS or not {"named_period", "market", "symbol"} <= set(spec):
+        return {}
+    period_id = spec.get("named_period")
+    if not (isinstance(period_id, str) and _VS_NAMED_PERIOD_ID_RE.fullmatch(period_id)
+            and named_periods.get_period(period_id) is not None):
+        return {}
+    sym = spec.get("symbol")
+    if not (isinstance(sym, str) and _VS_SYMBOL_RE.fullmatch(sym)):
+        return {}
+    mk = spec.get("market")
+    if mk is None or str(mk) not in _VS_MARKETS:
+        return {}
+    out = {"named_period": period_id, "market": str(mk), "symbol": sym.upper()}
+    if "years" in spec:
+        yr = spec.get("years")
+        if not (isinstance(yr, int) and not isinstance(yr, bool) and 1 <= yr <= 99):
+            return {}
+        out["years"] = yr
+    return out
 
 
 def _confirmed_view_setup(current_view):
@@ -495,6 +526,8 @@ def _validate_view_spec(spec, current_view=None):
     """
     if not isinstance(spec, dict) or not spec or set(spec) - _VS_FIELDS:
         return {}
+    if "named_period" in spec:
+        return _validate_named_period_spec(spec)
     out = {}
     if "symbol" in spec:
         sym = spec.get("symbol")
@@ -1234,6 +1267,7 @@ def investor_guidance_response(intent):
             "&bull; <b>Check a belief</b>: \"Does Exxon follow oil?\"<br>"
             "&bull; <b>Is this year normal?</b> This year next to every past year<br>"
             "&bull; <b>The 100-Year Pattern</b> and the election cycle<br>"
+            "&bull; <b>Named periods</b> like the Santa Claus Rally<br>"
             "&bull; <b>Long-term investing</b> with Buy &amp; Hold<br>"
             "&bull; <b>Learn TradeWave</b>: any chart or number<br><br>"
             "Tap a card below, or just ask. I show history, not advice."
@@ -5454,7 +5488,7 @@ def _execute_tara_tool(name, inp, user_id, actions, cards, card_list, *,
         inp, direction_error = _view_direction_field(inp, card_list, current_view)
         if direction_error:
             return {"ok": False, "error": direction_error}
-        unknown_fields = sorted(set(inp) - _VS_FIELDS) if isinstance(inp, dict) else []
+        unknown_fields = sorted(set(inp) - _VS_MODEL_FIELDS) if isinstance(inp, dict) else []
         if unknown_fields:
             # Name the cause: the generic "ungrounded" reply made the model retry blind.
             return {
@@ -5462,7 +5496,7 @@ def _execute_tara_tool(name, inp, user_id, actions, cards, card_list, *,
                 "error": "unknown update_view field(s): %s. Call update_view again with only "
                          "these fields: %s." % (
                              ", ".join(str(field)[:40] for field in unknown_fields[:6]),
-                             ", ".join(sorted(_VS_FIELDS - {"published_list"}))),
+                             ", ".join(sorted(_VS_MODEL_FIELDS - {"published_list"}))),
             }
         # A KNOB-ONLY change ("use 20 years and switch to PE+2") carries no symbol, so the
         # available-history clamp used to be skipped and the viewer was told to load more

@@ -13,6 +13,7 @@ import { parseViewerPatternLink, linkedPatternDirection, linkedPatternShare } fr
 import {
   NAMED_PERIOD_PARAM, parseNamedPeriodLink, namedPeriodLinkSearch, searchWithoutNamedPeriod,
   planEnterNamedPeriod, planExitNamedPeriod, yearsSpec,
+  planTaraNamedPeriodAction, namedViewSnapshot,
 } from './namedPeriod'
 import { monthsOptionsList, DarkBGColor, LightBGColor } from './Common'
 import * as rdd from 'react-device-detect';
@@ -1280,6 +1281,57 @@ const App = () => {
 
   };
 
+  // Tara's named-period view (TW-TASK-0043 phase 3): enter named mode through the one entry
+  // point. The transaction waits for the /NamedPeriod response alone (named mode does not
+  // fetch ChartData4 or the trend): SeasonalBarChart confirms it with the response echo
+  // (period_id, market, symbol) and reports it as the 'primary' source.
+  const beginTaraNamedPeriodAction = (requested, merged, normalizedTurnId, audit) => {
+    const plan = planTaraNamedPeriodAction(requested, { seasonalYears });
+    if (!plan) return { ok: false, reason: 'invalid_view_spec', audit };
+    const nextLoadGeneration = taraLoadGeneration + 1;
+    const transaction = {
+      turn_id: normalizedTurnId,
+      action_ids: merged.actionIds,
+      action_proofs: merged.actionProofs,
+      requested_spec: requested,
+      target: plan.target,
+      request_key: taraViewKey(plan.target),
+      requires_chart_data: true,
+      load_generation: nextLoadGeneration,
+      required_sources: ['primary'],
+      source_states: {},
+      source_points: {},
+      status: 'loading',
+      chart_started: false,
+      reason: '',
+      started_at: Date.now(),
+      finished_at: null,
+      observed_view: null,
+    };
+    let entered = false;
+    ReactDOM.unstable_batchedUpdates(() => {
+      entered = enterNamedPeriod(plan.enter);
+      if (!entered) return;
+      SetViewerDataState({
+        status: 'loading',
+        request_key: transaction.request_key,
+        load_generation: nextLoadGeneration,
+        source: 'primary',
+        view: plan.target,
+        data_points: 0,
+        reason: '',
+        source_states: {},
+        source_points: {},
+      });
+      SetTaraLoadGeneration(nextLoadGeneration);
+      SetTaraActionState(transaction);
+      // An identical repeat request is still a real new /NamedPeriod fetch.
+      SetRefreshKey(prev => prev + 1);
+    });
+    if (!entered) return { ok: false, reason: 'unknown_or_unavailable_market', audit };
+    return { ok: true, transaction };
+  };
+
   const beginTaraViewAction = async (actions, turnId) => {
     const normalizedTurnId = typeof turnId === 'string' ? turnId.toLowerCase() : '';
     if (
@@ -1298,6 +1350,7 @@ const App = () => {
     };
 
     const requested = merged.spec;
+    if (requested.named_period) return beginTaraNamedPeriodAction(requested, merged, normalizedTurnId, audit);
     let requestedList = null;
     if (requested.published_list) {
       // Refresh the authenticated catalog, including revocations since this tab opened.
@@ -1637,15 +1690,23 @@ const App = () => {
       || !taraActionState.requires_chart_data
       || !taraActionState.chart_started
     ) return;
-    const observed = {
-      market: marketIdForName(selectedSecurity),
-      symbol: String(symbol || '').toUpperCase(),
-      entry_date: startDate,
-      days_out: parseInt(daysOut, 10),
-      years: parseInt(seasonalYears, 10),
-      pe_cycle: PEselected || 'cons',
-      cut_off_year: Number(trimYear || 0),
-    };
+    const observed = namedPeriod
+      ? namedViewSnapshot({
+        id: namedPeriod.id,
+        market: marketIdForName(selectedSecurity),
+        symbol,
+        seasonalYears,
+        PEselected,
+      })
+      : {
+        market: marketIdForName(selectedSecurity),
+        symbol: String(symbol || '').toUpperCase(),
+        entry_date: startDate,
+        days_out: parseInt(daysOut, 10),
+        years: parseInt(seasonalYears, 10),
+        pe_cycle: PEselected || 'cons',
+        cut_off_year: Number(trimYear || 0),
+      };
     if (taraViewKey(observed) !== taraActionState.request_key) {
       SetTaraActionState(prev => (
         prev && prev.status === 'loading'
@@ -1669,6 +1730,7 @@ const App = () => {
     seasonalYears,
     PEselected,
     trimYear,
+    namedPeriod,
   ]);
 
   // A missing terminal chart callback is a failure, never implied success.

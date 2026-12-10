@@ -81,6 +81,7 @@ from tara_research import (
     build_research_command, build_window_study_command, exact_setup_prompt,
     screen_load_prompt,
 )
+from tara_named_periods import build_named_period_command
 from tara_reply_parts import parts_matching_reply, reply_parts_of, reply_with_parts
 from tara_phone_surface import (
     PHONE as PHONE_SURFACE,
@@ -1265,6 +1266,9 @@ def _clean_observed_view(value):
     list_name = value.get('published_list')
     if isinstance(list_name, str) and re.fullmatch(r'[ -~]{1,120}', list_name) and list_name == list_name.strip():
         out['published_list'] = list_name
+    named_period = value.get('named_period')
+    if isinstance(named_period, str) and re.fullmatch(r'[a-z0-9_]{1,40}', named_period):
+        out['named_period'] = named_period
     bottom_slide = value.get('bottom_slide')
     if bottom_slide in {'trend_chart', 'wave_stats', 'ai_scores', 'price_chart'}:
         out['bottom_slide'] = bottom_slide
@@ -1277,6 +1281,7 @@ def _clean_signed_spec(value):
     allowed = {
         'symbol', 'market', 'entry_date', 'days_out', 'years', 'pe_cycle',
         'show_mfe', 'show_mae', 'show_tooltips', 'bottom_slide', 'published_list',
+        'named_period',
     }
     if set(value) - allowed:
         return None
@@ -1285,6 +1290,12 @@ def _clean_signed_spec(value):
         return None
     if 'published_list' in cleaned and set(cleaned) != {'market', 'published_list'}:
         return None
+    if 'named_period' in cleaned:
+        # A named-period view (TW-TASK-0043): the period, market, symbol and years only.
+        if (set(cleaned) - {'named_period', 'market', 'symbol', 'years'}
+                or not {'market', 'symbol'} <= set(cleaned)):
+            return None
+        return cleaned
     has_entry = 'entry_date' in cleaned
     has_days = 'days_out' in cleaned
     if has_entry != has_days:
@@ -3807,6 +3818,23 @@ def chat():
         if capability_reply:
             protocol_trace.append({'event': 'research_capability_boundary'})
             return finish_draft(capability_reply, [])
+
+        # A named seasonal period ("santa claus rally", TW-TASK-0043): the engine's own
+        # season dates and numbers, then the viewer loads in named-period mode. Resolved
+        # before the security-list and research commands, which would read "on the nasdaq
+        # 100" or the period's dates as their own request.
+        named_period_command = build_named_period_command(
+            user_message, wave_viewer, user_token)
+        if named_period_command is not None:
+            actions = []
+            cleaned = _validate_view_spec(named_period_command.get("spec"))
+            if cleaned:
+                actions.append({"type": "set_view", "spec": cleaned})
+            protocol_trace.append({
+                'event': 'named_period_research',
+                'action_queued': bool(actions),
+            })
+            return finish_draft(named_period_command["reply"], actions)
 
         # Bind catalog access to the token actually authenticated by the decorator.
         authenticated_token = getattr(g, "chatbot_token", None)
