@@ -1,6 +1,6 @@
 # TW-TASK-0043: Named periods (Santa Claus Rally and general start/end anchor rules)
 
-- Status: design, awaiting owner review
+- Status: phases 1-2 live on dev (08eb52ca); phase 3 (Tara) next
 - Confidence: requirement stated by owner
 - Priority: P2 - new research capability; Santa Claus Rally is timely in December
 - First observed / last updated: 2026-12-10 UTC
@@ -117,3 +117,4 @@ Dev: pending. Staging: not checked. Production: not checked.
 ## History
 
 - 2026-12-10, Claude: owner chose general start/end anchor rules, real per-year trading-day windows, and line-up-at-start trend chart. Design written; awaiting owner review before code.
+- 2026-12-10, Claude: phases 1-2 activated on dev at 08eb52ca (backend .tw2-app-current -> .tw2-releases/08eb52ca, previous bffd8030; frontend build -> releases/build-08eb52ca..., previous build-a7defae5..., bundle main.f09f8a82.js, rebuilt from the clean commit and stamped). origin/main fast-forwarded a7defae5 -> 08eb52ca. Live API smoke: Strategist /NamedPeriod/5/santa_claus_rally/SPX/12 200, 2024 -0.53 base 2024-12-23, 7 up / 5 down, avg -0.04%, unknown period 404, Explorer 403 market_not_in_plan. Browser (fixture, Strategist, dark + light 1440): banner "Next: Dec 24 - Jan 5 (starts in 14 days)" with Hirsch source, bars 2016-2025 drawn, 2024 bar click loads the 2024-12-23 to 2025-01-03 price chart with the window shaded, named trend chart Day 0..Day 7 ending +0.48% (= mean of the 10 bars), Exit returns to the ?o= viewer, no page errors. Evidence /root/tradewave-handoffs/tw2-20261210-04/np-fixture/.
