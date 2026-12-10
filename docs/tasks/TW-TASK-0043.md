@@ -1,6 +1,6 @@
 # TW-TASK-0043: Named periods (Santa Claus Rally and general start/end anchor rules)
 
-- Status: phases 1-2 live on dev (08eb52ca); phase 3 (Tara) built, local commit on feat/named-periods-tara (not pushed, not activated)
+- Status: phases 1-3 live on dev (86dbd622); more periods next
 - Confidence: requirement stated by owner
 - Priority: P2 - new research capability; Santa Claus Rally is timely in December
 - First observed / last updated: 2026-12-10 UTC
@@ -127,3 +127,4 @@ Dev: pending. Staging: not checked. Production: not checked.
 
 - 2026-12-10, Claude: owner chose general start/end anchor rules, real per-year trading-day windows, and line-up-at-start trend chart. Design written; awaiting owner review before code.
 - 2026-12-10, Claude: phases 1-2 activated on dev at 08eb52ca (backend .tw2-app-current -> .tw2-releases/08eb52ca, previous bffd8030; frontend build -> releases/build-08eb52ca..., previous build-a7defae5..., bundle main.f09f8a82.js, rebuilt from the clean commit and stamped). origin/main fast-forwarded a7defae5 -> 08eb52ca. Live API smoke: Strategist /NamedPeriod/5/santa_claus_rally/SPX/12 200, 2024 -0.53 base 2024-12-23, 7 up / 5 down, avg -0.04%, unknown period 404, Explorer 403 market_not_in_plan. Browser (fixture, Strategist, dark + light 1440): banner "Next: Dec 24 - Jan 5 (starts in 14 days)" with Hirsch source, bars 2016-2025 drawn, 2024 bar click loads the 2024-12-23 to 2025-01-03 price chart with the window shaded, named trend chart Day 0..Day 7 ending +0.48% (= mean of the 10 bars), Exit returns to the ?o= viewer, no page errors. Evidence /root/tradewave-handoffs/tw2-20261210-04/np-fixture/.
+- 2026-12-10, Claude: phase 3 reply edited to format A rules (no "median", past tense: "The average move was X"); full Python suite 4485 passed / 8 skipped. Activated on dev at 86dbd622 (backend .tw2-app-current -> .tw2-releases/86dbd622, previous 08eb52ca; frontend releases/build-86dbd622..., bundle main.a0e01329.js rebuilt from the clean commit, stamped). Browser (fixture, Strategist): Tara "santa claus rally" -> banner + URL ?np=santa_claus_rally&m=5&sym=SPX&years=20; "how did the santa claus rally do on the nasdaq 100" -> NDX 20 seasons, bars 2006-2025, trend Day 0..7, reply "NDX rose in 11 of the last 20 seasons and fell in 9. The average move was +0.41%. Last season (Dec 24, 2025 - Jan 5, 2026): -0.73%." Evidence np-fixture/tara-*.png.
