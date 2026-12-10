@@ -6,6 +6,7 @@ import './components/styles/App.css';
 import App from './components/App';
 import ErrorBoundary from './components/ErrorBoundary';
 import reportWebVitals from './reportWebVitals';
+import { resetViewOnReload } from './components/refreshReset';
 
 
 // this is the warning for divi - not sure why it happens but it is distracting in dev - remove it in production 2/1/2024
@@ -16,6 +17,9 @@ import reportWebVitals from './reportWebVitals';
 //     originalWarn(text);
 //   }
 // };
+
+// A refresh opens today in the current year, not the pattern left in the URL.
+resetViewOnReload();
 
 ReactDOM.render(
   <React.StrictMode>
