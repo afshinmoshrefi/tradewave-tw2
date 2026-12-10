@@ -2495,7 +2495,7 @@ const SeasonalBarChart = (props) => {
     flexShrink: showToolbarTitles && !rdd.isMobile ? 0 : undefined,
     '--tw-toolbar-heading-bg': tc.tableHeaderBg,
     '--tw-toolbar-heading-border': tc.border,
-    '--tw-toolbar-heading-color': tc.text,
+    '--tw-toolbar-heading-color': tc.controlBarText,
     display: "flex",
     alignItems: "center",
     backgroundColor: tc.controlBar,

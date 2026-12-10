@@ -11,6 +11,35 @@
 import { Chart } from 'chart.js'
 
 export const PUBLISH_SCALE = 3
+
+// Every download is made at one fixed layout width (owner 2026-12-10). The screen as
+// viewed can be narrow (opportunity panel open, small window), and then the control
+// bar squeezes and its controls are cut off. 1440 CSS px is wider than the widest
+// toolbar mode (full titles from 1360 px), so no control is ever cut, and the
+// pictures look the same on every monitor.
+export const CAPTURE_WIDTH = 1440
+export const CAPTURE_MIN_HEIGHT = 900
+
+// Lay the Wave Viewer out at CAPTURE_WIDTH for the duration of a download. The charts
+// and the toolbar follow their containers, so they redraw at that width. Returns a
+// function that puts back exactly the style values it changed.
+export const widenForCapture = (element, width = CAPTURE_WIDTH) => {
+  if (!element) return () => {}
+  const rect = element.getBoundingClientRect()
+  const set = {
+    position: 'fixed', left: '0px', top: `${Math.max(0, Math.round(rect.top))}px`,
+    width: `${width}px`, height: `${Math.max(Math.round(rect.height), CAPTURE_MIN_HEIGHT)}px`,
+    flex: 'none', zIndex: '2990', // under the download dialog (3000)
+  }
+  const before = {}
+  Object.keys(set).forEach((key) => { before[key] = element.style[key] })
+  Object.assign(element.style, set)
+  window.dispatchEvent(new Event('resize'))
+  return () => {
+    Object.assign(element.style, before)
+    window.dispatchEvent(new Event('resize'))
+  }
+}
 export const PUBLISH_BACKGROUNDS = {
   white: { fill: '#ffffff', title: '#111111', sub: '#555555', theme: 'light' },
   black: { fill: '#000000', title: '#f2f2f2', sub: '#b0b0b0', theme: 'dark' },
@@ -124,8 +153,12 @@ export const downloadCanvasPng = (canvas, fileName) => new Promise((resolve) => 
 export const captureDom = async (element, background, scale = PUBLISH_SCALE) => {
   const module = await import('html2canvas')
   const html2canvas = module.default || module
+  const rect = element.getBoundingClientRect()
   return html2canvas(element, {
     scale,
+    // The widened viewer can reach past a small window; render the whole of it.
+    windowWidth: Math.max(window.innerWidth, Math.ceil(rect.right)),
+    windowHeight: Math.max(window.innerHeight, Math.ceil(rect.bottom)),
     backgroundColor: (PUBLISH_BACKGROUNDS[background] || PUBLISH_BACKGROUNDS.white).fill,
     useCORS: true,
     allowTaint: true,

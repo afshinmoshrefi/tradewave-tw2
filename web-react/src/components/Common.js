@@ -45,6 +45,7 @@ export const DarkTheme = {
   // panels & layout
   chartBg:         'rgb(25, 22, 35)',
   controlBar:      'rgb(30, 50, 80)',
+  controlBarText:  'white',          // titles on the control bar (dark in both themes)
   titleBar:        'rgb(62, 58, 78)',
   tableHeaderBg:   'rgb(50, 47, 64)',
   panelBg:         'rgb(30, 27, 42)',
@@ -120,6 +121,7 @@ export const LightTheme = {
   // panels & layout
   chartBg:         'white',
   controlBar:      'blue',
+  controlBarText:  'white',          // the light bar is blue, so its titles stay white
   titleBar:        'gray',
   tableHeaderBg:   'rgb(192, 192, 192)',
   panelBg:         'whitesmoke',

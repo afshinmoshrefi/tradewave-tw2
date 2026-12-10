@@ -47,7 +47,7 @@ import { DarkBGColor, LightBGColor, themeColors } from './Common'
 import { Chart as ChartJS } from 'chart.js'
 import PublishExportDialog from './PublishExportDialog'
 import {
-    PUBLISH_BACKGROUNDS, captureDom, chartCanvasAtScale, composePublishImage, downloadCanvasPng,
+    PUBLISH_BACKGROUNDS, captureDom, widenForCapture, chartCanvasAtScale, composePublishImage, downloadCanvasPng,
     publishFileName, publishTitles, wait,
 } from './publishExport'
 import { tierHasAI } from './Common'
@@ -505,9 +505,11 @@ const DesktopLayout = (props) => {
         SetPublishBusy(true);
         let done = 0;
         const failed = [];
+        let restoreWidth = () => {};
         try {
             if (startTheme !== wantTheme) setThemeForExport(wantTheme);
             props.SetShowWatermark(true);
+            restoreWidth = widenForCapture(document.getElementById('right-content'));
             await wait(900); // the charts redraw in the chosen colors
             for (const part of chosen) {
                 SetPublishStatus(`Making picture ${done + 1} of ${chosen.length}...`);
@@ -542,6 +544,7 @@ const DesktopLayout = (props) => {
                 await wait(350); // browsers drop downloads that come too close together
             }
         } finally {
+            restoreWidth();
             if (swiper && swiper.activeIndex !== startSlide) swiper.slideTo(startSlide, 0);
             if (startTheme !== wantTheme) setThemeForExport(startTheme);
             props.SetShowWatermark(false);

@@ -17,3 +17,30 @@ test('titles name the security, the lookback and the window', () => {
 test('the five pictures are offered', () => {
   expect(PUBLISH_ITEMS.map(item => item.id)).toEqual(['screen', 'bar', 'trend', 'stats', 'price'])
 })
+
+describe('widenForCapture', () => {
+  const { widenForCapture, CAPTURE_WIDTH } = require('./publishExport')
+  it('lays the viewer out at the capture width and puts back the old style', () => {
+    const el = document.createElement('div')
+    el.style.flex = '1'
+    el.style.backgroundColor = 'red'
+    document.body.appendChild(el)
+    const resized = jest.fn()
+    window.addEventListener('resize', resized)
+    const restore = widenForCapture(el)
+    expect(el.style.width).toBe(`${CAPTURE_WIDTH}px`)
+    expect(el.style.position).toBe('fixed')
+    expect(parseInt(el.style.height, 10)).toBeGreaterThanOrEqual(900)
+    restore()
+    expect(el.style.width).toBe('')
+    expect(el.style.position).toBe('')
+    expect(el.style.flex).toBe('1')
+    expect(el.style.backgroundColor).toBe('red')
+    expect(resized).toHaveBeenCalledTimes(2)
+    window.removeEventListener('resize', resized)
+    el.remove()
+  })
+  it('does nothing without an element', () => {
+    expect(() => widenForCapture(null)()).not.toThrow()
+  })
+})
