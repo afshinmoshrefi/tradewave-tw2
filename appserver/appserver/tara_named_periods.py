@@ -208,7 +208,7 @@ def build_named_period_command(message, current_view, user_token, *, find_securi
         return _engine_error(None, {}, spec, market, symbol)
 
     up, down = stats.get("Num Winners"), stats.get("Num Losers")
-    average, median = _signed(stats.get("Avg Profit - All")), _signed(stats.get("Median Profit"))
+    average = _signed(stats.get("Avg Profit - All"))
     facts = []
     try:
         seasons = int(up) + int(down)
@@ -216,8 +216,9 @@ def build_named_period_command(message, current_view, user_token, *, find_securi
             symbol, int(up), seasons, int(down)))
     except (TypeError, ValueError):
         pass
-    if average and median:
-        facts.append("Average %s, median %s." % (average, median))
+    if average:
+        # Format A rule (owner): no "median"; past tense.
+        facts.append("The average move was %s." % average)
 
     by_year = {str(row.get("year")): row for row in rows if isinstance(row, dict)}
     last = period.get("last_completed") if isinstance(period.get("last_completed"), dict) else None

@@ -136,7 +136,7 @@ def test_default_period_reply_uses_engine_values_only(engine):
     parts = command["reply"].reply_parts
     assert parts["lead"] == "The Santa Claus Rally starts in 14 days: Dec 24, 2026 – Jan 5, 2027."
     assert parts["facts"] == (
-        "SPX rose in 7 of the last 12 seasons and fell in 5. Average -0.04%, median +0.21%. "
+        "SPX rose in 7 of the last 12 seasons and fell in 5. The average move was -0.04%. "
         "Last season (Dec 24, 2025 – Jan 5, 2026): +0.7%."
     )
     assert parts["how"] == (
