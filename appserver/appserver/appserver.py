@@ -91,6 +91,7 @@ import config
 import config_autotrade
 import analytics_datasets
 from featured_patterns import is_hundred_year_chart_request
+import named_periods
 from shared_pattern_link import shared_chart_request_allowed
 from pprint import pprint
 from tradier_api import get_quotes, get_creditspreads_for_opportunity,get_accounting_info,desired_selections_bullish_bearish,get_positions
@@ -583,6 +584,7 @@ _ANALYTICS_EMPTY_PAYLOADS = {
     'OppBySymbol': {'OppBySymbol': []},
     'getYearsMetaData2': {'YearsMetaData': [], 'YearsMetaDataPE': []},
     'getChartData4': {'ChartData4': [], 'stats': {}},
+    'getNamedPeriod': {'NamedPeriod': [], 'stats': {}},
     'getHistory2': {'ChartHistorical2': []},
     'getStockMetaData': {'StockMetaData': 'Not Found'},
     'getListSymbols': {'AllowedSymbols': {}},
@@ -4746,6 +4748,270 @@ def getChartData4(resourceID, date, symbol, daysOut, yrs, cut_off_year=0):
     redis_client.expire(redis_key_chartdata, config.chart_data_expire_time)
 
     return jsonify(combineDict)
+
+# --------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+
+# --------------------------------------------------------------------------------------------------------------------------------------------------------------------
+#  Named periods (TW-TASK-0043): a rule-based window per year (named_periods.py), e.g. the Santa
+#  Claus Rally = the last 5 trading days of December + the first 2 of January. Each year's
+#  (entry, exit) trading days come from the symbol's own CSV dates (projected US exchange
+#  calendar after the last CSV date). Same token, tier market clamp, date-lock, years cap,
+#  analytics_year release, frozen-release limit and dataset loading as getChartData4; the
+#  per-year values and the stats block are ChartData4's formulas (named_periods.window_metrics /
+#  period_stats). Sharpe's time factor is the mean calendar length of the completed windows.
+#  getChartData4 itself is unchanged.
+# --------------------------------------------------------------------------------------------------------------------------------------------------------------------
+@app.route('/NamedPeriod/<string:resourceID>/<string:period_id>/<string:symbol>/<string:yrs>', methods=['GET'])
+@check_for_token
+@limiter.limit(config.rate_limit_chartData4[0])
+@limiter.limit(config.rate_limit_chartData4[1])
+@limiter.limit(config.rate_limit_chartData4[2])
+@limiter.limit(config.rate_limit_chartData4[3])
+def getNamedPeriod(resourceID, period_id, symbol, yrs):
+    empty = {'NamedPeriod': [], 'stats': {}}
+    spec = named_periods.get_period(period_id)
+    if spec is None:
+        return jsonify({**empty, 'error': 'unknown_period'}), 404
+    if not _REALTIME_PRICE_SYMBOL_RE.fullmatch(str(symbol).strip().upper()):
+        return jsonify({**empty, 'error': 'invalid_symbol'}), 400
+
+    request_today = _market_today()
+
+    # Tier enforcement - same order and sources as getChartData4 (config, not the token's scope).
+    # No public exact-view exceptions here: the 100-Year view and signed report links are
+    # ChartData4-only.
+    _ctoken = request.args.get("token")
+    try:
+        _claims = jwt.decode(_ctoken, app.config['SECRET_KEY'], algorithms=['HS256'],
+                             audience='tw2-appserver', issuer='tw2-web')
+    except Exception:
+        return jsonify({**empty, 'error': 'invalid token'}), 401
+    if resourceID not in config.exchange_mapping:
+        return jsonify({**empty, 'error': 'invalid_resource_id'}), 400
+
+    # The gates that depend on an entry date use the period's current-or-next entry. They run
+    # before any price IO, so the projected exchange calendar decides it here.
+    _gate_calendar = named_periods.projected_trading_days(
+        request_today - datetime.timedelta(days=800), request_today + datetime.timedelta(days=800))
+    _gate_occurrence = named_periods.occurrence_status(spec, request_today, _gate_calendar)
+    if _gate_occurrence is None:
+        return jsonify({**empty, 'error': 'unknown_period'}), 404
+    gate_entry = _gate_occurrence['entry']
+
+    if not _claims.get('is_admin'):
+        _ulevel = str(_claims.get('user_level', '1'))
+        if str(resourceID) not in config.level_access_hierarchy.get(_ulevel, ['0']):
+            return jsonify({**empty, 'error': 'market_not_in_plan'}), 403
+        # Date-lock: ChartData4 rewrites a locked user's start date to today's window. A named
+        # period's dates are fixed by its rule, so a rewrite cannot apply: the request is
+        # allowed only when the lock would keep the period's own entry date unchanged.
+        if _is_date_locked(_ulevel, resourceID):
+            if locked_chart_start_date(gate_entry, _analytics_lock_today()) != gate_entry:
+                return jsonify({**empty, 'error': 'date_locked'}), 403
+        # Years cap (same as ChartData4). Stricter for the legacy no-count PE form ("pe2" =
+        # every PE year), which _clamp_yrs leaves uncapped: it becomes "pe2-<cap>".
+        _cap = _years_cap(_ulevel, False)
+        yrs = _clamp_yrs(yrs, _cap)
+        if _cap is not None and str(yrs) in ('pe0', 'pe1', 'pe2', 'pe3'):
+            yrs = f'{yrs}-{_cap}'
+
+    try:
+        years_mode, years_count, pe_filter = named_periods.parse_years(yrs)
+    except ValueError:
+        return jsonify({**empty, 'error': 'invalid years'}), 400
+
+    # Frozen release limit: an entry after the release's last valid date has no sample yet.
+    if _analytics_date_past_limit(gate_entry):
+        return _date_not_available_response(empty, gate_entry)
+
+    _comparison_direction = str(request.args.get('comparison_direction', '')).lower()
+    if _comparison_direction not in ('long', 'short'):
+        _comparison_direction = ''
+
+    _resolution = _analytics()
+    _effective_request = {
+        'market': str(resourceID),
+        'symbol': str(symbol).upper(),
+        'period_id': spec['id'],
+        'years': years_count,
+        'pe_cycle': pe_filter or 'cons',
+        'analytics_year': _resolution.year,
+        'release_id': _resolution.release_id,
+    }
+    if _comparison_direction:
+        _effective_request['comparison_direction'] = _comparison_direction
+
+    redis_key = (f'namedperiod_v1_{resourceID}_{symbol}_{spec["id"]}_{yrs}_'
+                 f'{request_today.isoformat()}')
+    if _comparison_direction:
+        redis_key += f'_comparison_{_comparison_direction}'
+    redis_key = _analytics_key(redis_key)
+
+    token = request.args.get("token")
+    atime, wp_userid, ipv4, country_code, zip = get_geo_from_token(token)
+    ipv4 = get_remote_address()
+    update_activity_log(atime, resourceID, wp_userid, ipv4, country_code, zip, redis_key)
+
+    cached = _singleflight_cache_values([redis_key])[0]
+    if cached is not None:
+        payload = json.loads(cached)
+        if isinstance(payload, dict):
+            payload = dict(payload)
+            payload['request'] = _effective_request
+        return jsonify(payload)
+
+    lscore, sscore, lscore1, sscore1, trend_score_available = stockscore_with_availability(
+        resourceID, symbol, gate_entry
+    )
+
+    exchange = config.exchange_mapping[resourceID]
+    result = _load_dataset_prices(symbol, exchange)
+    if isinstance(result, str) and 'Not Traded' in result:
+        return jsonify({**empty, 'request': _effective_request})
+    df = result
+    if not isinstance(df, pd.DataFrame) or df.empty or 'date' not in df.columns:
+        return jsonify({**empty, 'request': _effective_request})
+    if num_years_in_df(df) < config.min_required_years:
+        return jsonify({'NamedPeriod': 'Not Enough Data', 'stats': {}, 'request': _effective_request})
+
+    dates_list = [str(value)[:10] for value in df['date']]
+    closes = df['close'].tolist()
+    highs = df['high'].tolist()
+    lows = df['low'].tolist()
+    first_date_in_csv = dates_list[0]
+    last_date_in_csv = dates_list[-1]
+    row_of = {value: index for index, value in enumerate(dates_list)}
+    _through = max(datetime.date.fromisoformat(last_date_in_csv), request_today)
+    trading_calendar = named_periods.extend_calendar(
+        dates_list, _through + datetime.timedelta(days=800))
+    occurrence = named_periods.occurrence_status(spec, request_today, trading_calendar)
+
+    def _trading_days(entry, exit_):
+        return (bisect.bisect_right(trading_calendar, exit_)
+                - bisect.bisect_left(trading_calendar, entry))
+
+    # Per-year windows, oldest first.
+    records = []
+    for entry_year in range(int(first_date_in_csv[:4]) - 1, int(last_date_in_csv[:4]) + 1):
+        window = named_periods.resolve_window(spec, entry_year, trading_calendar)
+        if window is None:
+            continue
+        entry, period_exit = window
+        if entry < first_date_in_csv or entry > last_date_in_csv:
+            continue
+        if years_mode == 'pe' and not custom_year_filter(entry_year, pe_filter, '', ''):
+            continue
+        completed = period_exit <= last_date_in_csv
+        d1 = period_exit if completed else last_date_in_csv
+        i0, i1 = row_of[entry], row_of[d1]
+        metrics = named_periods.window_metrics(dates_list, closes, highs, lows, i0, i1)
+        row = {
+            'year': entry_year,
+            'pct': str(metrics['p']) + ',' + str(metrics['ph']) + ',' + str(metrics['pl']),
+            'price': str(metrics['c0']) + ',' + str(metrics['c1']),
+            'completed': completed,
+            'entry_trade_date': entry,
+            'exit_trade_date': d1,
+            'period_exit_date': period_exit,
+            'trading_days': _trading_days(entry, period_exit),
+            'high_date': metrics['high_date'],
+            'low_date': metrics['low_date'],
+        }
+        records.append({'row': row, 'metrics': metrics, 'completed': completed,
+                        'path': named_periods.trend_paths(closes, i0, i1),
+                        'window': (entry, period_exit)})
+
+    # Keep the most recent N completed windows (all PE years for the legacy no-count form);
+    # an in-progress window stays visible and is excluded from every statistic.
+    completed_records = [record for record in records if record['completed']]
+    if years_count is not None:
+        completed_records = completed_records[-years_count:] if years_count else []
+    keep = {id(record) for record in completed_records}
+    records = [record for record in records if id(record) in keep or not record['completed']]
+    chartData = [record['row'] for record in records]
+
+    # Upcoming-season placeholder, as ChartData4 adds for the current year.
+    if (
+        occurrence is not None
+        and occurrence['entry'] > last_date_in_csv
+        and (years_mode != 'pe' or custom_year_filter(occurrence['year'], pe_filter, '', ''))
+        and len(chartData) > 0
+        and occurrence['year'] > chartData[-1]['year']
+    ):
+        chartData.append({
+            'year': occurrence['year'], 'pct': '0,0,0', 'price': '0,0', 'completed': False,
+            'entry_trade_date': occurrence['entry'], 'exit_trade_date': None,
+            'period_exit_date': occurrence['exit'],
+            'trading_days': _trading_days(occurrence['entry'], occurrence['exit']),
+            'high_date': None, 'low_date': None,
+        })
+
+    completed_paths = [record['path'] for record in completed_records]
+    average = named_periods.average_path(completed_paths)
+    trend = {
+        'days': len(average),
+        'average': [round(value, 4) for value in average],
+        'years': {str(record['row']['year']): [round(value, 4) for value in record['path']]
+                  for record in records},
+    }
+    period_info = {
+        'id': spec['id'], 'name': spec['name'], 'source': spec['source'],
+        'definition': spec['definition'], 'default_market': spec['market'],
+        'default_symbol': spec['symbol'],
+        **(occurrence or {}),
+    }
+
+    detailDict = {}
+    if completed_records:
+        # Risk-free rate resolved exactly as ChartData4 does; the "chart year" is the
+        # current-or-next occurrence's entry year.
+        _rate_year = occurrence['year'] if occurrence else request_today.year
+        _rate_release = None if _resolution.explicit else _analytics_registry().get(_rate_year)
+        risk_free_rate = (_rate_release or _resolution.dataset).risk_free
+        time_factor = named_periods.mean_calendar_days(
+            [record['window'] for record in completed_records]) / 365
+        detailDict = named_periods.period_stats(
+            [record['metrics']['p_full'] for record in completed_records],
+            [record['metrics']['p_low'] for record in completed_records],
+            [record['metrics']['p_high'] for record in completed_records],
+            risk_free_rate, time_factor, direction_override=_comparison_direction,
+        )
+        high_52w = (df['high'] * df['adj_factor']).tail(252).max()
+        low_52w = (df['low'] * df['adj_factor']).tail(252).min()
+        avg_volume_20d = df['volume'].tail(20).mean()
+        return_1m = (df['close'] * df['adj_factor']).iloc[-1] / (df['close'] * df['adj_factor']).iloc[-21] - 1
+        sma_50 = (df['close'] * df['adj_factor']).tail(50).mean()
+        sma_200 = (df['close'] * df['adj_factor']).tail(200).mean()
+        detailDict.update({
+            'Trend Long': lscore,
+            'Trend Short': sscore,
+            'Trend Long1': lscore1,
+            'Trend Short1': sscore1,
+            'last_trade_date': df['date'].iloc[-1],
+            'Risk Free Rate': risk_free_rate,
+            '52W High': high_52w,
+            '52W Low': low_52w,
+            'Avg Volume 20d': avg_volume_20d,
+            '1M Return': str(round(return_1m * 100, 2)) + '%',
+            'SMA 50': sma_50,
+            'SMA 200': sma_200,
+            'Trend Score Available': trend_score_available,
+        })
+        earnings = get_earnings_dates(symbol)
+        if earnings:
+            detailDict.update(earnings)
+
+    payload = {
+        'NamedPeriod': chartData,
+        'stats': detailDict,
+        'trend': trend,
+        'period': period_info,
+        'request': _effective_request,
+    }
+    redis_client.set(redis_key, json.dumps(payload))
+    redis_client.expire(redis_key, config.chart_data_expire_time)
+    return jsonify(payload)
 
 # --------------------------------------------------------------------------------------------------------------------------------------------------------------------
 

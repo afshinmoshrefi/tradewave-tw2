@@ -89,7 +89,15 @@ Pending. Must include: ChartData4 and trend responses unchanged for existing req
 
 ## Implementation and Handoff
 
-Branch `feat/named-periods`, worktree `/home/tradewave-worktrees/named-periods`. No code yet.
+Branch `feat/named-periods`, worktree `/home/tradewave-worktrees/named-periods`.
+
+Phase 1 (engine) built 2026-12-10 by Claude, local commit only (not pushed, not activated):
+- `appserver/appserver/named_periods.py`: anchor rules, projected NYSE calendar, `resolve_window`, `occurrence_status`, ChartData4-identical `window_metrics` + `period_stats`, trend paths.
+- `GET /NamedPeriod/<market>/<period_id>/<symbol>/<yrs>` in `appserver.py` (additive; getChartData4 unchanged). Registered in `_ANALYTICS_EMPTY_PAYLOADS` for analytics_year.
+- Offset on a closed calendar point counts from the point itself (-1 = last session before, +1 = first session after); `if_closed` applies only with offset 0.
+- Gates: token, market clamp, years cap as ChartData4 (legacy no-count PE is capped too); a date-locked market answers 403 `date_locked` unless the lock keeps the period's own entry date; frozen-release limit on the current-or-next entry.
+- Known differences from ChartData4: `yrs` N = N most recent completed windows (ChartData4 = N prior years plus the current year); a frozen release does not count the open window at the cutoff and does not use the engine excursion window for Sharpe2.
+- Tests: `tests/test_named_periods.py`.
 
 ## Environment Verification
 
