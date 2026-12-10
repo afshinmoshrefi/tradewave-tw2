@@ -1,0 +1,100 @@
+# TW-TASK-0043: Named periods (Santa Claus Rally and general start/end anchor rules)
+
+- Status: design, awaiting owner review
+- Confidence: requirement stated by owner
+- Priority: P2 - new research capability; Santa Claus Rally is timely in December
+- First observed / last updated: 2026-12-10 UTC
+- Executor/session/claim time: Claude Code, 2026-12-10
+- Authorization: owner 2026-12-10 "yes line up at start, go ahead" - design first, show it, then build on dev
+
+## Goal, Scope and Acceptance
+
+Owner requirements (2026-12-10):
+
+1. Named seasonal periods (first: Hirsch's Santa Claus Rally = last 5 trading days of December + first 2 trading days of January = 7 trading days) are measured with the TRUE window for each year, not one fixed calendar range.
+2. A GENERAL rule, not Santa-only code. Example the rule must express: "starts Monday of the 2nd week of June, ends 3rd Friday of July".
+3. Tara takes the name and loads the Wave Viewer immediately, like the 100-Year Pattern.
+4. Trend chart: years line up at the start (trading day 1); each year runs to its own end; the average line stops where the shortest year ends. No stretching.
+5. 100-Year Pattern in 2027: Tara explains it is a midterm-year pattern. Jan 1 - Jul 18 2027 the Sep 27 2026 cycle is still running; after Jul 18 2027 it explains the last cycle ended and the next starts Sep 27 2030, and still shows the past cycles.
+
+Out of scope for v1: Study conditions on named periods ("if December was down..."), January Effect / Summer Rally (no single definition), FOMC / earnings (no calendar data).
+
+## Rule format (one list, `appserver/appserver/named_periods.py`)
+
+Each period: `id`, display `name`, `aliases` (what users type), `source` (e.g. Hirsch), `definition` (one plain sentence), default `market` + `symbol` (S&P 500, market 5, SPX), `start` anchor, `end` anchor.
+
+Anchor = calendar point + adjustments:
+
+| Field | Values |
+|---|---|
+| `type` | `fixed` (Nov 1), `nth_weekday` (2nd Monday of June), `last_weekday` (last Friday of Dec), `nth_trading_day` / `last_trading_day` (of a month or year), `holiday` (Thanksgiving = 4th Thursday of Nov) |
+| `offset` | +/- N trading days from the point (Santa start = last trading day of Dec, -4) |
+| `if_closed` | `next` or `prev` trading day when the point is not a trading day |
+| `year` | `same` or `next` (Santa end falls in the next calendar year) |
+
+Examples:
+- Santa Claus Rally: start = last trading day of Dec, offset -4; end = 2nd trading day of Jan, year next.
+- Owner example: start = 2nd Monday of Jun, if_closed next; end = 3rd Friday of Jul, if_closed prev.
+- First Five Days: start = 1st trading day of Jan; end = 5th trading day of Jan.
+- Thanksgiving (Hirsch): start = holiday Thanksgiving, offset -1; end = holiday Thanksgiving, offset +1.
+
+Trading days come from the symbol's own price CSV dates (no holiday table exists in the code base). Future occurrences ("this year's dates" before they happen) need a projected US exchange calendar: weekends + the standard NYSE holiday rules. v1 projects US markets only; other markets show the rule text and the last completed window.
+
+## Engine (appserver) - all math stays in the engine
+
+New route `GET /NamedPeriod/<market>/<period_id>/<symbol>/<yrs>` (same token, `analytics_year`, and `pe` years syntax as ChartData4). For each year it resolves the true (entry, exit) trading days, then computes the same per-year results ChartData4 produces (return, MFE, MAE, prices, completed) by reusing ChartData4's per-year code refactored to accept an explicit window list. ChartData4 behaviour stays byte-identical.
+
+Response:
+- `rows`: ChartData4-shaped rows plus `entry_trade_date`, `exit_trade_date`, `trading_days`.
+- `stats`: the same stats block; Sharpe uses each year's actual length.
+- `trend`: per-year daily paths by trading-day number (day 1 = entry close), and the average path up to the shortest year's length.
+- `period`: id, name, definition, source, this year's (or next) window, status `upcoming` / `active` / `completed`, next start date.
+- `request` echo with `period_id` (Tara and the viewer verify the echo, as today).
+
+## Viewer (React)
+
+- New "named period" mode. Link: `/app/?np=santa_claus_rally&m=5&sym=SPX&years=...` (the existing 5-field `?o=` link stays unchanged; old clients ignore `np`).
+- Header shows the name, the definition, this year's dates and status, and an "Exit" control back to normal mode.
+- Bar chart: unchanged component, fed the named rows. Clicking a bar uses that row's own entry/exit dates for the price chart.
+- Trend chart in named mode: x-axis "Day 1 .. Day N" (trading days), average line stops at the shortest year. Date drag/resize/zoom are off in this mode; market, symbol, years and PE filter stay usable.
+
+## Tara
+
+- Recognise period names and aliases ("santa claus rally", "santa rally", "first five days", ...) and send a validated `set_view` with a new `named_period` field (added to both server and client allowlists, the view key and the echo check).
+- Reply: name, one-line definition with source, this year's exact dates, status (days until start / running now / done and next start), then the viewer loads.
+- "Santa Claus Rally on gold" uses the named market/symbol.
+- 100-Year Pattern 2027 wording (requirement 5) uses the existing `hundred_year_occurrence_status`.
+
+## Delivery order
+
+1. Engine: rule module + `/NamedPeriod` + tests (Santa per-year dates 2015-2025 checked against the SPX CSV; owner June/July example; unequal lengths; frozen 2027 cutoff).
+2. Viewer named mode (bar chart, trading-day trend chart, link).
+3. Tara: names -> view + timing; 100-Year 2027 wording.
+4. More periods (Best/Worst Six Months, January Barometer, September, Halloween, First Five Days, Thanksgiving, Turn of the Month) after definitions are checked against the Stock Trader's Almanac.
+5. Later: Study conditions on named periods.
+
+## Evidence and Investigation
+
+Code map 2026-12-10 at a7defae5 (verified spot checks by Claude):
+- ChartData4 (`appserver.py` ~4083, loop ~4380): every year = same MM-DD + same calendar length; snaps to the next CSV date. Cache key, request echo, Sharpe (`daysout/365`), Buy & Hold detection and Study's echo check all assume one shape.
+- Trend chart (`/consolidated_seasonal_chart2`, `appserver.py` ~5301): one 365-row average curve labelled by date; a year counts only if it has exactly 365 rows (`appserver.py:5541`); per-year paths are not returned. `SeasonalChart.js` uses a date category axis and finds the window box by date string.
+- Tara view spec allowlists: `tara_gateway.py` `_VS_FIELDS`; client `taraActionContract.js` `normalizeTaraViewSpec`; echo checks `taraEffectiveResponseMatches` / `taraTrendResponseMatches`.
+- Link parser `viewerPatternLink.js` accepts exactly 5 `o` fields.
+- No market-holiday calendar exists; CSV dates are the trading calendar.
+- Study (`study.py` `plan_windows`) uses one MM-DD per leg; not changed in v1.
+
+## Acceptance and Regression Checks
+
+Pending. Must include: ChartData4 and trend responses unchanged for existing requests; Tara existing view actions unchanged; 100-Year Pattern view unchanged except the 2027 wording.
+
+## Implementation and Handoff
+
+Branch `feat/named-periods`, worktree `/home/tradewave-worktrees/named-periods`. No code yet.
+
+## Environment Verification
+
+Dev: pending. Staging: not checked. Production: not checked.
+
+## History
+
+- 2026-12-10, Claude: owner chose general start/end anchor rules, real per-year trading-day windows, and line-up-at-start trend chart. Design written; awaiting owner review before code.

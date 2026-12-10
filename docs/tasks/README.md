@@ -61,3 +61,4 @@ Features, documentation and other substantive work follow [Shared Work Managemen
 | [TW-TASK-0040](TW-TASK-0040.md) | verified on dev | Desktop Wave Stats redesign: Pattern Stats + Pattern Details grid tables beside the Cumulative Return chart |
 | [TW-TASK-0041](TW-TASK-0041.md) | fixed on branch, awaiting dev activation | Tara reads the user's portfolios and adds a pattern through a signed confirm card (option A: no delete, move, rename or create) |
 | [TW-TASK-0042](TW-TASK-0042.md) | verified on dev | Analytics year selector: 2026 live and 2027 frozen datasets switchable in the viewer; table, charts, PE, by-symbol, rate and links follow the chosen year |
+| [TW-TASK-0043](TW-TASK-0043.md) | design, awaiting owner review | Named periods: Santa Claus Rally and general start/end anchor rules with true per-year trading-day windows, Tara loads the viewer |
