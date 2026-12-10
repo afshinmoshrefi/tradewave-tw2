@@ -10,9 +10,10 @@ test('a reload is detected from the navigation entry', () => {
   expect(isReloadNavigation(undefined)).toBe(false);
 });
 
-test('a refresh drops the open pattern and the chosen year', () => {
-  expect(searchAfterReload('?o=abc&analytics_year=2027')).toBe('');
-  expect(searchAfterReload('?o=abc&direction=short&view=trend')).toBe('');
+test('a refresh drops only the chosen year and keeps the loaded pattern', () => {
+  expect(searchAfterReload('?o=abc&analytics_year=2027')).toBe('?o=abc');
+  expect(searchAfterReload('?o=abc&direction=short&view=trend&analytics_year=2027')).toBe('?o=abc&direction=short&view=trend');
+  expect(searchAfterReload('?o=abc&direction=short&view=trend')).toBeNull();
   expect(searchAfterReload('?analytics_year=2027&tara=1')).toBe('?tara=1');
 });
 
@@ -30,7 +31,7 @@ test('resetViewOnReload rewrites the URL only on a refresh', () => {
   });
   const reload = mk('reload');
   expect(resetViewOnReload(reload)).toBe(true);
-  expect(reload.history.replaceState).toHaveBeenCalledWith(null, '', '/app/');
+  expect(reload.history.replaceState).toHaveBeenCalledWith(null, '', '/app/?o=abc');
   const link = mk('navigate');
   expect(resetViewOnReload(link)).toBe(false);
   expect(link.history.replaceState).not.toHaveBeenCalled();

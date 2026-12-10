@@ -1,16 +1,17 @@
-// refreshReset.js - a browser refresh opens a fresh Wave Viewer: today's date in the current
-// analytics year.
+// refreshReset.js - a browser refresh resets the opportunity table to today in the current
+// analytics year, and keeps the loaded pattern.
 //
 // The viewer writes the open pattern (?o=...) and a chosen analytics year
 // (?analytics_year=YYYY) into the URL, so links can be shared and back/forward walks the
-// patterns. A refresh must not reopen them: it lands on the current year and today, the
-// same as a new visit (owner decision 2026-12-10). Only a refresh is reset. Opening a link
-// (article, report, Tara, MCP) and back/forward still open the exact pattern.
+// patterns. Owner decisions 2026-12-10: a refresh must not stay on a chosen year (the
+// table goes back to the current year and today), but the loaded pattern stays loaded.
+// So a refresh drops only the year. Opening a link (article, report, Tara, MCP) and
+// back/forward are unchanged.
 //
-// Exception: a signed shared report link (&s=...) is kept on refresh, so a reader on any
-// plan can still see the report they were sent.
+// Exception: a signed shared report link (&s=...) is kept whole on refresh, so a reader on
+// any plan can still see the report they were sent.
 
-export const VIEW_PARAMS = ['o', 'direction', 'view', 'analytics_year'];
+export const VIEW_PARAMS = ['analytics_year'];
 
 export const isReloadNavigation = (perf = typeof window !== 'undefined' ? window.performance : undefined) => {
   try {
