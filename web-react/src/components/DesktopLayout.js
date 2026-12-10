@@ -5,7 +5,8 @@ import WatchlistSettings from './WatchlistSettings';
 import SeasonalBarChart from './SeasonalBarChart';
 import TradeInstrument from './TradeInstrument';
 import StockLineChart from './StockLineChart';
-import SeasonalChart from './SeasonalChart';
+import { TrendChartSlot } from './NamedPeriodTrendChart';
+import { namedPeriodStatsWindow, viewWindow } from './namedPeriod';
 import TradeDetail from './TradeDetail';
 import AIScorePanel from './AIScorePanel';
 import AIScoresPopup from './AIScoresPopup';
@@ -496,7 +497,7 @@ const DesktopLayout = (props) => {
         const swiper = swiperRef.current || props.swiper;
         const startSlide = swiper ? swiper.activeIndex : 0;
         const wantTheme = PUBLISH_BACKGROUNDS[background].theme;
-        const info = { symbol: props.symbol, company: props.company, startDate: props.startDate, daysOut: props.daysOut, years: props.seasonalYears };
+        const info = { symbol: props.symbol, company: props.company, ...viewWindow(props), years: props.seasonalYears };
         const titles = publishTitles(info);
         const slideOf = name => {
             const index = getBottomSlideIndex(name, { hasAIScores });
@@ -2034,7 +2035,7 @@ const DesktopLayout = (props) => {
                         simulateTouch={SWIPE_WITH_MOUSE}  // controls mouse dragging; false disables it on desktop
                     >
                         <SwiperSlide>
-                            <SeasonalChart
+                            <TrendChartSlot
                                 {...props}
                                 chartTo={chartTo}
                                 showAIScoreNavigation={hasAIScores}
@@ -2043,7 +2044,7 @@ const DesktopLayout = (props) => {
                             />
                         </SwiperSlide>
                         <SwiperSlide>
-                            <TradeDetail {...props} chartTo={chartTo} showAIScoreNavigation={hasAIScores} />
+                            <TradeDetail {...props} {...(props.namedPeriod ? namedPeriodStatsWindow(props.namedPeriodData && props.namedPeriodData.period) : {})} chartTo={chartTo} showAIScoreNavigation={hasAIScores} />
                         </SwiperSlide>
                         {hasAIScores && (
                             <SwiperSlide>

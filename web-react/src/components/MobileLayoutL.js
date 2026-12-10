@@ -7,7 +7,8 @@ import './styles/MobileLayoutL.css'
 import AddGC from './AddGC'
 import { UserContext } from './UserContext'
 import GenericLineChart from './GenericLineChart'
-import SeasonalChart from './SeasonalChart'
+import { TrendChartSlot } from './NamedPeriodTrendChart'
+import { namedPeriodStatsWindow, viewWindow } from './namedPeriod'
 import { Swiper, SwiperSlide } from "swiper/react";
 import HelpPanelPopup from './HelpPanelPopup'
 import InfoPopup from './InfoPopup'
@@ -128,7 +129,7 @@ const MobileLayoutL = (props) => {
     const taraOpen = !!(props.chatbotEnabled && props.taraSheetOpen)
     const noPattern = !props.symbol
     const summary = FEATURES.phonePatternSummary
-        ? patternSummary({ symbol: props.symbol, startDate: props.startDate, daysOut: props.daysOut, stats: props.tradeDetailData })
+        ? patternSummary({ symbol: props.symbol, ...viewWindow(props), stats: props.tradeDetailData })
         : null
 
     // The summary must never lose its median to an ellipsis: when the full line does not
@@ -291,7 +292,7 @@ const MobileLayoutL = (props) => {
                         slides={landscapeSlides}
                         activeIndex={activeSlideIndex}
                         theme={props.UITheme}
-                        info={{ symbol: props.symbol, company: props.company, startDate: props.startDate, daysOut: props.daysOut, years: props.seasonalYears }}
+                        info={{ symbol: props.symbol, company: props.company, ...viewWindow(props), years: props.seasonalYears }}
                     />
                 }
                 {loggedinUser !== '0' &&
@@ -333,11 +334,11 @@ const MobileLayoutL = (props) => {
                         <SeasonalBarChart key={props.analyticsDataKey} {...carouselProps} chartTo={chartTo} />
                     </SwiperSlide>
                     <SwiperSlide data-phone-slide="seasonal_chart">
-                        <SeasonalChart {...carouselProps} chartTitle="Seasonal Chart" chartData={props.consolidatedSeasonalData} chartTo={chartTo} />
+                        <TrendChartSlot {...carouselProps} chartTitle="Seasonal Chart" chartData={props.consolidatedSeasonalData} chartTo={chartTo} />
                     </SwiperSlide>
                     <SwiperSlide data-phone-slide="trade_detail">
                         <div className="report-div-body-ml">
-                            <TradeDetailMobile {...carouselProps} chartTo={chartTo} emptyPrompt={LANDSCAPE_EMPTY_PROMPT} />
+                            <TradeDetailMobile {...carouselProps} {...(props.namedPeriod ? namedPeriodStatsWindow(props.namedPeriodData && props.namedPeriodData.period) : {})} chartTo={chartTo} emptyPrompt={LANDSCAPE_EMPTY_PROMPT} />
                         </div>
                     </SwiperSlide>
                     {hasAIScores && (

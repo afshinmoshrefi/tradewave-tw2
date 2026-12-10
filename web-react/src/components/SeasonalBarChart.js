@@ -85,6 +85,8 @@ import {
 
 import { FaAngleRight } from "react-icons/fa";
 import { includeSelectedWindowOption, sharedPatternQuery } from './viewerPatternLink';
+import NamedPeriodBanner from './NamedPeriodBanner'
+import { namedResponseMatches, namedSeasonLabel } from './namedPeriod'
 
 const DAYS_OUT_OPTIONS = Array.from(
   { length: maxDaysOut - minDaysOut + 1 },
@@ -104,6 +106,8 @@ const SeasonalBarChart = (props) => {
     () => getSelectedIDFromSecuritiesList2(props.securityTypeList, props.selectedSecurity),
     [props.securityTypeList, props.selectedSecurity]
   )
+  // Named period mode (TW-TASK-0043): '' in the normal viewer.
+  const namedId = props.namedPeriod && props.namedPeriod.id ? String(props.namedPeriod.id) : ''
   const currentViewKey = useMemo(() => taraViewKey({
     market: String(marketId ?? ''),
     symbol: String(props.symbol || '').toUpperCase(),
@@ -800,6 +804,8 @@ const SeasonalBarChart = (props) => {
   }, [props.taraActionState]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { // fetch barchart data (stable: abort + latest response wins)
+    // Named period mode: the /NamedPeriod effect below owns the bar chart.
+    if (namedId) return
     if (!token || token.length === 0) return
     if (!props.symbol || props.symbol.length === 0) return
     if (marketId === undefined || marketId === null || String(marketId) === '-1') return
@@ -1028,7 +1034,147 @@ const SeasonalBarChart = (props) => {
       unregisterAbort()
       abortRequest()
     }
-  }, [props.refreshKey, props.taraLoadGeneration, marketId, props.startDate, props.symbol, props.daysOut, props.seasonalYears, props.PEselected, props.trimYear, props.monthsAndQtrs, props.chartDirection, props.sharedPatternAuth?.share, token, taraRetry])
+  }, [props.refreshKey, props.taraLoadGeneration, marketId, props.startDate, props.symbol, props.daysOut, props.seasonalYears, props.PEselected, props.trimYear, props.monthsAndQtrs, props.chartDirection, props.sharedPatternAuth?.share, token, taraRetry, namedId])
+
+  //-----------------------------------------------------------------------------------------------------------------------
+  // Named period (TW-TASK-0043): one /NamedPeriod request feeds the bar chart (rows), the
+  // stats panel (stats) and the named trend chart + header (trend, period). Same token,
+  // analytics_year (twFetch), abort/latest-wins and error dialogs as ChartData4. Market,
+  // symbol, years and PE filter refetch it; start date and days do not apply.
+  //-----------------------------------------------------------------------------------------------------------------------
+  useEffect(() => {
+    if (!namedId) return
+    if (!token || token.length === 0) return
+    if (!props.symbol || props.symbol.length === 0) return
+    if (marketId === undefined || marketId === null || String(marketId) === '-1') return
+    if (!props.seasonalYears) return
+
+    const reqId = ++reqChartRef.current
+    const controller = new AbortController()
+    const abortRequest = () => {
+      if (reqId === reqChartRef.current) reqChartRef.current += 1
+      controller.abort()
+    }
+    primaryReadyKeyRef.current = ''
+    clearCaptureReady('seasonal')
+    ReactDOM.unstable_batchedUpdates(() => {
+      props.SetSeasonalBarChartData([])
+      props.SetTradeDetailData([])
+      props.SetCompareSecurityBarChartData([])
+      props.SetCompareSecurityTradeDetailData([])
+      props.SetSecurityBHstats([])
+      props.SetConsolidatedSeasonalData([])
+      if (typeof props.SetNamedPeriodData === 'function') props.SetNamedPeriodData(null)
+    })
+    setPrimaryChartLoading(true)
+
+    const request = { id: namedId, market: String(marketId), symbol: String(props.symbol).toUpperCase() }
+    let sy = props.seasonalYears; if (props.PEselected !== 'cons') sy = `${props.PEselected}-${props.seasonalYears}`
+    const url = `${appserverURL()}/NamedPeriod/${marketId}/${encodeURIComponent(namedId)}/${props.symbol}/${sy}?token=${token}`
+    const showDialog = (title, contentText) => {
+      props.SetDialogType('info-box')
+      props.SetDialogProp({ title, contentText, button1Text: '', button2Text: 'Close', coverDivColor: 'rgb(222,222,222,0)' })
+      props.SetInfoBoxVisible(true)
+    }
+    const unavailable = () => showDialog('Data Temporarily Unavailable', 'The chart data could not be loaded. Please try again in a moment - reselect the pattern or refresh the browser.')
+    const readBody = (res) => res.json().catch(() => ({}))
+
+    twFetch(url, { signal: controller.signal })
+      .then(res => {
+        if (reqId !== reqChartRef.current) return undefined
+        if (res.status === 429) {
+          props.SetDialogType('rate-limit')
+          props.SetInfoBoxVisible(true)
+          setPrimaryChartLoading(false)
+          return undefined
+        }
+        if (res.status === 403) {
+          return readBody(res).then(body => {
+            if (reqId !== reqChartRef.current) return undefined
+            setPrimaryChartLoading(false)
+            if (body && body.error === 'date_locked') {
+              // Free (date-locked) market: the same upsell as choosing another date there.
+              props.SetDialogType('free-register')
+              props.SetInfoBoxVisible(true)
+              return undefined
+            }
+            props.SetDialogType('info-box')
+            props.SetDialogProp(upsellDialogForMatch({ resourceID: marketId, label: props.selectedSecurity }, props.symbol))
+            props.SetInfoBoxVisible(true)
+            return undefined
+          })
+        }
+        if (res.status === 404 || res.status === 400) {
+          return readBody(res).then(body => {
+            if (reqId !== reqChartRef.current) return undefined
+            setPrimaryChartLoading(false)
+            if (body && body.error === 'unknown_period') {
+              showDialog('Not Available', 'This named period is not available. Showing the normal viewer.')
+              if (typeof props.exitNamedPeriod === 'function') props.exitNamedPeriod()
+            } else if (body && body.error === 'date_not_available_in_release' && body.message) {
+              showDialog('Analytics year', String(body.message))
+            } else {
+              unavailable()
+            }
+            return undefined
+          })
+        }
+        if (!res.ok) {
+          console.log('NamedPeriod response status = ', res.status)
+          setPrimaryChartLoading(false)
+          unavailable()
+          return undefined
+        }
+        const contentType = res.headers.get('content-type')
+        if (contentType && contentType.indexOf('application/json') !== -1) return res.json()
+        setPrimaryChartLoading(false)
+        unavailable()
+        return undefined
+      })
+      .then(t => {
+        if (reqId !== reqChartRef.current) return
+        if (!t) return
+        if (!namedResponseMatches(request, t)) {
+          setPrimaryChartLoading(false)
+          return
+        }
+        const rows = t['NamedPeriod']
+        if (typeof rows === 'string' && rows.includes('Not Enough Data')) {
+          setPrimaryChartLoading(false)
+          showDialog('Not Enough Data', `${props.symbol} does not have enough data. At least 5 years are required`)
+          return
+        }
+        ReactDOM.unstable_batchedUpdates(() => {
+          setPrimaryChartLoading(false)
+          // The header shows the season's dates even when this symbol has no usable rows.
+          if (typeof props.SetNamedPeriodData === 'function') {
+            props.SetNamedPeriodData({ period: t.period || null, trend: t.trend || null, request: t.request || null })
+          }
+          if (!isValidTaraPrimaryPayload(rows, t.stats)) {
+            showDialog('Not Enough Data', `${props.symbol} has no completed ${t.period && t.period.name ? t.period.name : 'period'} windows for these years.`)
+            return
+          }
+          props.SetSeasonalBarChartData(rows)
+          props.SetTradeDetailData(t['stats'])
+          props.SetBarChartLongOrShort(t['stats']['Trade Dir'])
+          // The newest season (current, in progress, or the upcoming placeholder).
+          props.SetLineChartYear(Number(rows[rows.length - 1]['year']))
+          markCaptureReady('seasonal', { symbol: props.symbol, years: props.seasonalYears, points: rows.length })
+          const name = t.period && t.period.name ? t.period.name : namedId
+          props.SetDownloadImageName(`TradeWave ${name} for ${props.symbol}.jpg`)
+        })
+      })
+      .catch(err => {
+        if (err?.name === 'AbortError') return
+        if (reqId !== reqChartRef.current) return
+        console.log('NamedPeriod fetch error:', err?.message || err)
+        props.SetSeasonalBarChartData([])
+        setPrimaryChartLoading(false)
+        unavailable()
+      })
+
+    return () => abortRequest()
+  }, [namedId, props.refreshKey, marketId, props.symbol, props.seasonalYears, props.PEselected, token]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Pair the original snapshot with the exact successful ChartData4 response
   // for the range produced by the protected Reverse Date Range branch.
@@ -1290,6 +1436,7 @@ const SeasonalBarChart = (props) => {
 
 
   useEffect(() => { // fetch trendchart data (stable: abort + latest response wins)
+    if (namedId) return // named mode draws its own trading-day trend from /NamedPeriod
     if (!token || token.length === 0) return
     if (!props.symbol || props.symbol.length === 0) return
     if (marketId === undefined || marketId === null) return
@@ -1428,7 +1575,7 @@ const SeasonalBarChart = (props) => {
       unregisterAbort()
       abortRequest()
     }
-  }, [props.refreshKey, props.taraLoadGeneration, marketId, props.symbol, props.seasonalYears, props.PEselected, props.janDecDateRange, props.trendChartStartDate, props.startDate, props.daysOut, props.trimYear, token])
+  }, [props.refreshKey, props.taraLoadGeneration, marketId, props.symbol, props.seasonalYears, props.PEselected, props.janDecDateRange, props.trendChartStartDate, props.startDate, props.daysOut, props.trimYear, token, namedId])
 
   //--------------------------------------------------------------------------------------------------------------------
   // Second consolidated seasonal fetch: MAX-years history, always PE=cons, for the price-chart's
@@ -1437,6 +1584,7 @@ const SeasonalBarChart = (props) => {
   useEffect(() => {
     if (!token || token.length === 0) return
     if (!props.symbol || props.symbol.length === 0) return
+    if (namedId) return
     if (marketId === undefined || marketId === null) return
     if (!props.showMaxProjection) return
     if (!props.maxAvailableYears || props.maxAvailableYears <= 0) return
@@ -1495,7 +1643,7 @@ const SeasonalBarChart = (props) => {
       })
 
     return () => controller.abort()
-  }, [props.refreshKey, marketId, props.symbol, props.maxAvailableYears, props.showMaxProjection, props.PEselected, props.seasonalYears, props.janDecDateRange, props.trendChartStartDate, props.startDate, token])
+  }, [props.refreshKey, marketId, props.symbol, props.maxAvailableYears, props.showMaxProjection, props.PEselected, props.seasonalYears, props.janDecDateRange, props.trendChartStartDate, props.startDate, token, namedId])
 
   //--------------------------------------------------------------------------------------------------------------------
   // Clear OppBySymbol options immediately when symbol or market changes
@@ -2196,6 +2344,18 @@ const SeasonalBarChart = (props) => {
       const currentCycle = props.PEselected || 'cons'
       if (nextCycle === currentCycle) return
 
+      // Named period: the engine picks each cycle year's own window, so the filter only
+      // changes which years count; there is no start date to move.
+      if (namedId) {
+        ReactDOM.unstable_batchedUpdates(() => {
+          props.SetPEselected(nextCycle)
+          props.SetLineChartYear(0)
+          props.SetSeasonalBarChartData([])
+          props.SetTradeDetailData([])
+        })
+        return
+      }
+
       const currentView = {
         startDate: props.startDate,
         trendChartStartDate: props.trendChartStartDate,
@@ -2697,7 +2857,7 @@ const SeasonalBarChart = (props) => {
   //-----------------------------------------------------------------------------------------------------------
   const StyleStartDate = {
     // backgroundColor: "rgba(0,0,0,0.8",
-    display: displayElement[7],
+    display: namedId ? 'none' : displayElement[7],
   }
   //-----------------------------------------------------------------------------------------------------------
   const StyleSymbol = {
@@ -2707,7 +2867,7 @@ const SeasonalBarChart = (props) => {
   //-----------------------------------------------------------------------------------------------------------
   const StyleDaysOut = {
     // backgroundColor: "rgba(252,0,252,0.8",
-    display: displayElement[9],
+    display: namedId ? 'none' : displayElement[9],
   }
   //-----------------------------------------------------------------------------------------------------------
   const StyleSeasonalYears = {
@@ -2717,7 +2877,7 @@ const SeasonalBarChart = (props) => {
   //-----------------------------------------------------------------------------------------------------------
   const StyleMQtrs = {
     // backgroundColor: "rgba(152,252,152,0.8",
-    display: displayElement[11],
+    display: namedId ? 'none' : displayElement[11],
   }
   //---------------------------------------
   const StylePEselection = {
@@ -2804,6 +2964,8 @@ const SeasonalBarChart = (props) => {
   const handleOppBySymbolChanged = (event) => {
     const val = event.target.value
     if (!val) return
+    // A Best Waves pick is a normal pattern: it ends named period mode.
+    if (namedId && typeof props.exitNamedPeriod === 'function') props.exitNamedPeriod({ restore: false })
     setSelectedOppBySymbol(val)
     const parts = val.split('|')
     const date = parts[0]
@@ -3412,7 +3574,7 @@ const SeasonalBarChart = (props) => {
         </div>
 
         {
-          props.seasonalBarChartData.length > 0 &&
+          props.seasonalBarChartData.length > 0 && !namedId &&
 
           <Tippy disabled={!props.tooltipSW || showToolbarTitles} placement={'bottom'} content={
             <div theme="tw" >
@@ -3435,7 +3597,7 @@ const SeasonalBarChart = (props) => {
             pill (icon-only below 1120px), mobile = compact icon (outline bell =
             unset, filled purple = set). First-visit pulse (localStorage-gated)
             makes it discoverable; suppressed once set. */}
-        {props.seasonalBarChartData.length > 0 &&
+        {props.seasonalBarChartData.length > 0 && !namedId &&
           <Tippy disabled={!props.tooltipSW || showToolbarTitles} placement={'bottom'} content={
             <div theme="tw" >
               {props.tooltipSW ? (reminderSet
@@ -3534,7 +3696,7 @@ const SeasonalBarChart = (props) => {
               }>
                 <span className="tw-toolbar-control tw-toolbar-grow">
                   {toolbarTitle('Date range')}
-                  <span className={rdd.isMobile ? 'tw-wave-date-range tw-wave-date-range--mobile' : 'tw-wave-date-range'} style={{ fontWeight: 'bold', marginTop: '1px', border: '1px solid ' + tc.border, paddingLeft: '4px', paddingRight: '4px', marginRight: '5px', whiteSpace: 'nowrap', visibility: props.symbol !== '' ? 'visible' : 'hidden', width: '16ch', textAlign: 'center', boxSizing: 'border-box', display: 'inline-block' }}>{dateStartDisp} to {dateEndDisp}</span>
+                  <span className={rdd.isMobile ? 'tw-wave-date-range tw-wave-date-range--mobile' : 'tw-wave-date-range'} style={{ fontWeight: 'bold', marginTop: '1px', border: '1px solid ' + tc.border, paddingLeft: '4px', paddingRight: '4px', marginRight: '5px', whiteSpace: 'nowrap', visibility: props.symbol !== '' ? 'visible' : 'hidden', display: namedId ? 'none' : 'inline-block', width: '16ch', textAlign: 'center', boxSizing: 'border-box' }}>{dateStartDisp} to {dateEndDisp}</span>
                 </span>
               </Tippy>
 
@@ -3566,7 +3728,7 @@ const SeasonalBarChart = (props) => {
         {(() => {
           const secondLayer = (
         <div className={'second-layer-parent' + (showToolbarTitles ? ' second-layer-parent--titles' : '')} style={{ display: phoneControlsInHost ? (props.phoneControlsOpen ? 'flex' : 'none') : secondLayerDisplay, top: barchartControlsHeight }}>
-          <div className='barchart-controls-div2 tw-toolbar-control second-layer-field' >
+          <div className='barchart-controls-div2 tw-toolbar-control second-layer-field' style={namedId ? { display: 'none' } : undefined}>
             {toolbarTitle('Start date')}
             {phoneFieldLabel('Start Date')}
             <TextBox text={props.startDate} width="9" tbBlur={handleBlur} tbEnter={handleEnter} name="date" securityTypeList2={props.securityTypeList2} selectedSecurity={props.selectedSecurity} />
@@ -3586,7 +3748,7 @@ const SeasonalBarChart = (props) => {
             }
           </div>
 
-          <div className='barchart-controls-div2 tw-toolbar-control second-layer-field' >
+          <div className='barchart-controls-div2 tw-toolbar-control second-layer-field' style={namedId ? { display: 'none' } : undefined}>
             {toolbarTitle('Days hold')}
             {phoneFieldLabel('Days Held')}
             <SelectBox optionList={daysOutList} value={props.daysOut} suffix=" days" name="daysout" ariaLabel="Days hold" compactLabel={compactToolbarControls ? true : undefined} suppressNativeTitle={showToolbarTitles} sbChanged={selectboxChanged} />
@@ -3604,7 +3766,7 @@ const SeasonalBarChart = (props) => {
             <SelectBox optionList={PEselectionList} value={props.PEselected} suffix="" name="PEselection" ariaLabel="Cycle filter" widthOverride={isPhone ? '100%' : '9.5em'} compactLabel={compactToolbarControls ? true : undefined} suppressNativeTitle={showToolbarTitles} sbChanged={selectboxChanged} />
           </div>
           {/* Phones hide the Analysis menu; Ask a Question is the one analysis built for a phone. */}
-          <button type="button" className="second-layer-ask" onClick={() => { handleLayer2Visible(); setShowStudy(true) }}>Ask a Question</button>
+          <button type="button" className="second-layer-ask" style={namedId ? { display: 'none' } : undefined} onClick={() => { handleLayer2Visible(); setShowStudy(true) }}>Ask a Question</button>
         </div>
           )
           if (!phoneControlsInHost) return secondLayer
@@ -3877,7 +4039,15 @@ const SeasonalBarChart = (props) => {
 
 
 
-      <div className="barchart" style={barchartStyle}>
+      {namedId &&
+        <NamedPeriodBanner
+          namedPeriod={props.namedPeriod}
+          namedPeriodData={props.namedPeriodData}
+          UITheme={props.UITheme}
+          onExit={() => { if (typeof props.exitNamedPeriod === 'function') props.exitNamedPeriod() }}
+        />
+      }
+      <div className="barchart" style={namedId ? { ...barchartStyle, height: 'auto', flex: '1 1 0', minHeight: 0, width: '100%' } : barchartStyle}>
         {dateRangeSession && !dateRangeNoticeHidden && (
           <div
             className="tw-range-comparison-notice is-ready tw-date-range-comparison-session"
@@ -3958,6 +4128,11 @@ const SeasonalBarChart = (props) => {
           <div className="phone-bar-readout swiper-no-swiping" role="status">
             <span className="phone-bar-readout__text">
               <strong>{phoneBarReadout.year}</strong>
+              {namedId && (() => {
+                const seasonRow = props.seasonalBarChartData.find(r => Number(r.year) === Number(phoneBarReadout.year))
+                const season = namedSeasonLabel(seasonRow)
+                return season ? <span className="phone-bar-readout__season">{season}</span> : null
+              })()}
               <span className={'phone-bar-readout__value' + (phoneBarReadoutValue.value < 0 ? ' is-down' : phoneBarReadoutValue.value > 0 ? ' is-up' : '')}>{phoneBarReadoutValue.text}</span>
             </span>
             <button type="button" className="phone-bar-readout__go" onClick={openPhoneBarPriceChart}>Price Chart</button>

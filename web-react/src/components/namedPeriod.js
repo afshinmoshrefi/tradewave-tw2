@@ -1,0 +1,258 @@
+// namedPeriod.js - the Wave Viewer's "named period" mode (TW-TASK-0043), pure helpers.
+//
+// A named period (first: Hirsch's Santa Claus Rally) is a rule-based window whose dates
+// differ every year. The engine (/NamedPeriod) resolves each year's true trading-day
+// window and returns ChartData4-shaped rows plus the season's own dates, a trading-day
+// trend and this season's status. The viewer never computes a window itself: every date
+// shown here comes from the response.
+//
+// Link: /app/?np=<period_id>[&m=<market>&sym=<symbol>&years=<N | peK-N>]. The existing
+// 5-field ?o= link is unchanged and wins when both are present.
+//
+// State shape (App.js): namedPeriod = { id } while the mode is on. Market, symbol, years
+// and PE filter are the viewer's ordinary state, so the normal controls drive the named
+// request too. enterNamedPeriod({ id, market, symbol, years }) is the one entry point
+// (links, back/forward, and Tara's set_view in phase 3).
+
+import { phoneDateRange } from './patternSummary';
+
+export const NAMED_PERIOD_PARAM = 'np';
+// Every parameter the named link owns; leaving the mode removes all of them.
+export const NAMED_PERIOD_LINK_PARAMS = ['np', 'm', 'sym', 'years'];
+// Used when the link names no market/symbol (the engine's own default for every v1 period).
+export const NAMED_PERIOD_DEFAULT_MARKET = '5';
+export const NAMED_PERIOD_DEFAULT_SYMBOL = 'SPX';
+
+const PERIOD_ID_RE = /^[a-z0-9_]{1,40}$/;
+const SYMBOL_RE = /^[A-Z0-9.-]{1,15}$/;
+// Same years grammar as the ?o= link (viewerPatternLink.js).
+const YEARS_RE = /^(?:pe[0-3](?:-[1-9]\d{0,2})?|[1-9]\d{0,2})$/;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DAY_MS = 86400000;
+
+export const isNamedPeriodId = (value) => typeof value === 'string' && PERIOD_ID_RE.test(value);
+
+// Parse before changing any viewer state. null = no (valid) named link. Optional fields
+// that are present but malformed make the whole link invalid, like the ?o= parser.
+export function parseNamedPeriodLink(search, resources) {
+  const query = new URLSearchParams(search || '');
+  if (query.has('o')) return null;
+  const rawId = query.get(NAMED_PERIOD_PARAM);
+  if (rawId === null) return null;
+  const id = rawId.trim().toLowerCase();
+  if (!isNamedPeriodId(id)) return null;
+  const link = { id, market: null, resource: null, symbol: null, years: null };
+  const market = query.get('m');
+  if (market !== null) {
+    if (!resources || !resources[market]) return null;
+    link.market = market;
+    link.resource = resources[market];
+  }
+  const symbol = query.get('sym');
+  if (symbol !== null) {
+    const upper = symbol.trim().toUpperCase();
+    if (!SYMBOL_RE.test(upper)) return null;
+    link.symbol = upper;
+  }
+  const years = query.get('years');
+  if (years !== null) {
+    const lower = years.trim().toLowerCase();
+    if (!YEARS_RE.test(lower)) return null;
+    link.years = lower;
+  }
+  return link;
+}
+
+// The query string (with leading "?") for a named view. `extra` keeps unrelated params
+// the viewer already preserves on its own links (e.g. view).
+export function namedPeriodLinkSearch({ id, market, symbol, years }, extra = {}) {
+  const params = new URLSearchParams();
+  params.set(NAMED_PERIOD_PARAM, id);
+  if (market !== undefined && market !== null && market !== '') params.set('m', String(market));
+  if (symbol) params.set('sym', String(symbol).toUpperCase());
+  if (years) params.set('years', String(years).toLowerCase());
+  Object.entries(extra || {}).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== '') params.set(key, String(value));
+  });
+  return '?' + params.toString();
+}
+
+// A search string with every named-link param removed ('' or '?rest').
+export function searchWithoutNamedPeriod(search) {
+  const params = new URLSearchParams(search || '');
+  NAMED_PERIOD_LINK_PARAMS.forEach((name) => params.delete(name));
+  const rest = params.toString();
+  return rest ? '?' + rest : '';
+}
+
+// "pe2-10" -> { pe: 'pe2', years: '10' }; "pe2" -> { pe: 'pe2', years: '10' }; "15" -> cons.
+// Same rule the ?o= link applies in App.js.
+export function splitYearsSpec(years) {
+  const text = String(years || '');
+  if (text.startsWith('pe') && text.includes('-')) {
+    const [pe, count] = text.split('-');
+    return { pe, years: /^\d+$/.test(count) ? count : '10' };
+  }
+  if (text.startsWith('pe')) return { pe: text, years: '10' };
+  return { pe: 'cons', years: /^\d+$/.test(text) ? text : '10' };
+}
+
+// The inverse, as the viewer writes it in links and API paths.
+export function yearsSpec(seasonalYears, PEselected) {
+  const safe = /^\d+$/.test(String(seasonalYears)) ? String(seasonalYears) : '10';
+  return PEselected && PEselected !== 'cons' ? `${PEselected}-${safe}` : safe;
+}
+
+// What entering named mode changes. `current` is the viewer as it is now.
+//   view:     the market/symbol/years the named request uses (years null = keep the
+//             viewer's own default for that market)
+//   returnTo: the normal pattern Exit goes back to (null when none was loaded, or when
+//             named mode is already on - the first entry's return point is kept)
+export function planEnterNamedPeriod(request, current = {}) {
+  if (!request || !isNamedPeriodId(String(request.id || '').toLowerCase())) return null;
+  const id = String(request.id).toLowerCase();
+  const market = request.market ? String(request.market) : NAMED_PERIOD_DEFAULT_MARKET;
+  const symbol = request.symbol ? String(request.symbol).toUpperCase() : NAMED_PERIOD_DEFAULT_SYMBOL;
+  const years = request.years ? splitYearsSpec(String(request.years).toLowerCase()) : null;
+  const hadPattern = !current.namedPeriod && Boolean(current.symbol && current.startDate && current.daysOut);
+  const returnTo = hadPattern ? {
+    market: current.market,
+    symbol: current.symbol,
+    startDate: current.startDate,
+    daysOut: String(current.daysOut),
+    seasonalYears: String(current.seasonalYears),
+    PEselected: current.PEselected || 'cons',
+    trendChartStartDate: current.trendChartStartDate || '',
+  } : null;
+  return {
+    namedPeriod: { id },
+    view: { market, symbol, years: years ? years.years : null, pe: years ? years.pe : null },
+    returnTo,
+    keepReturnTo: Boolean(current.namedPeriod),
+  };
+}
+
+// What leaving named mode changes. restore=false (another pattern is being loaded)
+// leaves the viewer state alone; restore=true goes back to the saved pattern, or stays
+// on the current market/symbol in the normal viewer when there was none.
+export function planExitNamedPeriod(returnTo, { restore = true } = {}) {
+  return { namedPeriod: null, restoreView: restore && returnTo ? { ...returnTo } : null };
+}
+
+// --------------------------------------------------------------------------------------
+// Dates and labels (all from the engine response)
+// --------------------------------------------------------------------------------------
+const parseIso = (iso) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
+  if (!m) return null;
+  const date = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return Number.isFinite(date.getTime()) ? date : null;
+};
+
+export const daysBetween = (fromIso, toIso) => {
+  const a = parseIso(fromIso);
+  const b = parseIso(toIso);
+  if (!a || !b) return null;
+  return Math.round((b.getTime() - a.getTime()) / DAY_MS);
+};
+
+export const shortDateLabel = (iso, withYear = false) => {
+  const d = parseIso(iso);
+  if (!d) return '';
+  const text = `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
+  return withYear ? `${text}, ${d.getUTCFullYear()}` : text;
+};
+
+// "Dec 24 – Jan 5" (the house range format, spaced en dash).
+export const namedRangeLabel = (entry, exit, withYear = false) => {
+  const a = shortDateLabel(entry, withYear);
+  const b = shortDateLabel(exit, withYear);
+  if (!a || !b) return '';
+  return phoneDateRange(a, b);
+};
+
+// The banner's status line for this season.
+export function namedPeriodStatusText(period, today) {
+  if (!period || !period.entry || !period.exit) return '';
+  const range = namedRangeLabel(period.entry, period.exit);
+  if (period.status === 'active') return `Running now: ${range}`;
+  if (period.status === 'upcoming') {
+    const days = daysBetween(today || period.today, period.entry);
+    if (days === null || days < 0) return `Next: ${range}`;
+    if (days === 0) return `Next: ${range} (starts today)`;
+    return `Next: ${range} (starts in ${days} ${days === 1 ? 'day' : 'days'})`;
+  }
+  if (period.status === 'completed') return `Last: ${range}`;
+  return range;
+}
+
+export const namedPeriodSourceText = (period) => {
+  if (!period) return '';
+  const definition = String(period.definition || '').trim();
+  const source = String(period.source || '').trim();
+  if (definition && source) return `${definition} (${source})`;
+  return definition || source;
+};
+
+// The season dates one bar stands for: entry through the period's own exit.
+export function namedSeasonLabel(row) {
+  if (!row || !row.entry_trade_date) return '';
+  return namedRangeLabel(row.entry_trade_date, row.period_exit_date || row.exit_trade_date, true);
+}
+
+// The price-chart window for a clicked bar: that row's own base (or entry) date through
+// its exit, never startDate + daysOut. `days` = calendar days from start to end.
+export function namedPeriodPriceWindow(rows, year) {
+  if (!Array.isArray(rows)) return null;
+  const row = rows.find((r) => r && Number(r.year) === Number(year));
+  if (!row) return null;
+  const start = row.base_date || row.entry_trade_date;
+  const end = row.exit_trade_date || row.period_exit_date;
+  if (!parseIso(start) || !parseIso(end) || end < start) return null;
+  return { start, end, days: daysBetween(start, end) };
+}
+
+// The window the stats panel describes (this season's entry and exit), as the
+// startDate/daysOut pair the stats components already read. {} when unknown.
+export function namedPeriodStatsWindow(period) {
+  if (!period || !parseIso(period.entry) || !parseIso(period.exit)) return {};
+  return { startDate: period.entry, daysOut: String(daysBetween(period.entry, period.exit) + 1) };
+}
+
+// --------------------------------------------------------------------------------------
+// Trading-day trend chart
+// --------------------------------------------------------------------------------------
+// 'prior_close': day 0 is the close before the window (value 0.0); otherwise day 1 is
+// the entry close. The engine's average already stops at the shortest year.
+export const namedTrendFirstDay = (trend) => (trend && trend.base === 'prior_close' ? 0 : 1);
+
+export function namedTrendLabels(trend) {
+  const values = trend && Array.isArray(trend.average) ? trend.average : [];
+  const first = namedTrendFirstDay(trend);
+  return values.map((_, index) => `Day ${index + first}`);
+}
+
+export function namedTrendSeries(trend) {
+  const values = trend && Array.isArray(trend.average) ? trend.average : [];
+  if (!values.every((v) => typeof v === 'number' && Number.isFinite(v))) return { labels: [], values: [] };
+  return { labels: namedTrendLabels(trend), values: values.slice() };
+}
+
+// The response belongs to this exact named request (stale or server-normalized answers
+// are dropped, as the ChartData4 echo check does).
+export function namedResponseMatches(request, response) {
+  const echo = response && response.request;
+  if (!echo || typeof echo !== 'object') return false;
+  return String(echo.period_id) === String(request.id)
+    && String(echo.market) === String(request.market)
+    && String(echo.symbol || '').toUpperCase() === String(request.symbol || '').toUpperCase();
+}
+
+// The start date / days every "date range" surface should show (phone title summary,
+// share and publish titles): this season's window in named mode ('' until it loads),
+// the viewer's own startDate/daysOut otherwise.
+export function viewWindow(props) {
+  if (!props || !props.namedPeriod) return { startDate: props ? props.startDate : '', daysOut: props ? props.daysOut : '' };
+  const named = namedPeriodStatsWindow(props.namedPeriodData && props.namedPeriodData.period);
+  return { startDate: named.startDate || '', daysOut: named.daysOut || '' };
+}

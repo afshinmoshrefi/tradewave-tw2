@@ -1531,7 +1531,14 @@ const OppTable = (props) => {
         cycle: selectedCycle,
       })
       const rowStartDate = oppRowStartDate({ rowDate: row.date, locked: startDateLockedRef.current })
-      const sameOpportunity =
+      // A row click always loads that normal pattern, so it ends named period mode first
+      // (TW-TASK-0043). In named mode the bars on screen are never this row's, even when
+      // the row matches the viewer's remembered start date and days.
+      const leavingNamedPeriod = Boolean(currentProps.namedPeriod)
+      if (leavingNamedPeriod && typeof currentProps.exitNamedPeriod === 'function') {
+        currentProps.exitNamedPeriod({ restore: false })
+      }
+      const sameOpportunity = !leavingNamedPeriod &&
         currentProps.rowIndexClicked === rowIndex &&
         currentProps.symbol === row.symbol &&
         currentProps.startDate === rowStartDate &&

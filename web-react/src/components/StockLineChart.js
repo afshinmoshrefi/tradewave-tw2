@@ -27,6 +27,7 @@ import {
 import { isNonCurrentPECycle } from './viewerCycleState'
 import { appendRealtimePriceBar, findRealtimeQuoteForSymbol } from './realtimePriceBar'
 import { phonePriceChartPastYear } from './phoneControls'
+import { namedPeriodPriceWindow } from './namedPeriod'
 
 
 const StockLineChart = (props) => {
@@ -216,6 +217,11 @@ const StockLineChart = (props) => {
     }, [props.selectedSecurity])
 
 
+    // Named period (TW-TASK-0043): a bar's price chart is that season's own window (its
+    // base or entry date through its exit), not startDate + daysOut in that year.
+    const namedWindow = props.namedPeriod ? namedPeriodPriceWindow(props.seasonalBarChartData, props.lineChartYear) : null
+    const namedWindowKey = props.namedPeriod ? (namedWindow ? `${namedWindow.start}|${namedWindow.end}` : 'pending') : ''
+
     useEffect(() => { //fetch linechart data
 
         // When lineChartYear is 0, SeasonalBarChart has started a new fetch but hasn't
@@ -233,8 +239,9 @@ const StockLineChart = (props) => {
 
         // calculate the date range to download daily stock data from the server
 
-        var d = props.startDate
-        var daysOut = parseInt(props.daysOut)
+        if (props.namedPeriod && !namedWindow) return // the named rows for this year are not loaded yet
+        var d = namedWindow ? namedWindow.start : props.startDate
+        var daysOut = namedWindow ? namedWindow.days + 1 : parseInt(props.daysOut)
 
         // daysOut need to be decremented by 1 since we did the cosmetic incremting of daysOut so the months daysOut was the same as the number of the months
         daysOut--;
@@ -242,7 +249,7 @@ const StockLineChart = (props) => {
         // if leap day feb 29th is inside the date-range, increment daysOut by 1 because we are ignoring existance of feb 29th
 
         var ds = d.split('-')
-        var dd = ds[1] + '/' + ds[2] + '/' + props.lineChartYear //same date in mm/dd/yyyy format - wrote before I knew how to do it easier
+        var dd = ds[1] + '/' + ds[2] + '/' + (namedWindow ? ds[0] : props.lineChartYear) //same date in mm/dd/yyyy format - wrote before I knew how to do it easier
 
 
         //for padded dates
@@ -262,7 +269,7 @@ const StockLineChart = (props) => {
 
         var isExitYearLeap = isLeap(dateo1.getFullYear())
         let feb29 = new Date(dateo1.getFullYear(), 1, 29);
-        if (isExitYearLeap && dateo1 > feb29 && dateo0 < feb29) {
+        if (!namedWindow && isExitYearLeap && dateo1 > feb29 && dateo0 < feb29) {
             dateo1.setDate(dateo1.getDate() + 1);
         }
 
@@ -416,7 +423,7 @@ const StockLineChart = (props) => {
 
                             var isActive = false;
                             if (!includesTradeDate1) isActive = true;
-                            if (props.startDate > lastDate) isActive = false; //5/26/2022 - override Active if startDate is > last date in linechart
+                            if ((namedWindow ? namedWindow.start : props.startDate) > lastDate) isActive = false; //5/26/2022 - override Active if startDate is > last date in linechart
 
                             // if (props.seasonalBarChartData[props.seasonalBarChartData.length-1]['pct']=='0,0,0')isActive = false;
 
@@ -456,7 +463,7 @@ const StockLineChart = (props) => {
         }, 80) // end debounce setTimeout
         return () => { if (fetchTimerRef.current) clearTimeout(fetchTimerRef.current) }
 
-    }, [props.lineChartYear, props.startDate, props.symbol, props.daysOut, props.seasonalYears, props.PEselected, token, props.maConfig, props.bbConfig, props.priceChartTimeframe, props.chartRange])
+    }, [props.lineChartYear, props.startDate, props.symbol, props.daysOut, props.seasonalYears, props.PEselected, token, props.maConfig, props.bbConfig, props.priceChartTimeframe, props.chartRange, namedWindowKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
 
     // dynamic styles

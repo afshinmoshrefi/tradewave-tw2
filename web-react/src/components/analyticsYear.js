@@ -19,7 +19,7 @@ export const ANALYTICS_YEAR_PARAM = 'analytics_year';
 // Appserver routes whose data depends on the analytics release. Keep in step with
 // appserver.py _ANALYTICS_EMPTY_PAYLOADS. Everything else (quotes, ML scores, portfolios,
 // Tara, Study, watchlists) stays on its own data and never receives the param.
-const DATASET_ROUTE_RE = /\/appserver\/(OppList4|OppBySymbol|ChartData4|YearsMetaData2|ChartHistorical2|StockMetaData|GetListSymbols|ResolveSymbol|consolidated_seasonal_chart2|dr_report_publish)\//;
+const DATASET_ROUTE_RE = /\/appserver\/(OppList4|OppBySymbol|ChartData4|NamedPeriod|YearsMetaData2|ChartHistorical2|StockMetaData|GetListSymbols|ResolveSymbol|consolidated_seasonal_chart2|dr_report_publish)\//;
 
 let activeYear = null;
 

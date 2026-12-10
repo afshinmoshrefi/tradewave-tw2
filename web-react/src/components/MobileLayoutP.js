@@ -2,7 +2,8 @@ import React, { useState, useEffect, useContext, useMemo, useRef } from "react"
 import SeasonalBarChart from './SeasonalBarChart'
 import GenericLineChart from './GenericLineChart'
 import StockLineChart from './StockLineChart'
-import SeasonalChart from './SeasonalChart'
+import { TrendChartSlot } from './NamedPeriodTrendChart'
+import { namedPeriodStatsWindow, viewWindow } from './namedPeriod'
 import OppTable from './OppTable'
 import './styles/MobileLayoutP.css'
 import { UserContext } from './UserContext'
@@ -161,7 +162,7 @@ const MobileLayoutP = (props) => {
     // empty pages. The pages stay mounted underneath, so loading a pattern is instant.
     const noPattern = !props.symbol
     const summary = FEATURES.phonePatternSummary
-        ? patternSummary({ symbol: props.symbol, startDate: props.startDate, daysOut: props.daysOut, stats: props.tradeDetailData })
+        ? patternSummary({ symbol: props.symbol, ...viewWindow(props), stats: props.tradeDetailData })
         : null
     // The summary must never lose its median to an ellipsis (320px phones). When the
     // full line does not fit, step to the next shorter wording of the SAME numbers.
@@ -272,7 +273,7 @@ const MobileLayoutP = (props) => {
                         slides={mobileSlides}
                         activeIndex={activeSlideIndex}
                         theme={props.UITheme}
-                        info={{ symbol: props.symbol, company: props.company, startDate: props.startDate, daysOut: props.daysOut, years: props.seasonalYears }}
+                        info={{ symbol: props.symbol, company: props.company, ...viewWindow(props), years: props.seasonalYears }}
                     />
                 }
                 <div className="p-title-main">
@@ -329,10 +330,10 @@ const MobileLayoutP = (props) => {
                         <SeasonalBarChart key={props.analyticsDataKey} {...carouselProps} chartTo={chartTo} phoneControlsOpen={phoneControlsOpen} SetPhoneControlsOpen={phoneControlsInTitle ? SetPhoneControlsOpen : undefined} phoneControlsHost={phoneControlsHost} />
                     </SwiperSlide>
                     <SwiperSlide data-phone-slide="seasonal_chart">
-                        <SeasonalChart {...carouselProps} chartTitle="Seasonal Chart" chartData={props.consolidatedSeasonalData} chartTo={chartTo} />
+                        <TrendChartSlot {...carouselProps} chartTitle="Seasonal Chart" chartData={props.consolidatedSeasonalData} chartTo={chartTo} />
                     </SwiperSlide>
                     <SwiperSlide data-phone-slide="trade_detail">
-                        <TradeDetailMobile {...carouselProps} chartTo={chartTo} />
+                        <TradeDetailMobile {...carouselProps} {...(props.namedPeriod ? namedPeriodStatsWindow(props.namedPeriodData && props.namedPeriodData.period) : {})} chartTo={chartTo} />
                     </SwiperSlide>
                     {hasAIScores && (
                         <SwiperSlide data-phone-slide="ai_scores">

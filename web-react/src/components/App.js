@@ -10,6 +10,10 @@
 import React, { useState, useLayoutEffect, useEffect, useMemo, useRef, useCallback } from "react"
 import ReactDOM from 'react-dom'
 import { parseViewerPatternLink, linkedPatternDirection, linkedPatternShare } from './viewerPatternLink'
+import {
+  NAMED_PERIOD_PARAM, parseNamedPeriodLink, namedPeriodLinkSearch, searchWithoutNamedPeriod,
+  planEnterNamedPeriod, planExitNamedPeriod, yearsSpec,
+} from './namedPeriod'
 import { monthsOptionsList, DarkBGColor, LightBGColor } from './Common'
 import * as rdd from 'react-device-detect';
 import LessonBox from './LessonBox'
@@ -744,8 +748,20 @@ const App = () => {
   const taraAbortersRef = useRef(createTaraLoadAborters());
   const chatbotTipTimerRef = useRef(null);
   const queryStringLoadedRef = useRef(false);
-  const [queryStringApplied, SetQueryStringApplied] = useState(() => !new URLSearchParams(window.location.search).has('o'));
+  const [queryStringApplied, SetQueryStringApplied] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return !params.has('o') && !params.has(NAMED_PERIOD_PARAM);
+  });
   const [linkedPattern, SetLinkedPattern] = useState(null);
+  // Named period mode (TW-TASK-0043, namedPeriod.js): { id } while on. Market, symbol,
+  // years and PE filter stay the viewer's ordinary state. namedPeriodData = the loaded
+  // response's { period, trend, request } (header + trading-day trend chart).
+  const [namedPeriod, SetNamedPeriod] = useState(null);
+  const [namedPeriodData, SetNamedPeriodData] = useState(null);
+  const namedPeriodReturnRef = useRef(null);  // the normal pattern Exit goes back to
+  const namedPeriodAnchorRef = useRef(null);  // start date / days / year when named mode began
+  const enterNamedPeriodRef = useRef(null);
+  const exitNamedPeriodRef = useRef(null);
   const askHandledRef = useRef(false);  // one-shot guard for home-page ?ask= deep-link
   const arrivedViaPatternLink = useRef((() => {
     // ?analytics_year=YYYY alone is a dataset choice, not a pattern link.
@@ -1118,6 +1134,100 @@ const App = () => {
     return match ? String(match[0]) : '';
   }, [resourceObj]);
 
+  //-------------------------------------------------------------------------------
+  // Named period mode (TW-TASK-0043). The one entry point for links, back/forward and
+  // (phase 3) Tara's set_view: enterNamedPeriod({ id, market, symbol, years }).
+  // Missing market/symbol = the period's default (S&P 500, SPX); missing years = the
+  // viewer's own default for that market. Returns false when the request is invalid.
+  //-------------------------------------------------------------------------------
+  const enterNamedPeriod = (request) => {
+    const currentMarket = marketIdForName(selectedSecurity);
+    const plan = planEnterNamedPeriod(request, {
+      namedPeriod, market: currentMarket, symbol, startDate, daysOut,
+      seasonalYears, PEselected, trendChartStartDate,
+    });
+    if (!plan) return false;
+    const marketName = resourceObj[plan.view.market];
+    if (!marketName) return false;
+    ReactDOM.unstable_batchedUpdates(() => {
+      if (!plan.keepReturnTo) namedPeriodReturnRef.current = plan.returnTo;
+      namedPeriodAnchorRef.current = { startDate, daysOut: String(daysOut), analyticsYear };
+      if (marketName !== selectedSecurity) {
+        switchMarket(marketName);
+        setCookie('selectedSecurity', marketName, 300);
+      }
+      if (plan.view.symbol !== symbol) {
+        companyReqRef.current += 1;
+        SetCompany('');
+        SetLastPrice(['', 0]);
+      }
+      SetSymbol(plan.view.symbol);
+      if (plan.view.years) {
+        SetSeasonalYears(plan.view.years);
+        SetPEselected(plan.view.pe);
+      }
+      SetLinkedPattern(null);
+      SetRowIndexClicked(-1);
+      SetSeasonalBarChartData([]);
+      SetTradeDetailData([]);
+      SetConsolidatedSeasonalData([]);
+      SetMaxYearsConsolidatedSeasonalData([]);
+      SetLineChartYear(0);
+      SetNamedPeriodData(null);
+      SetNamedPeriod(plan.namedPeriod);
+    });
+    return true;
+  };
+
+  // Leave named mode. restore (default): back to the pattern that was open before, or the
+  // normal viewer on the current market/symbol. { restore: false }: another pattern is
+  // being loaded by the caller (opportunity row, Tara, Best Waves, back/forward).
+  const exitNamedPeriod = (options = {}) => {
+    if (!namedPeriod) return;
+    const plan = planExitNamedPeriod(namedPeriodReturnRef.current, options);
+    namedPeriodReturnRef.current = null;
+    namedPeriodAnchorRef.current = null;
+    ReactDOM.unstable_batchedUpdates(() => {
+      SetNamedPeriod(plan.namedPeriod);
+      SetNamedPeriodData(null);
+      SetSeasonalBarChartData([]);
+      SetTradeDetailData([]);
+      SetLineChartYear(0);
+      const back = plan.restoreView;
+      if (back) {
+        const marketName = resourceObj[back.market];
+        if (marketName && marketName !== selectedSecurity) {
+          switchMarket(marketName);
+          setCookie('selectedSecurity', marketName, 300);
+        }
+        SetSymbol(back.symbol);
+        SetStartDate(back.startDate);
+        SetDaysOut(back.daysOut);
+        SetSeasonalYears(back.seasonalYears);
+        SetPEselected(back.PEselected);
+        SetMonthsAndQtrs('Months & Qtrs');
+        SetTrendChartStartDate(back.trendChartStartDate || incrementDate(back.startDate, -trend_chart_left_gap_days));
+      }
+    });
+  };
+  enterNamedPeriodRef.current = enterNamedPeriod;
+  exitNamedPeriodRef.current = exitNamedPeriod;
+
+  // Any start-date or days change while named mode is on is a normal pattern being loaded
+  // (portfolio, report, Best Waves, ...): named mode ends. Named mode itself never moves
+  // them; an analytics-year switch does and is not a pattern load.
+  useEffect(() => {
+    const anchor = namedPeriodAnchorRef.current;
+    if (!namedPeriod || !anchor) return;
+    if (anchor.analyticsYear !== analyticsYear) {
+      namedPeriodAnchorRef.current = { startDate, daysOut: String(daysOut), analyticsYear };
+      return;
+    }
+    if (anchor.startDate !== startDate || anchor.daysOut !== String(daysOut)) {
+      exitNamedPeriod({ restore: false });
+    }
+  }, [startDate, daysOut, analyticsYear, namedPeriod]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // requestKey scopes both calls to one transaction's own loads - see
   // taraLoadAborters.js for why the generation alone is not specific enough.
   const registerTaraLoadAbort = useCallback((generation, abortLoad, requestKey) => (
@@ -1303,6 +1413,9 @@ const App = () => {
     // those updates automatically, so without this boundary the chart effects
     // can observe a new symbol/date alongside an older trend-chart start.
     ReactDOM.unstable_batchedUpdates(() => {
+      // A Tara view is a normal pattern: it ends named period mode (phase 3 adds a
+      // named_period field that calls enterNamedPeriod instead).
+      if (requiresChartData && namedPeriod) exitNamedPeriod({ restore: false });
       if (requiresChartData) {
         // Invalidate data surfaces only when this transaction actually requests
         // chart data. A redundant market-only action must not blank the viewer.
@@ -2291,11 +2404,16 @@ const App = () => {
     chartRange,
     shortDates,
     opportunityAIState,
+    namedPeriod,
+    namedPeriodData,
 
   }
 
   const chartSetProps = {
     switchMarket,
+    enterNamedPeriod,
+    exitNamedPeriod,
+    SetNamedPeriodData,
     SetStartDate,
     SetSymbol,
     SetCompany,
@@ -3489,6 +3607,16 @@ const App = () => {
         let urlParams = new URLSearchParams(queryString);
         let b64 = urlParams.get('o');
 
+        if (b64 === null && urlParams.has(NAMED_PERIOD_PARAM) && token && token.length > 0 && Object.keys(resourceObj).length > 0) {
+          const namedLink = parseNamedPeriodLink(queryString, resourceObj);
+          if (!namedLink || !enterNamedPeriodRef.current(namedLink)) {
+            historyReplace(null, '', window.location.pathname + searchWithoutNamedPeriod(queryString));
+          }
+          queryStringLoadedRef.current = true;
+          SetQueryStringApplied(true);
+          return;
+        }
+
         // A valid market catalog and authenticated session are sufficient. An
         // empty opportunity table is a normal state, not a chart dependency.
         if (token && b64 !== null && token.length > 0 && Object.keys(resourceObj).length > 0) {
@@ -3627,9 +3755,18 @@ const App = () => {
     // Keep a report's share signature while the exact shared view is open, so a
     // browser refresh still opens it. It drops as soon as the view changes.
     const shareSuffix = sharedPatternAuth ? '&s=' + sharedPatternAuth.share : '';
-    const newUrl = window.location.pathname + '?o=' + encodeURIComponent(b64) + viewSuffix + directionSuffix + shareSuffix;
+    // Named period mode shows its own link (?np=...); leaving it writes ?o= again.
+    const namedSearch = namedPeriod
+      ? namedPeriodLinkSearch({ id: namedPeriod.id, market: fg_id, symbol, years: yearsSpec(seasonalYears, PEselected) }, { view: requestedView })
+      : '';
+    const newUrl = namedPeriod
+      ? window.location.pathname + namedSearch
+      : window.location.pathname + '?o=' + encodeURIComponent(b64) + viewSuffix + directionSuffix + shareSuffix;
+    const historyState = namedPeriod ? { twNamed: namedSearch } : { tw: b64 };
 
-    const patternKey = symbol + '|' + startDate + '|' + (analyticsYear || '');  // a year switch is a new history entry
+    const patternKey = namedPeriod  // a year switch is a new history entry
+      ? 'np|' + namedPeriod.id + '|' + fg_id + '|' + symbol + '|' + (analyticsYear || '')
+      : symbol + '|' + startDate + '|' + (analyticsYear || '');
 
     // The URL already shows this exact view (e.g. back/forward restored the pattern and the
     // analytics year in two separate renders): never push a duplicate entry, because a push
@@ -3639,7 +3776,7 @@ const App = () => {
 
     if (!historyInitialized.current) {
       // first URL write: replace, don't add history entry
-      historyReplace({ tw: b64 }, '', newUrl);
+      historyReplace(historyState, '', newUrl);
       historyInitialized.current = true;
     } else if (alreadyCurrent) {
       isPopstateNav.current = false;
@@ -3648,14 +3785,14 @@ const App = () => {
       isPopstateNav.current = false;
     } else if (patternKey !== prevPatternKey.current && prevPatternKey.current !== '') {
       // deliberate pattern change (symbol or date changed): push new history entry
-      historyPush({ tw: b64 }, '', newUrl);
+      historyPush(historyState, '', newUrl);
     } else {
       // minor tweak (days out, years, etc.): update current entry
-      historyReplace({ tw: b64 }, '', newUrl);
+      historyReplace(historyState, '', newUrl);
     }
 
     prevPatternKey.current = patternKey;
-  }, [symbol, startDate, daysOut, seasonalYears, PEselected, selectedSecurity, Object.keys(resourceObj).length, queryStringApplied, chartDirection, sharedPatternAuth?.share, analyticsYear])
+  }, [symbol, startDate, daysOut, seasonalYears, PEselected, selectedSecurity, Object.keys(resourceObj).length, queryStringApplied, chartDirection, sharedPatternAuth?.share, analyticsYear, namedPeriod?.id])
 
   //-------------------------------------------------------------------------------
   // Handle browser back/forward button to restore previous patterns
@@ -3663,10 +3800,22 @@ const App = () => {
   useEffect(() => {
     const handlePopState = (event) => {
       const state = event.state;
-      if (!state || !state.tw) return;
+      if (!state || (!state.tw && !state.twNamed)) return;
       if (!token || token.length === 0 || Object.keys(resourceObj).length === 0) return;
+      if (state.twNamed) {
+        // Back/forward onto a named period entry.
+        const namedLink = parseNamedPeriodLink(window.location.search, resourceObj);
+        if (!namedLink) return;
+        isPopstateNav.current = true;
+        prevPatternKey.current = 'np|' + namedLink.id + '|' + (namedLink.market || '') + '|' + (namedLink.symbol || '')
+          + '|' + (readAnalyticsYearFromUrl(window.location.search) || '');
+        enterNamedPeriodRef.current(namedLink);
+        return;
+      }
       const restoredLink = parseViewerPatternLink(window.location.search, resourceObj);
       if (!restoredLink) return;
+      // Back/forward onto a normal pattern ends named period mode.
+      if (exitNamedPeriodRef.current) exitNamedPeriodRef.current({ restore: false });
       const resource_group = restoredLink.resource;
       const sym = restoredLink.symbol;
       const date1 = restoredLink.date;

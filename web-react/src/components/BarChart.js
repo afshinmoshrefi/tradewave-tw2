@@ -3,6 +3,7 @@ import { Bar } from 'react-chartjs-2';
 import { UserContext } from './UserContext';
 import { UIcolors, themeColors } from './Common';
 import { buildBarChartSeries } from './barChartSeries';
+import { namedSeasonLabel } from './namedPeriod';
 import {
     BAR_CHART_EXCURSION_STYLES,
     getBarChartZeroLineColor,
@@ -310,10 +311,16 @@ const BarChart = ({
                     title: function (context) {
                         return 'year: ' + context[0].label;
                     },
-                    afterTitle: function () {
-                        return barChartLongOrShort === 'long'
+                    afterTitle: function (context) {
+                        const strategy = barChartLongOrShort === 'long'
                             ? 'strategy: Long'
                             : 'strategy: Short';
+                        // Named period rows carry each season's own dates (TW-TASK-0043).
+                        const row = Array.isArray(seasonalBarChartData) && context && context[0]
+                            ? seasonalBarChartData[context[0].dataIndex]
+                            : null;
+                        const season = namedSeasonLabel(row);
+                        return season ? [`dates: ${season}`, strategy] : strategy;
                     },
                     beforeBody: function (context) {
                         let result = '';
