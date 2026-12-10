@@ -97,6 +97,7 @@ Phase 1 (engine) built 2026-12-10 by Claude, local commit only (not pushed, not 
 - Offset on a closed calendar point counts from the point itself (-1 = last session before, +1 = first session after); `if_closed` applies only with offset 0.
 - Gates: token, market clamp, years cap as ChartData4 (legacy no-count PE is capped too); a date-locked market answers 403 `date_locked` unless the lock keeps the period's own entry date; frozen-release limit on the current-or-next entry.
 - Known differences from ChartData4: `yrs` N = N most recent completed windows (ChartData4 = N prior years plus the current year); a frozen release does not count the open window at the cutoff and does not use the engine excursion window for Sharpe2.
+- Per-period `entry_price` (owner 2026-12-10): `entry_close` (default, ChartData4) or `prior_close` (Hirsch: base = close of the trading day before entry, the entry day's range counts in MFE/MAE, trend paths start with day 0 at the prior close, Sharpe time factor from base_date to exit, a year without a prior CSV day is skipped). Santa Claus Rally = `prior_close`; SPX 2024 season = 5974.0698 -> 5942.4702 = -0.53%.
 - Tests: `tests/test_named_periods.py`.
 
 ## Environment Verification

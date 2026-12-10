@@ -62,10 +62,19 @@ def validate_anchor(spec):
         raise ValueError('n must be a positive integer')
 
 
-def period(id, name, *, aliases, source, definition, start, end, market='5', symbol='SPX'):
+ENTRY_PRICES = ('entry_close', 'prior_close')
+
+
+def period(id, name, *, aliases, source, definition, start, end, market='5', symbol='SPX',
+           entry_price='entry_close'):
+    """entry_price: 'entry_close' measures from the close of the window's first trading day
+    (ChartData4's convention); 'prior_close' from the close of the trading day before it
+    (Stock Trader's Almanac convention), so the first day's move counts."""
+    if entry_price not in ENTRY_PRICES:
+        raise ValueError(f'entry_price must be one of {ENTRY_PRICES}')
     return {'id': id, 'name': name, 'aliases': [a.lower() for a in aliases],
             'source': source, 'definition': definition, 'market': market,
-            'symbol': symbol, 'start': start, 'end': end}
+            'symbol': symbol, 'start': start, 'end': end, 'entry_price': entry_price}
 
 
 PERIODS = {
@@ -78,6 +87,8 @@ PERIODS = {
         # Last trading day of December, back 4 trading days = the 5th-last trading day.
         start=anchor('last_trading_day', 12, offset=-4),
         end=anchor('nth_trading_day', 1, n=2, year='next'),
+        # Hirsch measures the 7 days from the close before the window.
+        entry_price='prior_close',
     ),
 }
 
@@ -330,12 +341,15 @@ def _is_number(value):
 
 
 def window_metrics(dates, closes, highs, lows, i0, i1):
-    """One year's ChartData4 values for an entry row i0 and exit row i1 (positional).
+    """One year's ChartData4 values for a base row i0 and exit row i1 (positional).
 
-    c0/c1 = entry/exit close; high/low = the entry close against the max high / min low of
-    the rows after entry through exit (pandas max/min skip NaN, so this does too); the
+    c0/c1 = base/exit close; high/low = the base close against the max high / min low of
+    the rows after the base through exit (pandas max/min skip NaN, so this does too); the
     displayed MFE/MAE are rounded to 2, the statistics values keep full precision. Dates of
-    the extremes: first occurrence, the entry day when no later row exceeds the entry close.
+    the extremes: first occurrence, the base day when no later row exceeds the base close.
+
+    The base row is the entry row for entry_price 'entry_close' (ChartData4), and the row
+    before the entry for 'prior_close' (Hirsch), so the entry day's own range then counts.
     """
     c0 = closes[i0]
     c1 = closes[i1]
@@ -461,7 +475,7 @@ def mean_calendar_days(windows):
 # Trend paths (years lined up at trading day 1)
 # --------------------------------------------------------------------------------------
 def trend_paths(closes, i0, i1):
-    """Percent move from the entry close for each trading day entry..i1 (day 1 = 0.0)."""
+    """Percent move from the base close (row i0) for each row i0..i1 (first value 0.0)."""
     c0 = closes[i0]
     return [100 * (closes[k] - c0) / c0 for k in range(i0, i1 + 1)]
 

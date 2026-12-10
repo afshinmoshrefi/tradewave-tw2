@@ -355,27 +355,42 @@ def test_strategist_gets_rows_stats_trend_and_period(route):
     # The upcoming season is a placeholder, as ChartData4 adds for the current year.
     assert rows[-1]['year'] == 2026 and rows[-1]['completed'] is False
     assert rows[-1]['pct'] == '0,0,0' and rows[-1]['entry_trade_date'] == '2026-12-24'
-    # Stats = the shared ChartData4 helper on the same windows (time factor = mean length).
+    # Santa = prior_close (Hirsch): base = the trading day before entry, and the entry day's
+    # own range counts toward MFE/MAE. Computed here independently of window_metrics.
     dates = list(frame['date'])
-    metrics = [np_.window_metrics(dates, frame['close'].tolist(), frame['high'].tolist(),
-                                  frame['low'].tolist(), dates.index(r['entry_trade_date']),
-                                  dates.index(r['exit_trade_date'])) for r in completed]
-    for row, m in zip(completed, metrics):
-        assert row['pct'] == str(m['p']) + ',' + str(m['ph']) + ',' + str(m['pl'])
+    close, high, low = frame['close'].tolist(), frame['high'].tolist(), frame['low'].tolist()
+    p_full, p_high, p_low = [], [], []
+    for row in completed:
+        i0, i1 = dates.index(row['entry_trade_date']), dates.index(row['exit_trade_date'])
+        c0, c1 = close[i0 - 1], close[i1]
+        top, bottom = max([c0] + high[i0:i1 + 1]), min([c0] + low[i0:i1 + 1])
+        assert row['base_date'] == dates[i0 - 1] and row['base_price'] == c0
+        assert row['price'] == f'{c0},{c1}'
+        assert row['pct'] == f'{round(100 * (c1 - c0) / c0, 2)},' \
+            f'{round(100 * (top - c0) / c0, 2)},{round(100 * (bottom - c0) / c0, 2)}'
+        p_full.append(100 * (c1 - c0) / c0)
+        p_high.append(100 * (top - c0) / c0)
+        p_low.append(100 * (bottom - c0) / c0)
     days = statistics.mean((datetime.date.fromisoformat(r['exit_trade_date'])
-                            - datetime.date.fromisoformat(r['entry_trade_date'])).days for r in completed)
-    expected = np_.period_stats([m['p_full'] for m in metrics], [m['p_low'] for m in metrics],
-                                [m['p_high'] for m in metrics], 4.0, days / 365)
+                            - datetime.date.fromisoformat(r['base_date'])).days for r in completed)
+    expected = np_.period_stats(p_full, p_low, p_high, 4.0, days / 365)
     assert {k: body['stats'][k] for k in expected} == expected
     assert body['stats']['Risk Free Rate'] == 4.0
-    assert body['trend']['days'] == 7 and len(body['trend']['average']) == 7
-    assert body['trend']['years']['2025'][0] == 0.0 and len(body['trend']['years']) == 10
+    # Day 0 (prior close) + 7 window days = 8 points per year.
+    assert body['trend']['base'] == 'prior_close'
+    assert body['trend']['days'] == 8 and len(body['trend']['average']) == 8
+    assert all(len(path) == 8 and path[0] == 0.0 for path in body['trend']['years'].values())
+    assert len(body['trend']['years']) == 10
+    i0 = dates.index('2025-12-24')
+    assert body['trend']['years']['2025'][1] == \
+        round(100 * (close[i0] - close[i0 - 1]) / close[i0 - 1], 4)
+    assert body['period']['entry_price'] == 'prior_close'
     period = body['period']
     assert (period['id'], period['status'], period['entry'], period['exit']) == \
         ('santa_claus_rally', 'upcoming', '2026-12-24', '2027-01-05')
     assert body['request'] == {'market': '5', 'symbol': 'SPX', 'period_id': 'santa_claus_rally',
-                               'years': 10, 'pe_cycle': 'cons', 'analytics_year': 2026,
-                               'release_id': 'tw2026-live'}
+                               'years': 10, 'pe_cycle': 'cons', 'entry_price': 'prior_close',
+                               'analytics_year': 2026, 'release_id': 'tw2026-live'}
 
 
 @pytest.mark.unit
@@ -391,7 +406,7 @@ def test_season_in_progress_is_shown_but_not_counted(route, clock, monkeypatch):
     assert body['stats']['Num Winners'] != '' and \
         int(body['stats']['Num Winners']) + int(body['stats']['Num Losers']) == 5
     assert body['period']['status'] == 'active'
-    assert len(body['trend']['years']['2025']) == 4      # Dec 24, 26, 29, 30
+    assert len(body['trend']['years']['2025']) == 5      # Dec 23 base, then 24, 26, 29, 30
 
 
 @pytest.mark.unit
@@ -414,3 +429,47 @@ def test_unequal_window_lengths_average_to_the_shortest(route, monkeypatch):
     assert body['trend']['days'] == min(lengths) == len(body['trend']['average'])
     for row in completed:
         assert len(body['trend']['years'][str(row['year'])]) == row['trading_days']
+    # entry_close (the default): base = the entry day itself, as ChartData4.
+    assert body['trend']['base'] == 'entry_close' and body['request']['entry_price'] == 'entry_close'
+    assert all(row['base_date'] == row['entry_trade_date'] for row in completed)
+
+
+@pytest.mark.unit
+def test_prior_close_year_without_a_prior_csv_day_is_skipped(route, monkeypatch):
+    api, frame, _ = route
+    # History starting on the 2014 season's entry day: no prior close for 2014.
+    monkeypatch.setattr(api, 'get_symbol_csv',
+                        lambda *a: frame[frame['date'] >= '2014-12-24'].reset_index(drop=True))
+    _, body = _get(api, SANTA_PATH + '20', _token(api))
+    assert [row['year'] for row in body['NamedPeriod'] if row['completed']] == list(range(2015, 2026))
+
+
+# Closes copied from /home/flask/data/csv/INDX/SPX.csv (used when that file is absent).
+SANTA_2024 = pd.DataFrame({
+    'date': ['2024-12-20', '2024-12-23', '2024-12-24', '2024-12-26', '2024-12-27', '2024-12-30',
+             '2024-12-31', '2025-01-02', '2025-01-03', '2025-01-06'],
+    'close': [5930.8501, 5974.0698, 6040.04, 6037.5898, 5970.8398, 5906.9399, 5881.6299,
+              5868.5498, 5942.4702, 5975.3799],
+})
+
+
+@pytest.mark.unit
+def test_santa_2024_matches_the_almanac_prior_close_return():
+    frame = SANTA_2024
+    if SPX_CSV.exists():
+        real = pd.read_csv(SPX_CSV, index_col=0)
+        frame = real[(real['date'] >= '2024-12-20') & (real['date'] <= '2025-01-06')]
+    dates = list(frame['date'].astype(str))
+    closes = frame['close'].tolist()
+    highs = frame['high'].tolist() if 'high' in frame else closes
+    lows = frame['low'].tolist() if 'low' in frame else closes
+    calendar = np_.extend_calendar(np_.projected_trading_days('2024-11-01', '2024-12-19') + dates,
+                                   '2025-02-28')
+    entry, exit_ = np_.resolve_window(SANTA, 2024, calendar)
+    assert (entry, exit_) == ('2024-12-24', '2025-01-03')
+    i0, i1 = dates.index(entry), dates.index(exit_)
+    m = np_.window_metrics(dates, closes, highs, lows, i0 - 1, i1)
+    assert dates[i0 - 1] == '2024-12-23'
+    assert (m['c0'], m['c1']) == (5974.0698, 5942.4702)
+    assert m['p'] == -0.53
+    assert len(np_.trend_paths(closes, i0 - 1, i1)) == 8

@@ -4836,13 +4836,14 @@ def getNamedPeriod(resourceID, period_id, symbol, yrs):
         'period_id': spec['id'],
         'years': years_count,
         'pe_cycle': pe_filter or 'cons',
+        'entry_price': spec['entry_price'],
         'analytics_year': _resolution.year,
         'release_id': _resolution.release_id,
     }
     if _comparison_direction:
         _effective_request['comparison_direction'] = _comparison_direction
 
-    redis_key = (f'namedperiod_v1_{resourceID}_{symbol}_{spec["id"]}_{yrs}_'
+    redis_key = (f'namedperiod_v2_{resourceID}_{symbol}_{spec["id"]}_{yrs}_'
                  f'{request_today.isoformat()}')
     if _comparison_direction:
         redis_key += f'_comparison_{_comparison_direction}'
@@ -4891,6 +4892,8 @@ def getNamedPeriod(resourceID, period_id, symbol, yrs):
         return (bisect.bisect_right(trading_calendar, exit_)
                 - bisect.bisect_left(trading_calendar, entry))
 
+    prior_close = spec['entry_price'] == 'prior_close'
+
     # Per-year windows, oldest first.
     records = []
     for entry_year in range(int(first_date_in_csv[:4]) - 1, int(last_date_in_csv[:4]) + 1):
@@ -4905,7 +4908,12 @@ def getNamedPeriod(resourceID, period_id, symbol, yrs):
         completed = period_exit <= last_date_in_csv
         d1 = period_exit if completed else last_date_in_csv
         i0, i1 = row_of[entry], row_of[d1]
-        metrics = named_periods.window_metrics(dates_list, closes, highs, lows, i0, i1)
+        # Base row: the entry close (ChartData4), or the prior trading day's close (Hirsch).
+        # Skip the year when the CSV has no prior trading day.
+        ib = i0 if not prior_close else i0 - 1
+        if ib < 0:
+            continue
+        metrics = named_periods.window_metrics(dates_list, closes, highs, lows, ib, i1)
         row = {
             'year': entry_year,
             'pct': str(metrics['p']) + ',' + str(metrics['ph']) + ',' + str(metrics['pl']),
@@ -4917,10 +4925,12 @@ def getNamedPeriod(resourceID, period_id, symbol, yrs):
             'trading_days': _trading_days(entry, period_exit),
             'high_date': metrics['high_date'],
             'low_date': metrics['low_date'],
+            'base_date': dates_list[ib],
+            'base_price': metrics['c0'],
         }
         records.append({'row': row, 'metrics': metrics, 'completed': completed,
-                        'path': named_periods.trend_paths(closes, i0, i1),
-                        'window': (entry, period_exit)})
+                        'path': named_periods.trend_paths(closes, ib, i1),
+                        'window': (dates_list[ib], period_exit)})
 
     # Keep the most recent N completed windows (all PE years for the legacy no-count form);
     # an in-progress window stays visible and is excluded from every statistic.
@@ -4944,12 +4954,15 @@ def getNamedPeriod(resourceID, period_id, symbol, yrs):
             'entry_trade_date': occurrence['entry'], 'exit_trade_date': None,
             'period_exit_date': occurrence['exit'],
             'trading_days': _trading_days(occurrence['entry'], occurrence['exit']),
-            'high_date': None, 'low_date': None,
+            'high_date': None, 'low_date': None, 'base_date': None, 'base_price': None,
         })
 
     completed_paths = [record['path'] for record in completed_records]
     average = named_periods.average_path(completed_paths)
+    # 'prior_close': every path starts with day 0 = 0.0 at the prior close, then one value per
+    # window trading day. 'entry_close': day 1 = 0.0 at the entry close.
     trend = {
+        'base': spec['entry_price'],
         'days': len(average),
         'average': [round(value, 4) for value in average],
         'years': {str(record['row']['year']): [round(value, 4) for value in record['path']]
@@ -4958,7 +4971,7 @@ def getNamedPeriod(resourceID, period_id, symbol, yrs):
     period_info = {
         'id': spec['id'], 'name': spec['name'], 'source': spec['source'],
         'definition': spec['definition'], 'default_market': spec['market'],
-        'default_symbol': spec['symbol'],
+        'default_symbol': spec['symbol'], 'entry_price': spec['entry_price'],
         **(occurrence or {}),
     }
 
