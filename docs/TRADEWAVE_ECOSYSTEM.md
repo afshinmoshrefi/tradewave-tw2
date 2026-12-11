@@ -2000,6 +2000,14 @@ checks and restart verification are in `ops/OPERATIONS.md` and
   blurry, especially with Windows or browser scaling above 100%.
 (Source: `web-react/src/*`, `web/app.py:679`, `project_tw2_react_build_env.md`.)
 
+**Release notes window (owner 2026-12-11, main 5bca0ac2).** `WhatsNewDialog.js` shows
+"What's New in TradeWave 2.0" from `whatsNew.js` (`WHATS_NEW_RELEASE`: id + grouped items).
+App.js opens it once per release id after sign-in; a first visit (Getting Started video not yet
+seen) gets the video instead and the release counts as seen, so the two never stack. Setting =
+`lsGet/lsSet('tw_whats_new')` (account-scoped localStorage) `{show, seen}`; the window's checkbox
+sets `show`. Reopen: the Help and Guides panel top button and the phone help "What's New" button
+dispatch `tw-open-whats-new`. Next release notes: change the id and the groups.
+
 ### 7.1 Price chart + seasonal projections (`StockLineChart` -> `LineChart`)
 The price chart is a two-layer component: `StockLineChart.js` fetches
 `/appserver/ChartHistorical2/<res>/<sym>/<d0>/<d1>` (adjusted OHLCV, ISO dates)
