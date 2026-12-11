@@ -62,3 +62,4 @@ Features, documentation and other substantive work follow [Shared Work Managemen
 | [TW-TASK-0041](TW-TASK-0041.md) | fixed on branch, awaiting dev activation | Tara reads the user's portfolios and adds a pattern through a signed confirm card (option A: no delete, move, rename or create) |
 | [TW-TASK-0042](TW-TASK-0042.md) | verified on dev | Analytics year selector: 2026 live and 2027 frozen datasets switchable in the viewer; table, charts, PE, by-symbol, rate and links follow the chosen year |
 | [TW-TASK-0043](TW-TASK-0043.md) | phases 1-3 live on dev (86dbd622) | Named periods: Santa Claus Rally and general start/end anchor rules with true per-year trading-day windows, Tara loads the viewer |
+| [TW-TASK-0044](TW-TASK-0044.md) | in-progress | Explainer video library: 6 feature videos built; panel planning the full "what is it good for" library and the YouTube plan |
