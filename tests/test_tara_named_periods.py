@@ -98,6 +98,10 @@ def _no_securities(*args, **kwargs):
     "santa rally for NVDA",
     "how did the santa claus rally do on the nasdaq 100",
     "what is the santa claus rally?",
+    "santa",
+    "Santa?",
+    "santa for NVDA",
+    "santa on gold",
 ])
 def test_recognises_period_names_and_aliases(message):
     spec, match = tnp.match_named_period(message)
@@ -107,7 +111,6 @@ def test_recognises_period_names_and_aliases(message):
 
 @pytest.mark.parametrize("message", [
     "christmas gift ideas",
-    "santa",
     "what does santa bring this year",
     "how did SPX do in december",
     "show me the 100 year pattern",
@@ -697,3 +700,19 @@ def test_hundred_year_security_between_cycles_loads_the_past_cycles(nvda_chart):
             "Jul 18, 2027, and the next one starts Sep 27, 2030. I am loading the past cycles "
             "of NVDA (Sep 27 through Jul 18 of the following year) on PE+2") in plain
     assert "running now" not in plain and "through Jul 18, 2027 on PE+2" not in plain
+
+
+def test_bare_santa_loads_the_rally_and_keeps_the_symbol(engine):
+    # Owner 2026-12-11: typing only "santa" (or "santa for NVDA") means the rally.
+    calls = []
+
+    def securities(text, token, current_view):
+        calls.append(text.strip())
+        return [{"symbol": "NVDA", "market": "1", "name": "NVIDIA"}] if "NVDA" in text else []
+
+    command = tnp.build_named_period_command("santa for NVDA", {}, "tok", find_securities=securities)
+    assert calls == ["for NVDA"]
+    assert command["spec"]["named_period"] == "santa_claus_rally"
+    assert command["spec"]["symbol"] == "NVDA"
+    plain = tnp.build_named_period_command("santa", {}, "tok", find_securities=securities)
+    assert plain["spec"]["symbol"] == "SPX"

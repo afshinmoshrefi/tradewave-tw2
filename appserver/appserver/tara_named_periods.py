@@ -64,6 +64,10 @@ def _build_alias_re():
 
 
 _ALIAS_RE = _build_alias_re()
+_BARE_SANTA_RE = re.compile(
+    r"^\s*(?:the\s+)?(santa)(?:'s)?(?:\s+(?:on|for|in|with)\s+[A-Za-z0-9.&\s-]{1,40}?)?\s*[?.!]*\s*$",
+    re.IGNORECASE,
+)
 
 
 _MONTH_WORDS = {name.lower(): number
@@ -114,6 +118,11 @@ def match_named_period(message):
     text = str(message or "")
     match = _ALIAS_RE.search(text)
     if not match:
+        # A message that is only "santa" (optionally "santa for NVDA", "santa on gold")
+        # means the rally (owner 2026-12-11). "santa" inside a sentence still does not.
+        match = _BARE_SANTA_RE.match(text)
+        if match:
+            return named_periods.PERIODS["santa_claus_rally"], match
         return None, None
     spec = named_periods.find_period_by_alias(re.sub(r"[\s\-]+", " ", match.group(1)))
     return (spec, match) if spec else (None, None)
@@ -275,7 +284,7 @@ def build_named_period_command(message, current_view, user_token, *, find_securi
     if spec is None:
         return None
     text = str(message or "")
-    spans = [match.span()]
+    spans = [match.span(1) if match.re is _BARE_SANTA_RE else match.span()]
 
     # Lead-in condition (phase 4). Only the period's own lead-in month can condition it.
     lead_in, month_note = None, None
