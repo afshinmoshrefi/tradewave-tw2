@@ -76,9 +76,10 @@
 }
 
 .opp-filter-search-control {
-    flex: 1 1 190px;
+    /* Owner 2026-12-11: the filter box was too wide; 25% narrower than the old 200px. */
+    flex: 0 1 150px;
     min-width: 0;
-    max-width: 200px;
+    max-width: 150px;
 }
 
 .opp-filter-search-control > div,

@@ -788,3 +788,12 @@ html.tw-phone .second-layer-parent > .second-layer-ask {
     .tw-named-period-banner__name { font-size: 13px; }
     .tw-named-period-banner__exit { min-height: 36px; padding: 4px 10px; }
 }
+
+/* Owner 2026-12-11: the MFE and MAE checkboxes sat about 7px lower than the select boxes.
+   The selects are 20px tall inside a 24px box, so their middle is 14px above the bottom.
+   Give the checkbox the same 24px box with 4px at the bottom so its middle is there too. */
+html:not(.tw-phone) .barchart-controls--heading-layout .tw-toolbar-control > div:has(input[type="checkbox"]) {
+    height: 24px;
+    padding-bottom: 4px;
+    box-sizing: border-box;
+}
