@@ -17,6 +17,8 @@ faq:
     a: "Only if it hits your planned stop. Check the Trend Chart and the window's history of adverse moves first: many winning years dipped before working out. Exiting on fear rather than on your plan turns normal noise into realized losses."
 ---
 
+<div class="article-callout"><p><strong>An example strategy, not a TradeWave rule.</strong> TradeWave is a research platform. It shows historical information, and each investor or trader tailors it to their own strategy and needs. This page shows one example strategy that uses TradeWave data. It is education, not advice.</p></div>
+
 ## Key Takeaways
 
 - Plan **three exits before entering**: a profit target, a stop loss and an exit date.

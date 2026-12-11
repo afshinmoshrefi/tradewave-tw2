@@ -18,6 +18,8 @@ faq:
     a: "Somewhat beyond the drawdown that winning years typically endured inside the window, measured by Maximum Adverse Excursion. That gives the trade room to behave normally while cutting losers that move further against you than good years usually did."
 ---
 
+<div class="article-callout"><p><strong>An example strategy, not a TradeWave rule.</strong> TradeWave is a research platform. It shows historical information, and each investor or trader tailors it to their own strategy and needs. This page shows one example strategy that uses TradeWave data. It is education, not advice.</p></div>
+
 ## Key Takeaways
 
 - Decide **how much you are willing to lose** before deciding how much to buy.

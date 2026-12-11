@@ -17,6 +17,8 @@ faq:
     a: "Not exactly, but the two are related. Many seasonal patterns are the price footprint of fundamental cycles such as holiday sales, fiscal budgets, earnings seasons and energy demand. Seasonal analysis measures the timing of those effects rather than the value of the business."
 ---
 
+<div class="article-callout"><p><strong>An example strategy, not a TradeWave rule.</strong> TradeWave is a research platform. It shows historical information, and each investor or trader tailors it to their own strategy and needs. This page shows one example strategy that uses TradeWave data. It is education, not advice.</p></div>
+
 ## Key Takeaways
 
 - **Fundamental analysis** decides **what** deserves attention.

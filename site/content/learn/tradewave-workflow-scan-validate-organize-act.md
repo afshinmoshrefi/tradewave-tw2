@@ -1,7 +1,7 @@
 ---
-title: "The TradeWave Workflow: Scan, Validate, Organize, Act"
+title: "An Example TradeWave Workflow: Scan, Validate, Organize, Act"
 slug: "tradewave-workflow-scan-validate-organize-act"
-summary: "TradeWave runs one disciplined loop. Scan for candidates in the Opportunities Table, validate each in the Wave Viewer in a fixed order, organize the keepers in the Portfolio Manager, then act with a planned entry, stop and exit."
+summary: "One example of a research loop built on TradeWave data. Scan for candidates in the Opportunities Table, validate each in the Wave Viewer, organize the keepers in the Portfolio Manager, then act on your own plan. TradeWave is a research platform that you tailor to your own strategy."
 date: "2026-11-11"
 author: "TradeWave Research"
 category: "start-here"
@@ -10,18 +10,20 @@ tags: ['workflow', 'getting-started', 'opportunities-table', 'wave-viewer', 'pla
 related: ['learn-tradewave-in-4-minutes', 'how-to-find-stocks-with-seasonal-patterns', 'using-the-wave-viewer', 'using-the-portfolio-manager']
 faq:
   - q: "Is a high rank in the Opportunities Table a buy signal?"
-    a: "No. The Opportunities Table is triage. It finds candidates with strong historical records. Every candidate still needs to be validated in the Wave Viewer and given a planned stop and exit before it becomes a trade."
+    a: "No. The Opportunities Table is triage. It finds candidates with strong historical records. In this example workflow, each candidate is then checked in the Wave Viewer, and the trader plans the stop and exit before it becomes a trade."
   - q: "In what order should I read the Wave Viewer charts?"
-    a: "Profit Bar Chart first, to check the year-by-year record for consistency and hero years. Trend Chart second, to check whether the typical path is tradable. Stats Table third, to confirm the numbers. Act only when all three agree."
+    a: "In this example workflow: Profit Bar Chart first, to check the year-by-year record for consistency and hero years. Trend Chart second, to check whether the typical path is tradable. Stats Table third, to confirm the numbers. This trader acts only when all three agree. Other traders use a different order or other rules."
 ---
+
+<div class="article-callout"><p><strong>An example strategy, not a TradeWave rule.</strong> TradeWave is a research platform. It shows historical information, and each investor or trader tailors it to their own strategy and needs. This page shows one example strategy that uses TradeWave data. It is education, not advice.</p></div>
 
 ## Key Takeaways
 
-- TradeWave follows one loop: **Scan, Validate, Organize, Act**.
+- This example follows one loop: **Scan, Validate, Organize, Act**.
 - The Opportunities Table is **triage**. Ranked highly does not mean approved.
-- Validation happens in the Wave Viewer in a fixed order: **Profit Bar Chart, Trend Chart, Stats Table**. Act only when all three agree.
+- Validation happens in the Wave Viewer in a fixed order: **Profit Bar Chart, Trend Chart, Stats Table**. In this example, the trader acts only when all three agree.
 - The Portfolio Manager saves the full configuration of each pattern, not a picture of it, so you can recall it, track it and set reminders.
-- Acting means deciding the target, the stop and the time horizon **before** you enter.
+- In this example, acting means deciding the target, the stop and the time horizon **before** entering.
 
 ## 1. Scan: Find Candidates
 
@@ -56,7 +58,7 @@ Every position needs three numbers decided in advance:
 - **A stop**, informed by how far it typically went against you (MAE), sized so a stop-out costs a small, fixed share of the account. See [Position Sizing and Stop Losses](/learn/position-sizing-and-stop-loss-seasonal-trades.html).
 - **A time horizon**, the window's end date. Holding past the typical peak gives gains back. See [When to Exit a Seasonal Trade](/learn/when-to-exit-a-seasonal-trade.html).
 
-Seasonality sets the bias, not the trigger. Many traders also confirm the entry with current price action, such as the price holding above its 50-day moving average, and pass or cut size when the chart strongly disagrees with the calendar.
+In this example, seasonality sets the bias, not the trigger. Many traders also confirm the entry with current price action, such as the price holding above its 50-day moving average, and pass or cut size when the chart strongly disagrees with the calendar.
 
 Finally, set the calendar reminders. Seasonal edges are usually lost in execution, not in research.
 

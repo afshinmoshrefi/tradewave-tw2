@@ -73,4 +73,4 @@ One click saves the start and end dates to your calendar. Most seasonal edges fa
 
 ## The Five Steps in One Line
 
-Filter to 9 of 10 years, sort by Sharpe, read the bars, check the four numbers, set the reminder. Once that feels natural, learn the full [Scan, Validate, Organize, Act workflow](/learn/tradewave-workflow-scan-validate-organize-act.html) and the risk rules in [Position Sizing and Stop Losses for Seasonal Trades](/learn/position-sizing-and-stop-loss-seasonal-trades.html).
+Filter to 9 of 10 years, sort by Sharpe, read the bars, check the four numbers, set the reminder. Once that feels natural, see an example workflow: [Scan, Validate, Organize, Act workflow](/learn/tradewave-workflow-scan-validate-organize-act.html) and the risk rules in [Position Sizing and Stop Losses for Seasonal Trades](/learn/position-sizing-and-stop-loss-seasonal-trades.html).

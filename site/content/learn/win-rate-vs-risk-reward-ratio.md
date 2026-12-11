@@ -95,6 +95,8 @@ The Opportunities Table and the Stats Table give you the inputs for expectancy w
 
 ## Worked Example: Position Size and Stop Loss
 
+This is one example strategy that uses TradeWave data. TradeWave is a research platform, and each trader sets their own rules.
+
 This example is hypothetical and illustrative only.
 
 - Account: $100,000. Risk per trade: 1%, so **$1,000**.
@@ -103,7 +105,7 @@ This example is hypothetical and illustrative only.
 
 Now suppose you take ten trades like this with a 40% win rate. Four winners at +$1,200 each (a 6% gain on $20,000) make $4,800. Six losers at -$500 each (the average loss came in smaller than the full stop) cost $3,000. Net: **+$1,800**, even though you lost more often than you won.
 
-The full method, including how to choose the stop from a window's history, is in [Position Sizing and Stop Losses for Seasonal Trades](/learn/position-sizing-and-stop-loss-seasonal-trades.html).
+One example method, including how to choose the stop from a window's history, is in [Position Sizing and Stop Losses for Seasonal Trades](/learn/position-sizing-and-stop-loss-seasonal-trades.html).
 
 ## Losing Is Part of the Job
 

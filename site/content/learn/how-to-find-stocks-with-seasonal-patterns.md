@@ -64,7 +64,7 @@ Open each shortlisted window in the [Wave Viewer](/learn/using-the-wave-viewer.h
 2. **Trend Chart:** is the typical path clean, and where does the move usually start and peak?
 3. **Stats Table:** do the numbers confirm it, including [median vs average](/learn/median-vs-average-return.html) and cumulative return against buy and hold?
 
-Drop anything where the three views disagree. The full loop is in [Scan, Validate, Organize, Act](/learn/tradewave-workflow-scan-validate-organize-act.html).
+Drop anything where the three views disagree. An example workflow is in [Scan, Validate, Organize, Act](/learn/tradewave-workflow-scan-validate-organize-act.html).
 
 ## Step 7: Plan and Save
 

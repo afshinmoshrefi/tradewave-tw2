@@ -20,6 +20,8 @@ faq:
     a: "It is one of the more approachable methods because the evidence is easy to see: a window either worked in a given year or it did not. Beginners should still start small, plan every exit in advance and avoid trusting patterns built on only a few years of data."
 ---
 
+<div class="article-callout"><p><strong>An example strategy, not a TradeWave rule.</strong> TradeWave is a research platform. It shows historical information, and each investor or trader tailors it to their own strategy and needs. This page shows one example strategy that uses TradeWave data. It is education, not advice.</p></div>
+
 ## Key Takeaways
 
 - **Seasonal trading** means taking positions during calendar windows where a market has historically tended to move in one direction.
