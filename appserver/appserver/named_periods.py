@@ -66,22 +66,32 @@ ENTRY_PRICES = ('entry_close', 'prior_close')
 
 
 def period(id, name, *, aliases, source, definition, start, end, market='5', symbol='SPX',
-           entry_price='entry_close'):
+           entry_price='entry_close', match_name=True, article='the'):
     """entry_price: 'entry_close' measures from the close of the window's first trading day
     (ChartData4's convention); 'prior_close' from the close of the trading day before it
-    (Stock Trader's Almanac convention), so the first day's move counts."""
+    (Stock Trader's Almanac convention), so the first day's move counts.
+
+    match_name: whether Tara recognises the period by its id and display name as well as by
+    its aliases. False for a name that is an ordinary word ("September"), so a plain
+    "what happened in september 2024" is not read as the named period.
+    article: how Tara's sentences name it ('the' -> "the Santa Claus Rally"; '' ->
+    "September")."""
     if entry_price not in ENTRY_PRICES:
         raise ValueError(f'entry_price must be one of {ENTRY_PRICES}')
     return {'id': id, 'name': name, 'aliases': [a.lower() for a in aliases],
             'source': source, 'definition': definition, 'market': market,
-            'symbol': symbol, 'start': start, 'end': end, 'entry_price': entry_price}
+            'symbol': symbol, 'start': start, 'end': end, 'entry_price': entry_price,
+            'match_name': bool(match_name), 'article': article}
+
+
+ALMANAC = "Yale and Jeffrey Hirsch, Stock Trader's Almanac"
 
 
 PERIODS = {
     'santa_claus_rally': period(
         'santa_claus_rally', 'Santa Claus Rally',
         aliases=['santa claus rally', 'santa rally', 'santa claus'],
-        source="Yale and Jeffrey Hirsch, Stock Trader's Almanac",
+        source=ALMANAC,
         definition=('The last 5 trading days of December and the first 2 trading days '
                     'of January, 7 trading days in all.'),
         # Last trading day of December, back 4 trading days = the 5th-last trading day.
@@ -90,7 +100,87 @@ PERIODS = {
         # Hirsch measures the 7 days from the close before the window.
         entry_price='prior_close',
     ),
+    # Phase 4 (TW-TASK-0043): Almanac periods. All are measured from the close before the
+    # window ('prior_close'), as the Almanac does.
+    'first_five_days': period(
+        'first_five_days', 'First Five Days',
+        aliases=['first five days', 'first 5 days', 'first five days of january',
+                 'first 5 days of january', 'first five days indicator',
+                 'first 5 days indicator'],
+        source=ALMANAC,
+        definition=("The first 5 trading days of January, measured from December's last "
+                    "close; an early warning for the year."),
+        start=anchor('nth_trading_day', 1, n=1),
+        end=anchor('nth_trading_day', 1, n=5),
+        entry_price='prior_close',
+    ),
+    'january_barometer': period(
+        'january_barometer', 'January Barometer',
+        aliases=['january barometer', 'as january goes', 'as january goes so goes the year',
+                 'january indicator'],
+        source=ALMANAC,
+        definition=("The whole of January, measured from December's last close; as "
+                    "January goes, so goes the year."),
+        start=anchor('nth_trading_day', 1, n=1),
+        end=anchor('last_trading_day', 1),
+        entry_price='prior_close',
+    ),
+    'best_six_months': period(
+        'best_six_months', 'Best Six Months',
+        aliases=['best six months', 'best 6 months', 'halloween indicator',
+                 'halloween effect', 'november to april', 'november through april'],
+        source=ALMANAC,
+        definition=("November 1 through April 30, measured from October's last close to "
+                    "April's last close; the Almanac's switching strategy."),
+        start=anchor('nth_trading_day', 11, n=1),
+        end=anchor('last_trading_day', 4, year='next'),
+        market='5', symbol='DJI',
+        entry_price='prior_close',
+    ),
+    'worst_six_months': period(
+        'worst_six_months', 'Worst Six Months',
+        aliases=['worst six months', 'worst 6 months', 'sell in may',
+                 'sell in may and go away', 'may to october', 'may through october'],
+        source=ALMANAC,
+        definition=("May 1 through October 31, measured from April's last close to "
+                    "October's last close; sell in May and go away."),
+        start=anchor('nth_trading_day', 5, n=1),
+        end=anchor('last_trading_day', 10),
+        market='5', symbol='DJI',
+        entry_price='prior_close',
+    ),
+    'september': period(
+        'september', 'September',
+        aliases=['september effect', 'september slump'],
+        source=ALMANAC,
+        definition=("The whole of September, measured from August's last close; "
+                    "historically the weakest month."),
+        start=anchor('nth_trading_day', 9, n=1),
+        end=anchor('last_trading_day', 9),
+        entry_price='prior_close',
+        # "September" alone is an ordinary month name: only the aliases name the period.
+        match_name=False, article='',
+    ),
+    'thanksgiving': period(
+        'thanksgiving', 'Thanksgiving Trade',
+        aliases=['thanksgiving trade', 'thanksgiving rally', 'thanksgiving week trade',
+                 'day before and after thanksgiving', 'days before and after thanksgiving'],
+        source=ALMANAC,
+        definition=("The Wednesday before and the Friday after Thanksgiving combined, "
+                    "measured from Tuesday's close to Friday's close."),
+        start=anchor('holiday', None, name='thanksgiving', offset=-1),
+        end=anchor('holiday', None, name='thanksgiving', offset=1),
+        market='5', symbol='DJI',
+        entry_price='prior_close',
+        # The id "thanksgiving" alone ("thanksgiving recipes") is not the trade: the aliases
+        # (which include the full name) name it.
+        match_name=False,
+    ),
 }
+
+LEAD_IN_CHOICES = ('up', 'down')
+MONTH_NAMES = ('January', 'February', 'March', 'April', 'May', 'June', 'July', 'August',
+               'September', 'October', 'November', 'December')
 
 
 def get_period(period_id):
@@ -505,3 +595,46 @@ def parse_years(yrs):
     if text in ('pe0', 'pe1', 'pe2', 'pe3'):
         return 'pe', None, text
     raise ValueError('invalid years')
+
+
+# --------------------------------------------------------------------------------------
+# Lead-in condition ("if December was down, how did the Santa Claus Rally do?")
+# --------------------------------------------------------------------------------------
+def lead_in_month(period_spec):
+    """Month number (1..12) of the period's lead-in: the calendar month that contains the
+    period's base date (the close the period is measured from). Santa Claus Rally: base
+    ~Dec 23 -> December; Best Six Months: base = October's last close -> October.
+
+    Read off a projected calendar for a fixed reference season (the base month of these
+    rules does not change from year to year)."""
+    cal = projected_trading_days('2029-01-01', '2032-12-31')
+    window = resolve_window(period_spec, 2030, cal)
+    if window is None:
+        return None
+    index = cal.index(window[0])
+    if period_spec.get('entry_price') == 'prior_close':
+        index -= 1
+    return int(cal[index][5:7])
+
+
+def lead_in_window(dates, base_index):
+    """(start_index, base_index) of a season's lead-in: from the last close of the month
+    before the base date's month to the base close. None when the history has no close
+    before that month."""
+    base = str(dates[base_index])[:10]
+    start = bisect.bisect_left(dates, base[:8] + '01') - 1
+    if start < 0:
+        return None
+    return start, base_index
+
+
+def lead_in_matches(lead_in_return, lead_in):
+    """'up' = the lead-in rose (> 0), 'down' = it fell (< 0). A flat lead-in (exactly 0) and
+    a season without a lead-in match neither."""
+    if lead_in_return is None:
+        return False
+    if lead_in == 'up':
+        return lead_in_return > 0
+    if lead_in == 'down':
+        return lead_in_return < 0
+    return False

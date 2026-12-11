@@ -473,3 +473,229 @@ def test_santa_2024_matches_the_almanac_prior_close_return():
     assert (m['c0'], m['c1']) == (5974.0698, 5942.4702)
     assert m['p'] == -0.53
     assert len(np_.trend_paths(closes, i0 - 1, i1)) == 8
+
+
+# --------------------------------------------------------------------------------------------
+# Phase 4: more Almanac periods (all measured from the close before the window)
+# --------------------------------------------------------------------------------------------
+DJI_CSV = Path('/home/flask/data/csv/INDX/DJI.csv')
+NEW_PERIODS = ('first_five_days', 'january_barometer', 'best_six_months', 'worst_six_months',
+               'september', 'thanksgiving')
+
+# Read off the real CSVs on this box (2026-12-11): (base close date, entry, exit) per season.
+REAL_WINDOWS = {
+    ('first_five_days', SPX_CSV): {
+        2023: ('2022-12-30', '2023-01-03', '2023-01-09'),
+        2024: ('2023-12-29', '2024-01-02', '2024-01-08'),
+        2025: ('2024-12-31', '2025-01-02', '2025-01-08'),
+    },
+    ('january_barometer', SPX_CSV): {
+        2023: ('2022-12-30', '2023-01-03', '2023-01-31'),
+        2024: ('2023-12-29', '2024-01-02', '2024-01-31'),
+        2025: ('2024-12-31', '2025-01-02', '2025-01-31'),
+    },
+    ('september', SPX_CSV): {
+        2023: ('2023-08-31', '2023-09-01', '2023-09-29'),
+        2024: ('2024-08-30', '2024-09-03', '2024-09-30'),
+        2025: ('2025-08-29', '2025-09-02', '2025-09-30'),
+    },
+    ('best_six_months', DJI_CSV): {
+        2023: ('2023-10-31', '2023-11-01', '2024-04-30'),
+        2024: ('2024-10-31', '2024-11-01', '2025-04-30'),
+        2025: ('2025-10-31', '2025-11-03', '2026-04-30'),
+    },
+    ('worst_six_months', DJI_CSV): {
+        2023: ('2023-04-28', '2023-05-01', '2023-10-31'),
+        2024: ('2024-04-30', '2024-05-01', '2024-10-31'),
+        2025: ('2025-04-30', '2025-05-01', '2025-10-31'),
+    },
+    ('thanksgiving', DJI_CSV): {
+        2023: ('2023-11-21', '2023-11-22', '2023-11-24'),
+        2024: ('2024-11-26', '2024-11-27', '2024-11-29'),
+        2025: ('2025-11-25', '2025-11-26', '2025-11-28'),
+    },
+}
+
+
+@pytest.mark.unit
+def test_new_periods_are_defined_with_prior_close_and_their_default_symbols():
+    expected = {'first_five_days': 'SPX', 'january_barometer': 'SPX', 'september': 'SPX',
+                'best_six_months': 'DJI', 'worst_six_months': 'DJI', 'thanksgiving': 'DJI'}
+    for period_id, symbol in expected.items():
+        spec = np_.PERIODS[period_id]
+        assert spec['market'] == '5' and spec['symbol'] == symbol
+        assert spec['entry_price'] == 'prior_close'
+        assert "Stock Trader's Almanac" in spec['source']
+    assert np_.PERIODS['september']['match_name'] is False
+    assert np_.PERIODS['thanksgiving']['match_name'] is False
+    assert np_.PERIODS['september']['article'] == ''
+    assert all(np_.PERIODS[p]['match_name'] for p in NEW_PERIODS
+               if p not in ('september', 'thanksgiving'))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize('key', list(REAL_WINDOWS), ids=lambda key: key[0])
+def test_new_period_windows_on_the_real_csv(key):
+    period_id, csv = key
+    if not csv.exists():
+        pytest.skip('price CSV not on this box')
+    spec = np_.PERIODS[period_id]
+    dates = list(pd.read_csv(csv, index_col=0)['date'].astype(str))
+    calendar = np_.extend_calendar(dates, '2028-12-31')
+    for year, (base, entry, exit_) in REAL_WINDOWS[key].items():
+        assert np_.resolve_window(spec, year, calendar) == (entry, exit_), year
+        # prior_close: the base is the CSV trading day before entry.
+        assert dates[dates.index(entry) - 1] == base, year
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize('period_id, year, expected', [
+    ('first_five_days', 2027, ('2027-01-04', '2027-01-08')),     # Jan 1 2027 is a holiday
+    ('january_barometer', 2027, ('2027-01-04', '2027-01-29')),
+    ('best_six_months', 2026, ('2026-11-02', '2027-04-30')),
+    ('worst_six_months', 2027, ('2027-05-03', '2027-10-29')),
+    ('september', 2027, ('2027-09-01', '2027-09-30')),
+    ('thanksgiving', 2026, ('2026-11-25', '2026-11-27')),        # Thanksgiving Nov 26 2026
+    ('thanksgiving', 2027, ('2027-11-24', '2027-11-26')),        # Thanksgiving Nov 25 2027
+])
+def test_new_period_next_seasons_on_the_projected_nyse_calendar(period_id, year, expected):
+    assert np_.resolve_window(np_.PERIODS[period_id], year, PROJECTED) == expected
+
+
+@pytest.mark.unit
+def test_first_five_days_counts_five_sessions_and_thanksgiving_two():
+    for year in range(2015, 2029):
+        for period_id, length in (('first_five_days', 5), ('thanksgiving', 2)):
+            entry, exit_ = np_.resolve_window(np_.PERIODS[period_id], year, PROJECTED)
+            assert len([d for d in PROJECTED if entry <= d <= exit_]) == length, (period_id, year)
+        entry, exit_ = np_.resolve_window(np_.PERIODS['thanksgiving'], year, PROJECTED)
+        assert datetime.date.fromisoformat(entry).weekday() == 2      # Wednesday
+        assert datetime.date.fromisoformat(exit_).weekday() == 4      # Friday
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize('period_id, month', [
+    ('santa_claus_rally', 12), ('first_five_days', 12), ('january_barometer', 12),
+    ('best_six_months', 10), ('worst_six_months', 4), ('september', 8), ('thanksgiving', 11),
+])
+def test_lead_in_month_is_the_month_of_the_base_close(period_id, month):
+    assert np_.lead_in_month(np_.PERIODS[period_id]) == month
+
+
+@pytest.mark.unit
+def test_new_alias_lookup():
+    for text, period_id in (('sell in may', 'worst_six_months'),
+                            ('Halloween Indicator', 'best_six_months'),
+                            ('as january goes', 'january_barometer'),
+                            ('first 5 days', 'first_five_days'),
+                            ('september effect', 'september'),
+                            ('thanksgiving trade', 'thanksgiving')):
+        assert np_.find_period_by_alias(text)['id'] == period_id
+
+
+@pytest.mark.unit
+def test_lead_in_helpers():
+    dates = ['2024-07-30', '2024-07-31', '2024-08-01', '2024-08-30']
+    assert np_.lead_in_window(dates, 3) == (1, 3)                # July's last close -> Aug 30
+    assert np_.lead_in_window(dates, 1) is None                  # no close before July
+    assert np_.lead_in_matches(-0.1, 'down') and not np_.lead_in_matches(-0.1, 'up')
+    assert np_.lead_in_matches(0.1, 'up') and not np_.lead_in_matches(0.1, 'down')
+    # Flat (exactly 0) and missing match neither side.
+    assert not np_.lead_in_matches(0.0, 'up') and not np_.lead_in_matches(0.0, 'down')
+    assert not np_.lead_in_matches(None, 'down')
+
+
+# Hand-computed lead-in fixture: every close is 100 except each September season's base
+# (August's last close) and exit (September's last close). July's last close is 100, so the
+# lead-in = base - 100 (in percent). Down years: base 98; up years: base 102; 2020: flat.
+_DOWN = {2017: 99.96, 2019: 96.04, 2022: 98.0, 2025: 100.94}   # +2%, -2%, 0%, +3%
+_UP = (2018, 2021, 2023, 2024, 2026)                            # exit = base: 0%
+
+
+@pytest.fixture
+def lead_in_route(route, monkeypatch):
+    api = route[0]
+    dates = np_.projected_trading_days('2010-01-04', '2026-12-04')
+    closes = {d: 100.0 for d in dates}
+    for year in range(2017, 2027):
+        aug = [d for d in dates if d.startswith(f'{year}-08')][-1]
+        sep = [d for d in dates if d.startswith(f'{year}-09')][-1]
+        if year in _DOWN:
+            closes[aug], closes[sep] = 98.0, _DOWN[year]
+        elif year in _UP:
+            closes[aug] = closes[sep] = 102.0
+        # 2020: base stays 100 (flat lead-in), exit 100.
+    values = [closes[d] for d in dates]
+    frame = pd.DataFrame({'date': dates, 'open': values, 'high': values, 'low': values,
+                          'close': values, 'volume': 1000, 'adj_factor': 1.0})
+    monkeypatch.setattr(api, 'get_symbol_csv', lambda *a: frame.copy())
+    return api
+
+
+SEPT_PATH = '/NamedPeriod/5/september/SPX/10'
+
+
+@pytest.mark.unit
+def test_lead_in_down_keeps_only_down_seasons_and_restates_the_stats(lead_in_route):
+    api = lead_in_route
+    response, body = _get(api, SEPT_PATH, _token(api), lead_in='down',
+                          comparison_direction='long')
+    assert response.status_code == 200
+    completed = [row for row in body['NamedPeriod'] if row['completed']]
+    assert [row['year'] for row in completed] == [2017, 2019, 2022, 2025]
+    assert all(row['lead_in_return'] == -2.0 for row in completed)
+    assert [row['pct'].split(',')[0] for row in completed] == ['2.0', '-2.0', '0.0', '3.0']
+    assert completed[0]['lead_in_start'] == '2017-07-31'
+    assert completed[0]['lead_in_end'] == completed[0]['base_date'] == '2017-08-31'
+    stats = body['stats']
+    assert (stats['Num Winners'], stats['Num Losers'], stats['Avg Profit - All']) == \
+        ('3', '1', '0.75%')
+    assert body['condition'] == {'lead_in': 'down', 'month': 8, 'month_name': 'August',
+                                 'matched': 4, 'of_total': 10}
+    assert body['request']['lead_in'] == 'down'
+    # The trend averages the matched seasons only.
+    assert sorted(body['trend']['years']) == ['2017', '2019', '2022', '2025']
+    paths = list(body['trend']['years'].values())
+    days = min(len(path) for path in paths)
+    assert body['trend']['days'] == days
+    assert body['trend']['average'] == [
+        round(statistics.mean(path[k] for path in paths), 4) for k in range(days)]
+    # The upcoming season's placeholder stays (its lead-in is not known yet).
+    assert body['NamedPeriod'][-1]['year'] == 2027 and body['NamedPeriod'][-1]['pct'] == '0,0,0'
+
+
+@pytest.mark.unit
+def test_lead_in_up_and_flat_lead_in(lead_in_route):
+    api = lead_in_route
+    _, body = _get(api, SEPT_PATH, _token(api), lead_in='up')
+    completed = [row for row in body['NamedPeriod'] if row['completed']]
+    assert [row['year'] for row in completed] == list(_UP)
+    assert body['condition']['matched'] == 5 and body['condition']['of_total'] == 10
+    # 2020's flat lead-in is in neither condition.
+    _, body = _get(api, SEPT_PATH, _token(api))
+    rows = {row['year']: row for row in body['NamedPeriod'] if row['completed']}
+    assert rows[2020]['lead_in_return'] == 0.0
+    assert len(rows) == 10
+
+
+@pytest.mark.unit
+def test_without_lead_in_nothing_changes_but_the_row_fields(lead_in_route):
+    api = lead_in_route
+    _, body = _get(api, SEPT_PATH, _token(api))
+    assert 'condition' not in body and 'lead_in' not in body['request']
+    completed = [row for row in body['NamedPeriod'] if row['completed']]
+    assert [row['year'] for row in completed] == list(range(2017, 2027))
+    assert body['stats']['Num Winners'] == '9' and body['stats']['Num Losers'] == '1'
+    assert body['period']['lead_in_month'] == 8
+    # The conditioned answer is cached separately from the plain one.
+    _, down = _get(api, SEPT_PATH, _token(api), lead_in='down')
+    _, again = _get(api, SEPT_PATH, _token(api))
+    assert down['condition']['matched'] == 4 and 'condition' not in again
+    assert again['NamedPeriod'] == body['NamedPeriod']
+
+
+@pytest.mark.unit
+def test_invalid_lead_in_is_rejected(lead_in_route):
+    api = lead_in_route
+    response, body = _get(api, SEPT_PATH, _token(api), lead_in='sideways')
+    assert response.status_code == 400 and body['error'] == 'invalid lead_in'

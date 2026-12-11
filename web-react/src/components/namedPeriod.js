@@ -6,10 +6,14 @@
 // trend and this season's status. The viewer never computes a window itself: every date
 // shown here comes from the response.
 //
-// Link: /app/?np=<period_id>[&m=<market>&sym=<symbol>&years=<N | peK-N>]. The existing
-// 5-field ?o= link is unchanged and wins when both are present.
+// Link: /app/?np=<period_id>[&m=<market>&sym=<symbol>&years=<N | peK-N>][&lead_in=up|down].
+// The existing 5-field ?o= link is unchanged and wins when both are present.
 //
-// State shape (App.js): namedPeriod = { id } while the mode is on. Market, symbol, years
+// lead_in (phase 4): only the seasons whose lead-in month (the month that contains the
+// period's base close, e.g. December for the Santa Claus Rally) rose ('up') or fell
+// ('down'). The engine does the filtering and the statistics.
+//
+// State shape (App.js): namedPeriod = { id[, leadIn] } while the mode is on. Market, symbol, years
 // and PE filter are the viewer's ordinary state, so the normal controls drive the named
 // request too. enterNamedPeriod({ id, market, symbol, years }) is the one entry point
 // (links, back/forward, and Tara's set_view in phase 3).
@@ -18,7 +22,8 @@ import { phoneDateRange } from './patternSummary';
 
 export const NAMED_PERIOD_PARAM = 'np';
 // Every parameter the named link owns; leaving the mode removes all of them.
-export const NAMED_PERIOD_LINK_PARAMS = ['np', 'm', 'sym', 'years'];
+export const NAMED_PERIOD_LINK_PARAMS = ['np', 'm', 'sym', 'years', 'lead_in'];
+export const NAMED_LEAD_IN_VALUES = ['up', 'down'];
 // Used when the link names no market/symbol (the engine's own default for every v1 period).
 export const NAMED_PERIOD_DEFAULT_MARKET = '5';
 export const NAMED_PERIOD_DEFAULT_SYMBOL = 'SPX';
@@ -31,6 +36,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 const DAY_MS = 86400000;
 
 export const isNamedPeriodId = (value) => typeof value === 'string' && PERIOD_ID_RE.test(value);
+export const isNamedLeadIn = (value) => NAMED_LEAD_IN_VALUES.includes(value);
 
 // Parse before changing any viewer state. null = no (valid) named link. Optional fields
 // that are present but malformed make the whole link invalid, like the ?o= parser.
@@ -41,6 +47,7 @@ export function parseNamedPeriodLink(search, resources) {
   if (rawId === null) return null;
   const id = rawId.trim().toLowerCase();
   if (!isNamedPeriodId(id)) return null;
+  // leadIn is set only when the link carries lead_in (absent = every season).
   const link = { id, market: null, resource: null, symbol: null, years: null };
   const market = query.get('m');
   if (market !== null) {
@@ -60,17 +67,24 @@ export function parseNamedPeriodLink(search, resources) {
     if (!YEARS_RE.test(lower)) return null;
     link.years = lower;
   }
+  const leadIn = query.get('lead_in');
+  if (leadIn !== null) {
+    const lower = leadIn.trim().toLowerCase();
+    if (!isNamedLeadIn(lower)) return null;
+    link.leadIn = lower;
+  }
   return link;
 }
 
 // The query string (with leading "?") for a named view. `extra` keeps unrelated params
 // the viewer already preserves on its own links (e.g. view).
-export function namedPeriodLinkSearch({ id, market, symbol, years }, extra = {}) {
+export function namedPeriodLinkSearch({ id, market, symbol, years, leadIn }, extra = {}) {
   const params = new URLSearchParams();
   params.set(NAMED_PERIOD_PARAM, id);
   if (market !== undefined && market !== null && market !== '') params.set('m', String(market));
   if (symbol) params.set('sym', String(symbol).toUpperCase());
   if (years) params.set('years', String(years).toLowerCase());
+  if (isNamedLeadIn(leadIn)) params.set('lead_in', leadIn);
   Object.entries(extra || {}).forEach(([key, value]) => {
     if (value !== undefined && value !== null && value !== '') params.set(key, String(value));
   });
@@ -124,8 +138,9 @@ export function planEnterNamedPeriod(request, current = {}) {
     PEselected: current.PEselected || 'cons',
     trendChartStartDate: current.trendChartStartDate || '',
   } : null;
+  const leadIn = isNamedLeadIn(request.leadIn) ? request.leadIn : null;
   return {
-    namedPeriod: { id },
+    namedPeriod: leadIn ? { id, leadIn } : { id },
     view: { market, symbol, years: years ? years.years : null, pe: years ? years.pe : null },
     returnTo,
     keepReturnTo: Boolean(current.namedPeriod),
@@ -133,7 +148,8 @@ export function planEnterNamedPeriod(request, current = {}) {
 }
 
 // Tara's validated named-period view action (phase 3). `requested` is the normalized spec
-// { named_period, market, symbol[, years] }; years missing = the viewer's current years.
+// { named_period, market, symbol[, years][, lead_in] }; years missing = the viewer's
+// current years.
 //   target: the view the transaction waits for (taraViewKey's named form)
 //   enter:  the enterNamedPeriod request
 // null when the spec cannot be entered.
@@ -144,23 +160,30 @@ export function planTaraNamedPeriodAction(requested, current = {}) {
   if (!market || !SYMBOL_RE.test(symbol)) return null;
   const years = Number.isInteger(requested.years) ? requested.years : parseInt(current.seasonalYears, 10);
   if (!Number.isInteger(years) || years < 1 || years > 99) return null;
-  return {
-    // enterNamedPeriod with a plain year count selects consecutive years.
-    target: { named_period: requested.named_period, market, symbol, years, pe_cycle: 'cons' },
-    enter: { id: requested.named_period, market, symbol, years: String(years) },
-  };
+  const hasLeadIn = requested.lead_in !== undefined && requested.lead_in !== null;
+  if (hasLeadIn && !isNamedLeadIn(requested.lead_in)) return null;
+  const target = { named_period: requested.named_period, market, symbol, years, pe_cycle: 'cons' };
+  const enter = { id: requested.named_period, market, symbol, years: String(years) };
+  if (hasLeadIn) {
+    target.lead_in = requested.lead_in;
+    enter.leadIn = requested.lead_in;
+  }
+  // enterNamedPeriod with a plain year count selects consecutive years.
+  return { target, enter };
 }
 
 // The named view as the viewer has it now, in the shape taraViewKey reads. The /NamedPeriod
 // fetch reports with it, and App compares it with a pending Tara transaction.
-export function namedViewSnapshot({ id, market, symbol, seasonalYears, PEselected }) {
-  return {
+export function namedViewSnapshot({ id, market, symbol, seasonalYears, PEselected, leadIn }) {
+  const view = {
     named_period: String(id || ''),
     market: String(market ?? ''),
     symbol: String(symbol || '').toUpperCase(),
     years: parseInt(seasonalYears, 10),
     pe_cycle: PEselected || 'cons',
   };
+  if (isNamedLeadIn(leadIn)) view.lead_in = leadIn;
+  return view;
 }
 
 // What leaving named mode changes. restore=false (another pattern is being loaded)
@@ -276,7 +299,18 @@ export function namedResponseMatches(request, response) {
   if (!echo || typeof echo !== 'object') return false;
   return String(echo.period_id) === String(request.id)
     && String(echo.market) === String(request.market)
-    && String(echo.symbol || '').toUpperCase() === String(request.symbol || '').toUpperCase();
+    && String(echo.symbol || '').toUpperCase() === String(request.symbol || '').toUpperCase()
+    // The lead-in condition must be the one asked for (absent on both sides without one).
+    && (echo.lead_in || null) === (isNamedLeadIn(request.leadIn) ? request.leadIn : null);
+}
+
+// The banner line for a lead-in condition, from the engine's condition block:
+// "Only seasons when December was down: 6 of 20". '' without a valid condition.
+export function namedConditionText(condition) {
+  if (!condition || typeof condition !== 'object') return '';
+  if (!isNamedLeadIn(condition.lead_in) || !condition.month_name) return '';
+  if (!Number.isInteger(condition.matched) || !Number.isInteger(condition.of_total)) return '';
+  return `Only seasons when ${condition.month_name} was ${condition.lead_in}: ${condition.matched} of ${condition.of_total}`;
 }
 
 // The start date / days every "date range" surface should show (phone title summary,

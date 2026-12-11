@@ -37,6 +37,7 @@ from featured_patterns import (
     HUNDRED_YEAR_DISPLAY_DAYS,
     hundred_year_end_date,
     hundred_year_occurrence_start,
+    hundred_year_occurrence_status,
 )
 import named_periods
 
@@ -449,17 +450,20 @@ _VS_BOTTOM_SLIDES = {"trend_chart", "wave_stats", "ai_scores", "price_chart"}
 _VS_FIELDS = {
     "symbol", "market", "entry_date", "days_out", "years", "pe_cycle",
     "show_mfe", "show_mae", "show_tooltips", "bottom_slide", "published_list",
-    "named_period",
+    "named_period", "lead_in",
 }
 # A named period (TW-TASK-0043) is loaded only by Tara's deterministic named-period command,
 # never by the model's update_view tool: the tool keeps its original field list.
-_VS_MODEL_FIELDS = _VS_FIELDS - {"named_period"}
-_VS_NAMED_PERIOD_FIELDS = {"named_period", "market", "symbol", "years"}
+_VS_MODEL_FIELDS = _VS_FIELDS - {"named_period", "lead_in"}
+_VS_NAMED_PERIOD_FIELDS = {"named_period", "market", "symbol", "years", "lead_in"}
+_VS_LEAD_IN = {"up", "down"}
 _VS_NAMED_PERIOD_ID_RE = re.compile(r"^[a-z0-9_]{1,40}$")
 
 
 def _validate_named_period_spec(spec):
-    """A named-period view: {named_period, market, symbol[, years]} and nothing else."""
+    """A named-period view: {named_period, market, symbol[, years][, lead_in]} and nothing
+    else. lead_in ('up' / 'down', phase 4) keeps only the seasons whose lead-in month rose or
+    fell."""
 
     if set(spec) - _VS_NAMED_PERIOD_FIELDS or not {"named_period", "market", "symbol"} <= set(spec):
         return {}
@@ -479,6 +483,10 @@ def _validate_named_period_spec(spec):
         if not (isinstance(yr, int) and not isinstance(yr, bool) and 1 <= yr <= 99):
             return {}
         out["years"] = yr
+    if "lead_in" in spec:
+        if spec.get("lead_in") not in _VS_LEAD_IN:
+            return {}
+        out["lead_in"] = spec["lead_in"]
     return out
 
 
@@ -528,6 +536,8 @@ def _validate_view_spec(spec, current_view=None):
         return {}
     if "named_period" in spec:
         return _validate_named_period_spec(spec)
+    if "lead_in" in spec:
+        return {}   # a lead-in condition exists only on a named-period view
     out = {}
     if "symbol" in spec:
         sym = spec.get("symbol")
@@ -3450,6 +3460,11 @@ def _verified_chart_spec(payload, expected):
     return cleaned
 
 
+def _hy_date(value):
+    """'Sep 27, 2026' (the house short date with year)."""
+    return "%s %s, %s" % (value.strftime("%b"), value.day, value.year)
+
+
 def build_hundred_year_security_command(message, current_view, user_token, *, today=None):
     """Analyze any explicitly named security over the 100-Year Pattern dates and PE+2 cohort."""
 
@@ -3536,25 +3551,49 @@ def build_hundred_year_security_command(message, current_view, user_token, *, to
             row_end = hundred_year_end_date(datetime.date(year, 9, 27))
         except (TypeError, ValueError):
             continue
+        # A row the engine marks incomplete (data not through the cycle end yet) is not a
+        # completed observation, whatever today's date says.
+        if row.get("completed") is False:
+            continue
         if row_end <= current and (worst is None or value < worst[1]):
             worst = (year, value)
 
     symbol_html = html.escape(resolution["symbol"])
     name_html = html.escape(resolution.get("name") or resolution.get("label") or "")
-    end = hundred_year_end_date(datetime.date.fromisoformat(entry_date))
+    start = datetime.date.fromisoformat(entry_date)
+    end = hundred_year_end_date(start)
     avg = _stat_number(stats, "Avg Profit - All")
-    median = _stat_number(stats, "Median Profit")
     sharpe = _stat_number(stats, "Sharpe Ratio")
     worst_text = (
         " Worst completed observation: %s at %s." % (worst[0], _fmt_pct(worst[1]))
         if worst is not None else ""
     )
+    # Timing, as the plain 100-Year reply words it (hundred_year_occurrence_status): a
+    # running cycle is named with its dates; between cycles the pattern only happens in
+    # midterm years, and the past cycles load. Format A: no "median".
+    occurrence = hundred_year_occurrence_status(current)
+    if occurrence == "completed":
+        next_start = datetime.date(start.year + 4, start.month, start.day)
+        timing = (
+            "The 100-Year Pattern only happens in midterm years. The last cycle ended "
+            "%s, and the next one starts %s. I am loading the past cycles of %s "
+            "(Sep 27 through Jul 18 of the following year) on PE+2 using its actual "
+            "available history."
+        ) % (_hy_date(end), _hy_date(next_start), symbol_html)
+    else:
+        timing = ""
+        if occurrence == "active":
+            timing = "The %s cycle is running now. It started %s and ends %s. " % (
+                start.year, _hy_date(start), _hy_date(end))
+        timing += (
+            "I am loading %s from Sep 27, %s through Jul 18, %s on PE+2 using its "
+            "actual available history."
+        ) % (symbol_html, entry_date[:4], end.year)
     reply = (
         "<b>%s during the 100-Year Pattern dates</b><br>"
         "%s%s was profitable in %s of %s completed PE+2 observations. Average return: "
-        "%s; median: %s; Sharpe Ratio: %s.%s<br><br>"
-        "I am loading %s from Sep 27, %s through Jul 18, %s on PE+2 using its "
-        "actual available history. This applies the pattern's dates and presidential-cycle "
+        "%s; Sharpe Ratio: %s.%s<br><br>"
+        "%s This applies the pattern's dates and presidential-cycle "
         "position to %s; the named 100-Year Pattern in the book is the SPX study. "
         "Historical results are not forecasts."
     ) % (
@@ -3564,12 +3603,9 @@ def build_hundred_year_security_command(message, current_view, user_token, *, to
         winners,
         completed,
         _fmt_pct(avg),
-        _fmt_pct(median),
         ("%.2f" % sharpe if sharpe is not None else "unavailable"),
         worst_text,
-        symbol_html,
-        entry_date[:4],
-        end.year,
+        timing,
         symbol_html,
     )
     return {"reply": reply, "spec": spec}

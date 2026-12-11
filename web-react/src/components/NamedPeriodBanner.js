@@ -3,7 +3,7 @@
 // status come from the /NamedPeriod response (period block); nothing is computed here.
 import React from 'react';
 import { themeColors } from './Common';
-import { namedPeriodSourceText, namedPeriodStatusText } from './namedPeriod';
+import { namedConditionText, namedPeriodSourceText, namedPeriodStatusText } from './namedPeriod';
 
 const NamedPeriodBanner = ({ namedPeriod, namedPeriodData, UITheme, onExit, today }) => {
     if (!namedPeriod) return null;
@@ -12,6 +12,8 @@ const NamedPeriodBanner = ({ namedPeriod, namedPeriodData, UITheme, onExit, toda
     const name = (period && period.name) || 'Named period';
     const status = namedPeriodStatusText(period, today);
     const definition = namedPeriodSourceText(period);
+    // Lead-in condition (phase 4): "Only seasons when December was down: 6 of 20".
+    const condition = namedConditionText(namedPeriodData && namedPeriodData.condition);
     return (
         <div
             className="tw-named-period-banner"
@@ -34,6 +36,7 @@ const NamedPeriodBanner = ({ namedPeriod, namedPeriodData, UITheme, onExit, toda
                         </span>
                     )}
                 </div>
+                {condition && <div className="tw-named-period-banner__condition">{condition}</div>}
                 {definition && <div className="tw-named-period-banner__definition" title={definition}>{definition}</div>}
             </div>
             <button type="button" className="tw-named-period-banner__exit" onClick={onExit} aria-label={`Exit ${name}`}>

@@ -1269,6 +1269,9 @@ def _clean_observed_view(value):
     named_period = value.get('named_period')
     if isinstance(named_period, str) and re.fullmatch(r'[a-z0-9_]{1,40}', named_period):
         out['named_period'] = named_period
+    lead_in = value.get('lead_in')
+    if lead_in in {'up', 'down'}:
+        out['lead_in'] = lead_in
     bottom_slide = value.get('bottom_slide')
     if bottom_slide in {'trend_chart', 'wave_stats', 'ai_scores', 'price_chart'}:
         out['bottom_slide'] = bottom_slide
@@ -1281,7 +1284,7 @@ def _clean_signed_spec(value):
     allowed = {
         'symbol', 'market', 'entry_date', 'days_out', 'years', 'pe_cycle',
         'show_mfe', 'show_mae', 'show_tooltips', 'bottom_slide', 'published_list',
-        'named_period',
+        'named_period', 'lead_in',
     }
     if set(value) - allowed:
         return None
@@ -1291,11 +1294,14 @@ def _clean_signed_spec(value):
     if 'published_list' in cleaned and set(cleaned) != {'market', 'published_list'}:
         return None
     if 'named_period' in cleaned:
-        # A named-period view (TW-TASK-0043): the period, market, symbol and years only.
-        if (set(cleaned) - {'named_period', 'market', 'symbol', 'years'}
+        # A named-period view (TW-TASK-0043): the period, market, symbol, years and the
+        # optional lead-in condition only.
+        if (set(cleaned) - {'named_period', 'market', 'symbol', 'years', 'lead_in'}
                 or not {'market', 'symbol'} <= set(cleaned)):
             return None
         return cleaned
+    if 'lead_in' in cleaned:
+        return None
     has_entry = 'entry_date' in cleaned
     has_days = 'days_out' in cleaned
     if has_entry != has_days:

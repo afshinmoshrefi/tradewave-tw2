@@ -286,3 +286,68 @@ describe('planTaraNamedPeriodAction', () => {
       .forEach(change => expect(taraViewKey(namedViewSnapshot({ ...base, ...change }))).not.toBe(key));
   });
 });
+
+// ---------------------------------------------------------------------------------------
+// Lead-in condition (phase 4): &lead_in=up|down
+// ---------------------------------------------------------------------------------------
+describe('lead-in condition', () => {
+  const {
+    planTaraNamedPeriodAction, namedViewSnapshot, namedConditionText,
+  } = require('./namedPeriod');
+  const { taraViewKey } = require('./taraActionContract');
+
+  test('the link parses, writes and round-trips lead_in; a bad value invalidates the link', () => {
+    const link = parseNamedPeriodLink('?np=santa_claus_rally&m=5&sym=SPX&years=20&lead_in=Down', resources);
+    expect(link.leadIn).toBe('down');
+    const search = namedPeriodLinkSearch({ id: 'santa_claus_rally', market: '5', symbol: 'SPX', years: '20', leadIn: 'down' });
+    expect(search).toBe('?np=santa_claus_rally&m=5&sym=SPX&years=20&lead_in=down');
+    expect(parseNamedPeriodLink(search, resources).leadIn).toBe('down');
+    expect(parseNamedPeriodLink('?np=santa_claus_rally&lead_in=flat', resources)).toBeNull();
+    expect(parseNamedPeriodLink('?np=santa_claus_rally', resources).leadIn).toBeUndefined();
+    expect(namedPeriodLinkSearch({ id: 'santa_claus_rally', leadIn: 'sideways' })).toBe('?np=santa_claus_rally');
+    expect(searchWithoutNamedPeriod('?np=santa_claus_rally&lead_in=down&view=x')).toBe('?view=x');
+  });
+
+  test('entering keeps the condition in the named state only when valid', () => {
+    expect(planEnterNamedPeriod({ id: 'santa_claus_rally', leadIn: 'down' }, {}).namedPeriod)
+      .toEqual({ id: 'santa_claus_rally', leadIn: 'down' });
+    expect(planEnterNamedPeriod({ id: 'santa_claus_rally', leadIn: 'x' }, {}).namedPeriod)
+      .toEqual({ id: 'santa_claus_rally' });
+  });
+
+  test('a Tara lead_in action plans a conditioned target with its own key', () => {
+    const plan = planTaraNamedPeriodAction(
+      { named_period: 'santa_claus_rally', market: '5', symbol: 'SPX', years: 20, lead_in: 'down' }, {},
+    );
+    expect(plan.target.lead_in).toBe('down');
+    expect(plan.enter.leadIn).toBe('down');
+    expect(taraViewKey(plan.target)).toBe('np|santa_claus_rally|5|SPX|20|cons|down');
+    const planned = planEnterNamedPeriod(plan.enter, {});
+    const shown = namedViewSnapshot({
+      id: planned.namedPeriod.id, market: planned.view.market, symbol: planned.view.symbol,
+      seasonalYears: planned.view.years, PEselected: planned.view.pe, leadIn: planned.namedPeriod.leadIn,
+    });
+    expect(taraViewKey(shown)).toBe(taraViewKey(plan.target));
+    // The unconditioned view is a different view.
+    expect(taraViewKey({ ...shown, lead_in: undefined })).toBe('np|santa_claus_rally|5|SPX|20|cons');
+    expect(planTaraNamedPeriodAction(
+      { named_period: 'santa_claus_rally', market: '5', symbol: 'SPX', years: 20, lead_in: 'flat' }, {},
+    )).toBeNull();
+  });
+
+  test('the response echo must carry the same condition', () => {
+    const request = { id: 'santa_claus_rally', market: '5', symbol: 'SPX', leadIn: 'down' };
+    const echo = { period_id: 'santa_claus_rally', market: '5', symbol: 'SPX', years: 20 };
+    expect(namedResponseMatches(request, { request: { ...echo, lead_in: 'down' } })).toBe(true);
+    expect(namedResponseMatches(request, { request: echo })).toBe(false);
+    expect(namedResponseMatches({ ...request, leadIn: null }, { request: { ...echo, lead_in: 'down' } })).toBe(false);
+    expect(namedResponseMatches({ ...request, leadIn: null }, { request: echo })).toBe(true);
+  });
+
+  test('banner line comes from the engine condition block', () => {
+    expect(namedConditionText({ lead_in: 'down', month: 12, month_name: 'December', matched: 6, of_total: 20 }))
+      .toBe('Only seasons when December was down: 6 of 20');
+    expect(namedConditionText(null)).toBe('');
+    expect(namedConditionText({ lead_in: 'flat', month_name: 'December', matched: 1, of_total: 2 })).toBe('');
+  });
+});

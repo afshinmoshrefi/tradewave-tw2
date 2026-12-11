@@ -726,3 +726,18 @@ test('a signed named-period action merges and is confirmed by the named source a
   expect(taraRequestedSpecMatches(done.observed_view, merged.spec)).toBe(true);
   expect(taraRequestedSpecMatches({ ...target, named_period: 'other' }, merged.spec)).toBe(false);
 });
+
+test('a named-period spec may carry a lead-in condition (phase 4)', () => {
+  expect(normalizeTaraViewSpec({ ...namedSpec, lead_in: 'down' })).toEqual({
+    named_period: 'santa_claus_rally', market: '5', symbol: 'SPX', years: 12, lead_in: 'down',
+  });
+  expect(normalizeTaraViewSpec({ ...namedSpec, lead_in: 'flat' })).toEqual({});
+  // A lead-in exists only on a named-period view.
+  expect(normalizeTaraViewSpec({
+    symbol: 'MSFT', market: '2', entry_date: '2026-03-02', days_out: 20, lead_in: 'down',
+  })).toEqual({});
+  const target = { named_period: 'santa_claus_rally', market: '5', symbol: 'SPX', years: 12, pe_cycle: 'cons', lead_in: 'up' };
+  expect(taraViewKey(target)).toBe('np|santa_claus_rally|5|SPX|12|cons|up');
+  expect(taraRequestedSpecMatches(target, { lead_in: 'up', named_period: 'santa_claus_rally' })).toBe(true);
+  expect(taraRequestedSpecMatches({ ...target, lead_in: undefined }, { lead_in: 'up' })).toBe(false);
+});

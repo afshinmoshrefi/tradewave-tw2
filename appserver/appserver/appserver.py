@@ -4829,6 +4829,13 @@ def getNamedPeriod(resourceID, period_id, symbol, yrs):
     if _comparison_direction not in ('long', 'short'):
         _comparison_direction = ''
 
+    # Optional lead-in condition (phase 4): keep only the seasons whose lead-in (the last
+    # close of the month before the base date's month -> the base close) rose ('up') or
+    # fell ('down'). Absent = every season, exactly as before.
+    _lead_in = str(request.args.get('lead_in', '') or '').strip().lower()
+    if _lead_in and _lead_in not in named_periods.LEAD_IN_CHOICES:
+        return jsonify({**empty, 'error': 'invalid lead_in'}), 400
+
     _resolution = _analytics()
     _effective_request = {
         'market': str(resourceID),
@@ -4842,11 +4849,16 @@ def getNamedPeriod(resourceID, period_id, symbol, yrs):
     }
     if _comparison_direction:
         _effective_request['comparison_direction'] = _comparison_direction
+    if _lead_in:
+        _effective_request['lead_in'] = _lead_in
 
-    redis_key = (f'namedperiod_v2_{resourceID}_{symbol}_{spec["id"]}_{yrs}_'
+    # v3: rows carry the lead-in fields (phase 4).
+    redis_key = (f'namedperiod_v3_{resourceID}_{symbol}_{spec["id"]}_{yrs}_'
                  f'{request_today.isoformat()}')
     if _comparison_direction:
         redis_key += f'_comparison_{_comparison_direction}'
+    if _lead_in:
+        redis_key += f'_leadin_{_lead_in}'
     redis_key = _analytics_key(redis_key)
 
     token = request.args.get("token")
@@ -4914,6 +4926,12 @@ def getNamedPeriod(resourceID, period_id, symbol, yrs):
         if ib < 0:
             continue
         metrics = named_periods.window_metrics(dates_list, closes, highs, lows, ib, i1)
+        # Lead-in: the last close of the month before the base date's month -> the base
+        # close (same close-to-close math as the season's own return).
+        lead = named_periods.lead_in_window(dates_list, ib)
+        lead_full = None
+        if lead is not None:
+            lead_full = 100 * (closes[ib] - closes[lead[0]]) / closes[lead[0]]
         row = {
             'year': entry_year,
             'pct': str(metrics['p']) + ',' + str(metrics['ph']) + ',' + str(metrics['pl']),
@@ -4927,8 +4945,13 @@ def getNamedPeriod(resourceID, period_id, symbol, yrs):
             'low_date': metrics['low_date'],
             'base_date': dates_list[ib],
             'base_price': metrics['c0'],
+            'lead_in_return': (long_return_pct(closes[lead[0]], closes[ib])
+                               if lead is not None else None),
+            'lead_in_start': dates_list[lead[0]] if lead is not None else None,
+            'lead_in_end': dates_list[ib] if lead is not None else None,
         }
         records.append({'row': row, 'metrics': metrics, 'completed': completed,
+                        'lead_in_full': lead_full,
                         'path': named_periods.trend_paths(closes, ib, i1),
                         'window': (dates_list[ib], period_exit)})
 
@@ -4939,6 +4962,23 @@ def getNamedPeriod(resourceID, period_id, symbol, yrs):
         completed_records = completed_records[-years_count:] if years_count else []
     keep = {id(record) for record in completed_records}
     records = [record for record in records if id(record) in keep or not record['completed']]
+    condition = None
+    if _lead_in:
+        # Filter after the years selection: "N of the last M seasons". A flat lead-in
+        # (exactly 0) matches neither 'up' nor 'down'. An in-progress season stays only when
+        # its lead-in already matched; it is never counted.
+        of_total = len(completed_records)
+        records = [record for record in records
+                   if named_periods.lead_in_matches(record['lead_in_full'], _lead_in)]
+        completed_records = [record for record in records if record['completed']]
+        _lead_month = named_periods.lead_in_month(spec)
+        condition = {
+            'lead_in': _lead_in,
+            'month': _lead_month,
+            'month_name': named_periods.MONTH_NAMES[_lead_month - 1] if _lead_month else None,
+            'matched': len(completed_records),
+            'of_total': of_total,
+        }
     chartData = [record['row'] for record in records]
 
     # Upcoming-season placeholder, as ChartData4 adds for the current year.
@@ -4972,6 +5012,7 @@ def getNamedPeriod(resourceID, period_id, symbol, yrs):
         'id': spec['id'], 'name': spec['name'], 'source': spec['source'],
         'definition': spec['definition'], 'default_market': spec['market'],
         'default_symbol': spec['symbol'], 'entry_price': spec['entry_price'],
+        'lead_in_month': named_periods.lead_in_month(spec),
         **(occurrence or {}),
     }
 
@@ -5022,6 +5063,8 @@ def getNamedPeriod(resourceID, period_id, symbol, yrs):
         'period': period_info,
         'request': _effective_request,
     }
+    if condition is not None:
+        payload['condition'] = condition
     redis_client.set(redis_key, json.dumps(payload))
     redis_client.expire(redis_key, config.chart_data_expire_time)
     return jsonify(payload)

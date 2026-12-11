@@ -10,11 +10,13 @@ const VALID_BOTTOM_SLIDES = new Set(['trend_chart', 'wave_stats', 'ai_scores', '
 const VALID_FIELDS = new Set([
   'symbol', 'market', 'entry_date', 'days_out', 'years', 'pe_cycle',
   'show_mfe', 'show_mae', 'show_tooltips', 'bottom_slide', 'published_list',
-  'named_period',
+  'named_period', 'lead_in',
 ]);
-// A named-period view (TW-TASK-0043): { named_period, market, symbol[, years] } only.
+// A named-period view (TW-TASK-0043): { named_period, market, symbol[, years][, lead_in] }
+// only. lead_in ('up' / 'down', phase 4) keeps the seasons whose lead-in month rose / fell.
 const NAMED_PERIOD_ID_RE = /^[a-z0-9_]{1,40}$/;
-const NAMED_PERIOD_FIELDS = new Set(['named_period', 'market', 'symbol', 'years']);
+const NAMED_PERIOD_FIELDS = new Set(['named_period', 'market', 'symbol', 'years', 'lead_in']);
+const NAMED_LEAD_IN = new Set(['up', 'down']);
 
 const normalizeNamedPeriodSpec = (spec) => {
   if (Object.keys(spec).some(key => !NAMED_PERIOD_FIELDS.has(key))) return {};
@@ -29,6 +31,10 @@ const normalizeNamedPeriodSpec = (spec) => {
   if (Object.prototype.hasOwnProperty.call(spec, 'years')) {
     if (!Number.isInteger(spec.years) || spec.years < 1 || spec.years > 99) return {};
     out.years = spec.years;
+  }
+  if (Object.prototype.hasOwnProperty.call(spec, 'lead_in')) {
+    if (!NAMED_LEAD_IN.has(spec.lead_in)) return {};
+    out.lead_in = spec.lead_in;
   }
   return out;
 };
@@ -237,6 +243,8 @@ export const normalizeTaraViewSpec = (spec) => {
   if (!spec || typeof spec !== 'object' || Array.isArray(spec)) return {};
   if (Object.keys(spec).some(key => !VALID_FIELDS.has(key))) return {};
   if (Object.prototype.hasOwnProperty.call(spec, 'named_period')) return normalizeNamedPeriodSpec(spec);
+  // A lead-in condition exists only on a named-period view.
+  if (Object.prototype.hasOwnProperty.call(spec, 'lead_in')) return {};
   const out = {};
 
   if (Object.prototype.hasOwnProperty.call(spec, 'symbol')) {
@@ -435,16 +443,19 @@ export const mergeTaraViewActions = (actions, nowMs = Date.now()) => {
 export const taraViewKey = (view) => {
   const v = view || {};
   // A named-period view has no start date or days: its own key. Every other view keeps the
-  // original seven-field key byte for byte.
+  // original seven-field key byte for byte. A lead-in condition (phase 4) adds one field;
+  // the unconditioned named key is unchanged.
   if (v.named_period) {
-    return [
+    const key = [
       'np',
       String(v.named_period),
       String(v.market ?? ''),
       String(v.symbol ?? '').toUpperCase(),
       String(v.years ?? ''),
       String(v.pe_cycle ?? 'cons').toLowerCase(),
-    ].join('|');
+    ];
+    if (v.lead_in) key.push(String(v.lead_in));
+    return key.join('|');
   }
   return [
     String(v.market ?? ''),

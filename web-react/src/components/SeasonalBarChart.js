@@ -108,6 +108,8 @@ const SeasonalBarChart = (props) => {
   )
   // Named period mode (TW-TASK-0043): '' in the normal viewer.
   const namedId = props.namedPeriod && props.namedPeriod.id ? String(props.namedPeriod.id) : ''
+  // Optional lead-in condition (phase 4): 'up' / 'down', '' = every season.
+  const namedLeadIn = namedId && props.namedPeriod.leadIn ? String(props.namedPeriod.leadIn) : ''
   const currentViewKey = useMemo(() => taraViewKey({
     market: String(marketId ?? ''),
     symbol: String(props.symbol || '').toUpperCase(),
@@ -190,6 +192,7 @@ const SeasonalBarChart = (props) => {
     symbol: props.symbol,
     seasonalYears: props.seasonalYears,
     PEselected: props.PEselected,
+    leadIn: namedLeadIn,
   })
 
   const reportViewerLoad = (
@@ -1096,9 +1099,10 @@ const SeasonalBarChart = (props) => {
     })
     setPrimaryChartLoading(true)
 
-    const request = { id: namedId, market: String(marketId), symbol: String(props.symbol).toUpperCase() }
+    const request = { id: namedId, market: String(marketId), symbol: String(props.symbol).toUpperCase(), leadIn: namedLeadIn || null }
     let sy = props.seasonalYears; if (props.PEselected !== 'cons') sy = `${props.PEselected}-${props.seasonalYears}`
-    const url = `${appserverURL()}/NamedPeriod/${marketId}/${encodeURIComponent(namedId)}/${props.symbol}/${sy}?token=${token}`
+    const leadInParam = namedLeadIn ? `&lead_in=${encodeURIComponent(namedLeadIn)}` : ''
+    const url = `${appserverURL()}/NamedPeriod/${marketId}/${encodeURIComponent(namedId)}/${props.symbol}/${sy}?token=${token}${leadInParam}`
     const showDialog = (title, contentText) => {
       props.SetDialogType('info-box')
       props.SetDialogProp({ title, contentText, button1Text: '', button2Text: 'Close', coverDivColor: 'rgb(222,222,222,0)' })
@@ -1185,7 +1189,7 @@ const SeasonalBarChart = (props) => {
           setPrimaryChartLoading(false)
           // The header shows the season's dates even when this symbol has no usable rows.
           if (typeof props.SetNamedPeriodData === 'function') {
-            props.SetNamedPeriodData({ period: t.period || null, trend: t.trend || null, request: t.request || null })
+            props.SetNamedPeriodData({ period: t.period || null, trend: t.trend || null, request: t.request || null, condition: t.condition || null })
           }
           if (!isValidTaraPrimaryPayload(rows, t.stats)) {
             showDialog('Not Enough Data', `${props.symbol} has no completed ${t.period && t.period.name ? t.period.name : 'period'} windows for these years.`)
@@ -1217,7 +1221,7 @@ const SeasonalBarChart = (props) => {
       unregisterAbort()
       abortRequest()
     }
-  }, [namedId, props.refreshKey, props.taraLoadGeneration, marketId, props.symbol, props.seasonalYears, props.PEselected, token, taraRetry]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [namedId, namedLeadIn, props.refreshKey, props.taraLoadGeneration, marketId, props.symbol, props.seasonalYears, props.PEselected, token, taraRetry]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Pair the original snapshot with the exact successful ChartData4 response
   // for the range produced by the protected Reverse Date Range branch.

@@ -283,7 +283,8 @@ def test_existing_view_specs_validate_exactly_as_before():
 
 def test_model_update_view_cannot_send_named_period():
     assert "named_period" not in tara_gateway._VS_MODEL_FIELDS
-    assert tara_gateway._VS_MODEL_FIELDS | {"named_period"} == tara_gateway._VS_FIELDS
+    assert "lead_in" not in tara_gateway._VS_MODEL_FIELDS
+    assert tara_gateway._VS_MODEL_FIELDS | {"named_period", "lead_in"} == tara_gateway._VS_FIELDS
 
 
 def test_signed_and_observed_named_spec_cleaners():
@@ -377,3 +378,234 @@ def test_hundred_year_between_cycles(today, completed):
     assert "Next cycle The 100-Year Pattern only happens in midterm years." in plain
     assert "The last cycle ended Jul 18, 2027, and the next one starts Sep 27, 2030." in plain
     assert "running now" not in plain
+
+
+# ------------------------------------------------------------------------------------------
+# Phase 4: more Almanac periods, lead-in conditions, 100-Year Pattern on a security
+# ------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("message, period_id", [
+    ("first five days", "first_five_days"),
+    ("how did the first 5 days of january do", "first_five_days"),
+    ("first five days indicator", "first_five_days"),
+    ("january barometer", "january_barometer"),
+    ("as january goes", "january_barometer"),
+    ("best six months", "best_six_months"),
+    ("best 6 months on the dow", "best_six_months"),
+    ("the halloween indicator", "best_six_months"),
+    ("halloween effect", "best_six_months"),
+    ("november to april", "best_six_months"),
+    ("sell in may", "worst_six_months"),
+    ("should I sell in may and go away?", "worst_six_months"),
+    ("worst 6 months", "worst_six_months"),
+    ("may to october", "worst_six_months"),
+    ("september effect", "september"),
+    ("the september slump", "september"),
+    ("thanksgiving trade", "thanksgiving"),
+    ("thanksgiving rally", "thanksgiving"),
+    ("day before and after thanksgiving", "thanksgiving"),
+])
+def test_recognises_the_new_periods(message, period_id):
+    spec, _ = tnp.match_named_period(message)
+    assert spec is not None and spec["id"] == period_id
+
+
+@pytest.mark.parametrize("message", [
+    "what happened in september 2024",
+    "september",
+    "how did SPX do in september",
+    "halloween costume ideas",
+    "may stocks go up",
+    "thanksgiving recipes",
+    "best months to buy",
+    "january",
+    "first five minutes of trading",
+])
+def test_new_periods_do_not_hijack_plain_words(message, engine):
+    assert tnp.match_named_period(message) == (None, None)
+    assert tnp.build_named_period_command(message, {}, "tok") is None
+    assert engine["seen"] == []
+
+
+@pytest.mark.parametrize("message, expected", [
+    ("santa claus rally after a down december", ("down", 12)),
+    ("if December was down, how did the Santa Claus Rally do?", ("down", 12)),
+    ("when december is negative how did the santa rally do", ("down", 12)),
+    ("santa claus rally if december was up", ("up", 12)),
+    ("best six months when october was positive", ("up", 10)),
+    ("best six months after october was lower", ("down", 10)),
+    ("thanksgiving trade following a higher november", ("up", 11)),
+    ("santa claus rally if november was down", ("down", 11)),
+    ("santa claus rally if dec was down", ("down", 12)),
+])
+def test_lead_in_phrases(message, expected):
+    direction, month, _ = tnp.parse_lead_in(message)
+    assert (direction, month) == expected
+
+
+@pytest.mark.parametrize("message", [
+    "santa claus rally", "how did december do", "was december down", "down december",
+    "if the market was down",
+])
+def test_no_lead_in_phrase(message):
+    assert tnp.parse_lead_in(message) is None
+
+
+def _conditioned_payload(*, lead_in="down", matched=2, of_total=12):
+    payload = _engine_payload()
+    payload["NamedPeriod"] = [
+        {"year": 2018, "pct": "1.12,1.5,-0.4", "price": "1,2", "completed": True,
+         "entry_trade_date": "2018-12-24", "exit_trade_date": "2019-01-03",
+         "period_exit_date": "2019-01-03", "lead_in_return": -9.8},
+        {"year": 2024, "pct": "-0.53,0.4,-1.1", "price": "1,2", "completed": True,
+         "entry_trade_date": "2024-12-24", "exit_trade_date": "2025-01-03",
+         "period_exit_date": "2025-01-03", "lead_in_return": -0.97},
+    ][:matched]
+    payload["stats"] = {"Trade Dir": "long", "Num Winners": "1", "Num Losers": "1",
+                        "Avg Profit - All": "0.3%", "Median Profit": "0.3%"} if matched else {}
+    payload["condition"] = {"lead_in": lead_in, "month": 12, "month_name": "December",
+                            "matched": matched, "of_total": of_total}
+    payload["request"]["lead_in"] = lead_in
+    return payload
+
+
+def test_lead_in_condition_asks_the_engine_and_loads_the_conditioned_view(engine):
+    engine["state"]["payload"] = _conditioned_payload()
+    command = tnp.build_named_period_command(
+        "santa claus rally after a down december", {}, "tok", find_securities=_no_securities)
+    assert engine["seen"][0]["path"] == "/NamedPeriod/5/santa_claus_rally/SPX/20"
+    assert engine["seen"][0]["params"] == {"comparison_direction": "long", "lead_in": "down"}
+    assert command["spec"] == {"named_period": "santa_claus_rally", "market": "5",
+                               "symbol": "SPX", "years": 12, "lead_in": "down"}
+    parts = command["reply"].reply_parts
+    assert parts["facts"] == (
+        "In the 2 of 12 seasons when December was down before the Santa Claus Rally "
+        "(measured from November's last close to the close before it started), SPX rose in 1 "
+        "and fell in 1. The average move was +0.3%. Last matching season "
+        "(Dec 24, 2024 – Jan 3, 2025): -0.53%, after December's -0.97% lead-in."
+    )
+    assert parts["how"].endswith("Only the seasons when December was down are shown.")
+    assert "median" not in command["reply"].lower()
+
+
+def test_lead_in_condition_echo_must_match(engine):
+    payload = _conditioned_payload()
+    payload["request"].pop("lead_in")
+    engine["state"]["payload"] = payload
+    command = tnp.build_named_period_command(
+        "santa claus rally after a down december", {}, "tok", find_securities=_no_securities)
+    assert command["spec"] is None
+
+
+def test_lead_in_condition_with_no_matching_season(engine):
+    engine["state"]["payload"] = _conditioned_payload(lead_in="up", matched=0, of_total=12)
+    command = tnp.build_named_period_command(
+        "santa claus rally if december was up", {}, "tok", find_securities=_no_securities)
+    assert command["spec"] is None
+    assert command["reply"] == (
+        "December was not up before the Santa Claus Rally in any of the last 12 seasons for "
+        "SPX, so there is no result for that condition and I have not changed the chart.")
+
+
+def test_wrong_lead_in_month_names_the_right_one_and_answers_unconditioned(engine):
+    command = tnp.build_named_period_command(
+        "santa claus rally if november was down", {}, "tok", find_securities=_no_securities)
+    assert engine["seen"][0]["params"] == {"comparison_direction": "long"}
+    assert "lead_in" not in command["spec"]
+    parts = command["reply"].reply_parts
+    assert parts["facts"].startswith(
+        "For the Santa Claus Rally, the lead-in month is December. SPX rose in 7 of the last "
+        "12 seasons and fell in 5.")
+
+
+def test_condition_words_are_not_sent_to_the_security_finder(engine):
+    calls = []
+
+    def finder(text, token, view):
+        calls.append(text)
+        return []
+
+    engine["state"]["payload"] = _conditioned_payload()
+    tnp.build_named_period_command("santa claus rally after a down december", {}, "tok",
+                                   find_securities=finder)
+    assert calls == []        # nothing but the period and the condition was asked
+
+
+def test_september_is_named_without_an_article(engine):
+    payload = _engine_payload(entry="2027-09-01", exit_="2027-09-30", today="2026-12-11",
+                              year=2027)
+    payload["request"]["period_id"] = "september"
+    engine["state"]["payload"] = payload
+    command = tnp.build_named_period_command("september effect", {}, "tok",
+                                             find_securities=_no_securities)
+    assert command["reply"].reply_parts["lead"].startswith("September starts in 264 days")
+
+
+def test_lead_in_view_spec_validation_and_cleaners():
+    spec = {"named_period": "santa_claus_rally", "market": "5", "symbol": "SPX", "years": 12,
+            "lead_in": "down"}
+    assert tara_gateway._validate_view_spec(spec) == spec
+    assert tara_gateway._validate_view_spec({**spec, "lead_in": "flat"}) == {}
+    # A lead-in exists only on a named-period view.
+    assert tara_gateway._validate_view_spec(
+        {"symbol": "MSFT", "market": "2", "entry_date": "2026-03-02", "days_out": 20,
+         "lead_in": "down"}) == {}
+    assert chatbot._clean_signed_spec(spec) == spec
+    assert chatbot._clean_signed_spec({**spec, "lead_in": "flat"}) is None
+    assert chatbot._clean_signed_spec(
+        {"symbol": "MSFT", "market": "2", "entry_date": "2026-03-02", "days_out": 20,
+         "lead_in": "down"}) is None
+    assert chatbot._clean_observed_view(spec)["lead_in"] == "down"
+
+
+# 100-Year Pattern on a named security (build_hundred_year_security_command).
+@pytest.fixture
+def nvda_chart(monkeypatch):
+    monkeypatch.setattr(tara_gateway, "_resolve_question_symbol", lambda *a, **k: {
+        "status": "ok", "symbol": "NVDA", "market": "11", "label": "", "name": "NVIDIA"})
+    monkeypatch.setattr(tara_gateway, "_symbol_metadata_dates", lambda *a, **k: (
+        datetime.date(1999, 1, 22), datetime.date(2030, 1, 1)))
+    seen = {}
+
+    def fake_chart(market, symbol, entry_date, days_out, years_value, token, *, direction):
+        seen.update(entry_date=entry_date, years_value=years_value)
+        count = int(years_value.split("-")[1])
+        return 200, {
+            "request": {"market": market, "symbol": symbol, "entry_date": entry_date,
+                        "days_out": days_out, "years": count, "pe_cycle": "pe2"},
+            "stats": {"Num Winners": "6", "Num Losers": "1", "Avg Profit - All": "48.2%",
+                      "Median Profit": "40.1%", "Sharpe Ratio": "1.12"},
+            "ChartData4": [{"year": 2002, "pct": "-20.5,5,-30", "price": "1,2"}],
+        }
+
+    monkeypatch.setattr(tara_gateway, "_chart_data4", fake_chart)
+    return seen
+
+
+def _nvda(today):
+    command = tara_gateway.build_hundred_year_security_command(
+        "100 year pattern on NVDA", {}, "tok", today=today)
+    return command, _plain(command["reply"])
+
+
+def test_hundred_year_security_while_the_cycle_runs(nvda_chart):
+    for today in (datetime.date(2026, 12, 10), datetime.date(2027, 3, 1)):
+        command, plain = _nvda(today)
+        assert command["spec"] == {"market": "11", "symbol": "NVDA", "entry_date": "2026-09-27",
+                                   "days_out": 295, "years": 6, "pe_cycle": "pe2"}
+        assert nvda_chart["years_value"] == "pe2-6"
+        assert ("The 2026 cycle is running now. It started Sep 27, 2026 and ends Jul 18, "
+                "2027. I am loading NVDA from Sep 27, 2026 through Jul 18, 2027 on PE+2") in plain
+        assert "NVIDIA (NVDA) was profitable in 6 of 7 completed PE+2 observations." in plain
+        assert "median" not in plain.lower()
+
+
+def test_hundred_year_security_between_cycles_loads_the_past_cycles(nvda_chart):
+    command, plain = _nvda(datetime.date(2027, 9, 1))
+    # The 2026 cycle is now completed and counted.
+    assert command["spec"] == {"market": "11", "symbol": "NVDA", "entry_date": "2026-09-27",
+                               "days_out": 295, "years": 7, "pe_cycle": "pe2"}
+    assert nvda_chart["years_value"] == "pe2-7"
+    assert ("The 100-Year Pattern only happens in midterm years. The last cycle ended "
+            "Jul 18, 2027, and the next one starts Sep 27, 2030. I am loading the past cycles "
+            "of NVDA (Sep 27 through Jul 18 of the following year) on PE+2") in plain
+    assert "running now" not in plain and "through Jul 18, 2027 on PE+2" not in plain

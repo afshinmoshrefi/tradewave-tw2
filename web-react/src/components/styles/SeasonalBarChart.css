@@ -753,6 +753,14 @@ html.tw-phone .second-layer-parent > .second-layer-ask {
 .tw-named-period-banner[data-theme='dark'] .tw-named-period-banner__status.is-active {
     color: #4ade80;
 }
+/* Lead-in condition line (phase 4): "Only seasons when December was down: 6 of 20". */
+.tw-named-period-banner__condition {
+    font-weight: 700;
+    color: #b45309;
+}
+.tw-named-period-banner[data-theme='dark'] .tw-named-period-banner__condition {
+    color: #fbbf24;
+}
 .tw-named-period-banner__definition {
     opacity: 0.85;
     white-space: nowrap;
