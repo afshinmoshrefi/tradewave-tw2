@@ -97,3 +97,17 @@ test('AI sort detection accepts a column or a complete sort state', () => {
   expect(opportunitySortUsesAI({ column: 'sharpe_ratio', direction: 'd' })).toBe(false)
   expect(opportunitySortUsesAI(null)).toBe(false)
 })
+
+test('the Sort by box shows short labels; the arrow matches the table header', () => {
+  const options = buildOpportunitySortOptions({ hasAI: true, mlEnabled: true, showSR2: true })
+  const byValue = Object.fromEntries(options.map(option => [option.value, option]))
+  expect(byValue['sharpe_ratio:d'].shortLabel).toBe('Sharpe Ratio ▲')
+  expect(byValue['sharpe_ratio:a'].shortLabel).toBe('Sharpe Ratio ▼')
+  expect(byValue['symbol:a'].shortLabel).toBe('Ticker A-Z')
+  expect(byValue['lOrS:d'].shortLabel).toBe('Direction Short')
+  expect(byValue['date:d'].shortLabel).toBe('Start Date ▲')
+  // The full words stay available as the option tooltip and accessible label.
+  expect(byValue['sharpe_ratio:d'].label).toBe('Sharpe Ratio: Highest first')
+  // No short label is longer than the old shortest full label.
+  for (const option of options) expect(option.shortLabel.length).toBeLessThanOrEqual(16)
+})

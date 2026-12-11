@@ -244,11 +244,6 @@ const GenericLineChart = (props) => {
     }
 
     const phoneLegendFont = browserW < 350 ? '11.5px' : '13px';
-    var legendFontSize = '0.75em';
-    var squareFontSize = '1.3em';
-    if (rdd.isMacOs) {
-        legendFontSize = '0.65em';
-    }
 
     //------------------------------------------------------------------------------------------
     return (
@@ -303,25 +298,32 @@ const GenericLineChart = (props) => {
                         }
                     </>}
                 </div>
-                : <div className="cumulative-linechart-title" style={titleDivStyle}>
-
-                    {!rdd.isMobile && rdd.isMacOs
-                        && <span style={{ fontSize: legendFontSize, fontWeight: 'bold' }}>Cumulative Return &nbsp;</span>
-                    }
-
-                    {!rdd.isMobile && !rdd.isMacOs
-                        && <span style={{ fontSize: legendFontSize, fontWeight: 'bold' }}>{props.chartTitle} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span>
-                    }
-
-
-                    <span style={{ fontWeight: 'bold', fontSize: legendFontSize }}>{props.symbol}</span>
-                    <span style={{ fontSize: squareFontSize }}>&#9632;</span>
-
-                    &nbsp; &nbsp;
-
-                    <span style={{ color: 'rgb(170,0,0', fontWeight: 'bold', fontSize: legendFontSize }}>S&P 500</span>
-                    <span style={{ color: 'rgb(170,0,0)', fontSize: squareFontSize }}>&#9632;</span>
-
+                : <div className="cumulative-linechart-title" style={{ height: titleHeight, display: 'flex', flexDirection: 'column' }}>
+                    {/* Same header as the Pattern Stats and Pattern Details tables beside it
+                        (owner 2026-12-11): the stats-bar color, bold centered title. The table
+                        title row is 1 of 9 equal rows, so the bar takes 1/9 of the panel. */}
+                    <div className="cumulative-linechart-heading" style={{
+                        flex: '0 0 55.56%', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        backgroundColor: tc.statsBarBg, color: tc.text, fontWeight: 'bold', fontSize: '1vw',
+                        border: '1px solid ' + tc.border, borderBottom: 0, boxSizing: 'border-box',
+                    }}>
+                        {props.chartTitle || 'Cumulative Return'}
+                    </div>
+                    <div className="cumulative-linechart-legend" style={{
+                        flex: '1 1 auto', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '14px',
+                        backgroundColor: UIcolors(props.loggedinUser, props.UITheme)['background_cumulative'],
+                        borderLeft: '1px solid ' + tc.border, borderRight: '1px solid ' + tc.border,
+                        fontSize: '0.75vw', fontWeight: 'bold', whiteSpace: 'nowrap', overflow: 'hidden',
+                    }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', color: tc.text }}>
+                            <span aria-hidden="true" style={{ width: '9px', height: '9px', borderRadius: '2px', backgroundColor: tc.lineColor, flex: 'none' }} />
+                            {props.symbol}
+                        </span>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', color: tc.compareLineColor }}>
+                            <span aria-hidden="true" style={{ width: '9px', height: '9px', borderRadius: '2px', backgroundColor: tc.compareLineColor, flex: 'none' }} />
+                            S&P 500
+                        </span>
+                    </div>
                 </div>}
 
 

@@ -10,6 +10,7 @@ export const DEFAULT_OPPORTUNITY_SORT = Object.freeze({
 export const OPPORTUNITY_SORT_FIELDS = Object.freeze([
   Object.freeze({
     column: 'sharpe_ratio',
+    shortLabel: 'Sharpe Ratio',
     label: 'Sharpe Ratio',
     ascendingLabel: 'Lowest first',
     descendingLabel: 'Highest first',
@@ -17,13 +18,17 @@ export const OPPORTUNITY_SORT_FIELDS = Object.freeze([
   }),
   Object.freeze({
     column: 'symbol',
+    shortLabel: 'Ticker',
     label: 'Ticker',
     ascendingLabel: 'A to Z',
     descendingLabel: 'Z to A',
+    ascendingMark: 'A-Z',
+    descendingMark: 'Z-A',
     preferredDirection: 'a',
   }),
   Object.freeze({
     column: 'date',
+    shortLabel: 'Start Date',
     label: 'Start Date',
     ascendingLabel: 'Earliest first',
     descendingLabel: 'Latest first',
@@ -31,6 +36,7 @@ export const OPPORTUNITY_SORT_FIELDS = Object.freeze([
   }),
   Object.freeze({
     column: 'daysOut',
+    shortLabel: 'Days',
     label: 'Pattern Length',
     ascendingLabel: 'Shortest first',
     descendingLabel: 'Longest first',
@@ -38,13 +44,17 @@ export const OPPORTUNITY_SORT_FIELDS = Object.freeze([
   }),
   Object.freeze({
     column: 'lOrS',
+    shortLabel: 'Direction',
     label: 'Direction',
     ascendingLabel: 'Long first',
     descendingLabel: 'Short first',
+    ascendingMark: 'Long',
+    descendingMark: 'Short',
     preferredDirection: 'a',
   }),
   Object.freeze({
     column: 'avg_profit',
+    shortLabel: 'Avg Profit',
     label: 'Average Profit',
     ascendingLabel: 'Lowest first',
     descendingLabel: 'Highest first',
@@ -52,6 +62,7 @@ export const OPPORTUNITY_SORT_FIELDS = Object.freeze([
   }),
   Object.freeze({
     column: 'avg_profit2',
+    shortLabel: 'TW Average',
     label: 'TradeWave Average',
     ascendingLabel: 'Lowest first',
     descendingLabel: 'Highest first',
@@ -60,6 +71,7 @@ export const OPPORTUNITY_SORT_FIELDS = Object.freeze([
   }),
   Object.freeze({
     column: 'sharpe_ratio2',
+    shortLabel: 'TW Ratio',
     label: 'TradeWave Ratio',
     ascendingLabel: 'Lowest first',
     descendingLabel: 'Highest first',
@@ -68,6 +80,7 @@ export const OPPORTUNITY_SORT_FIELDS = Object.freeze([
   }),
   Object.freeze({
     column: 'TL',
+    shortLabel: 'Trend Long',
     label: 'Trend Long',
     ascendingLabel: 'Lowest first',
     descendingLabel: 'Highest first',
@@ -75,6 +88,7 @@ export const OPPORTUNITY_SORT_FIELDS = Object.freeze([
   }),
   Object.freeze({
     column: 'price',
+    shortLabel: 'Price',
     label: 'Price',
     ascendingLabel: 'Lowest first',
     descendingLabel: 'Highest first',
@@ -82,6 +96,7 @@ export const OPPORTUNITY_SORT_FIELDS = Object.freeze([
   }),
   Object.freeze({
     column: 'ml_score',
+    shortLabel: 'AI Score',
     label: 'AI Score',
     ascendingLabel: 'Lowest first',
     descendingLabel: 'Highest first',
@@ -90,6 +105,7 @@ export const OPPORTUNITY_SORT_FIELDS = Object.freeze([
   }),
   Object.freeze({
     column: 'win_prob',
+    shortLabel: 'AI Win%',
     label: 'AI Win%',
     ascendingLabel: 'Lowest first',
     descendingLabel: 'Highest first',
@@ -98,6 +114,7 @@ export const OPPORTUNITY_SORT_FIELDS = Object.freeze([
   }),
   Object.freeze({
     column: 'pred_return',
+    shortLabel: 'Pred. Return',
     label: 'Predicted Ending Return',
     ascendingLabel: 'Lowest first',
     descendingLabel: 'Highest first',
@@ -106,6 +123,7 @@ export const OPPORTUNITY_SORT_FIELDS = Object.freeze([
   }),
   Object.freeze({
     column: 'pred_mfe',
+    shortLabel: 'Est. Best Move',
     label: 'Estimated Best Move',
     ascendingLabel: 'Lowest first',
     descendingLabel: 'Highest first',
@@ -144,6 +162,15 @@ export const selectOpportunitySortFields = ({
   })
 }
 
+// The Sort by box shows a short label so the control row stays narrow (owner
+// 2026-12-11). The arrow matches the table header: up = highest/latest/longest first.
+export const opportunitySortShortLabel = (field, direction) => {
+  const mark = direction === 'a'
+    ? (field.ascendingMark || '\u25BC')
+    : (field.descendingMark || '\u25B2')
+  return `${field.shortLabel || field.label} ${mark}`
+}
+
 export const buildOpportunitySortOptions = availability => (
   selectOpportunitySortFields(availability).flatMap(field => {
     const directions = field.preferredDirection === 'a' ? ['a', 'd'] : ['d', 'a']
@@ -154,6 +181,7 @@ export const buildOpportunitySortOptions = availability => (
       fieldLabel: field.label,
       directionLabel: direction === 'a' ? field.ascendingLabel : field.descendingLabel,
       label: `${field.label}: ${direction === 'a' ? field.ascendingLabel : field.descendingLabel}`,
+      shortLabel: opportunitySortShortLabel(field, direction),
       isAI: Boolean(field.requiresAI),
     }))
   })

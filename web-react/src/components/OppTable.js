@@ -2314,7 +2314,7 @@ const OppTable = (props) => {
               }}
             >
               {opportunitySortOptions.map(option => (
-                <option key={option.value} value={option.value}>{option.label}</option>
+                <option key={option.value} value={option.value} title={option.label}>{option.shortLabel}</option>
               ))}
             </select>
           </label>
