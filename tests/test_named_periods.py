@@ -172,8 +172,12 @@ def test_average_path_stops_at_the_shortest_year():
     average = np_.average_path(paths)
     assert len(average) == min(lengths.values())
     assert average[1] == pytest.approx(statistics.mean(p[1] for p in paths))
+    # Normal trend chart scale (owner 2026-12-11): the window's low is 0, its high 100.
     assert np_.trend_paths([100.0, 101.0, 99.0, 103.0], 1, 3) == \
-        pytest.approx([0.0, 100 * (99 - 101) / 101, 100 * (103 - 101) / 101])
+        pytest.approx([50.0, 0.0, 100.0])
+    assert np_.trend_paths([100.0, 90.0, 80.0, 70.0], 0, 3) == pytest.approx(
+        [100.0, 200 / 3, 100 / 3, 0.0])                  # a falling season stays >= 0
+    assert np_.trend_paths([5.0, 5.0, 5.0], 0, 2) == [0.0, 0.0, 0.0]
 
 
 # --------------------------------------------------------------------------------------------
@@ -379,11 +383,16 @@ def test_strategist_gets_rows_stats_trend_and_period(route):
     # Day 0 (prior close) + 7 window days = 8 points per year.
     assert body['trend']['base'] == 'prior_close'
     assert body['trend']['days'] == 8 and len(body['trend']['average']) == 8
-    assert all(len(path) == 8 and path[0] == 0.0 for path in body['trend']['years'].values())
+    # Normal trend chart scale: every value 0..100, each season touches 0 and 100.
+    assert all(len(path) == 8 and min(path) == 0.0 and max(path) == 100.0
+               for path in body['trend']['years'].values())
+    assert all(0.0 <= value <= 100.0 for value in body['trend']['average'])
     assert len(body['trend']['years']) == 10
     i0 = dates.index('2025-12-24')
+    window = close[i0 - 1:i0 + 7]          # prior close + the 7 window days
+    low, high = min(window), max(window)
     assert body['trend']['years']['2025'][1] == \
-        round(100 * (close[i0] - close[i0 - 1]) / close[i0 - 1], 4)
+        round(100 * (close[i0] - low) / (high - low), 4)
     assert body['period']['entry_price'] == 'prior_close'
     period = body['period']
     assert (period['id'], period['status'], period['entry'], period['exit']) == \
@@ -699,3 +708,20 @@ def test_invalid_lead_in_is_rejected(lead_in_route):
     api = lead_in_route
     response, body = _get(api, SEPT_PATH, _token(api), lead_in='sideways')
     assert response.status_code == 400 and body['error'] == 'invalid lead_in'
+
+
+def test_calendar_periods_match_the_viewer_table():
+    """The viewer's CALENDAR_NAMED_PERIODS (namedPeriod.js) and the engine's `calendar`
+    field must name the same periods and dates (owner 2026-12-11)."""
+    import pathlib, re as _re
+    source = (pathlib.Path(__file__).resolve().parents[1]
+              / "web-react/src/components/namedPeriod.js").read_text()
+    block = source[source.index("export const CALENDAR_NAMED_PERIODS"):]
+    block = block[:block.index("};")]
+    viewer = {pid: (a, b) for pid, a, b in
+              _re.findall(r"(\w+): \['(\d\d-\d\d)', '(\d\d-\d\d)'\]", block)}
+    engine = {pid: tuple("%02d-%02d" % md for md in spec["calendar"])
+              for pid, spec in np_.PERIODS.items() if spec["calendar"]}
+    assert viewer == engine
+    assert set(engine) == {"january_barometer", "best_six_months", "worst_six_months",
+                           "september"}

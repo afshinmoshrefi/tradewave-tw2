@@ -561,14 +561,71 @@ def test_condition_words_are_not_sent_to_the_security_finder(engine):
     assert calls == []        # nothing but the period and the condition was asked
 
 
-def test_september_is_named_without_an_article(engine):
+def _window_payload(market, entry, days_out, symbol, years):
+    rows = [{"year": 2020 + k, "pct": "%s,2.0,-1.0" % (1.0 if k % 2 else -0.5),
+             "price": "1,2", "completed": True} for k in range(int(years))]
+    return {
+        "ChartData4": rows,
+        "stats": {"Num Winners": str(sum(1 for r in rows if not r["pct"].startswith("-"))),
+                  "Num Losers": str(sum(1 for r in rows if r["pct"].startswith("-"))),
+                  "Percent Profitable": "50%", "Avg Profit - All": "0.25%",
+                  "Median Profit": "0.2%", "Avg Profit": "1.0%", "Avg Loss": "-0.5%",
+                  "Sharpe Ratio": "0.4", "Trade Dir": "long"},
+        "request": {"market": market, "symbol": symbol, "entry_date": entry,
+                    "days_out": str(days_out), "years": str(years), "pe_cycle": "cons"},
+    }
+
+
+@pytest.mark.parametrize("message,period_id,entry,days_out,symbol", [
+    ("september effect", "september", "2026-09-01", 30, "SPX"),
+    ("sell in may and go away", "worst_six_months", "2026-05-01", 184, "DJI"),
+    ("best six months", "best_six_months", "2026-11-01", 181, "DJI"),
+    # TradeWave has no January 1 entry: the study starts January 2 and keeps the end date.
+    ("january barometer", "january_barometer", "2026-01-02", 30, "SPX"),
+])
+def test_calendar_period_loads_an_ordinary_date_range(monkeypatch, message, period_id, entry,
+                                                      days_out, symbol):
+    """Owner 2026-12-11: a calendar period is an ordinary date range, not named mode, so
+    leaving it does not remove the dates and the trend chart is the normal one."""
+    import tara_research
+    seen = []
+
+    def fake_loopback(path, token, **kwargs):
+        seen.append(path)
+        parts = path.split("/")
+        assert parts[1] == "ChartData4"
+        return 200, _window_payload(parts[2], parts[3], int(parts[5]) + 1, parts[4],
+                                    int(parts[6]))
+
+    monkeypatch.setattr(tara_gateway, "_loopback_json", fake_loopback)
+    monkeypatch.setattr(tara_gateway, "_market_today", lambda: datetime.date(2026, 12, 11))
+    monkeypatch.setattr(tara_gateway, "_symbol_max_available_years", lambda *a, **k: 40)
+    monkeypatch.setattr(tara_research, "_plan", lambda token, market: {"years_cap": None})
+    assert tnp.match_named_period(message)[0]["id"] == period_id
+    command = tnp.build_named_period_command(message, {}, "tok",
+                                             find_securities=_no_securities)
+    assert seen and all(path.startswith("/ChartData4/5/%s/%s/%d/" % (entry, symbol, days_out - 1))
+                        for path in seen)
+    spec = command["spec"]
+    assert "named_period" not in spec
+    assert spec["entry_date"] == entry and spec["days_out"] == days_out
+    assert spec["symbol"] == symbol and spec["market"] == "5"
+    assert tara_gateway._validate_view_spec(spec) == spec
+
+
+def test_calendar_period_with_a_lead_in_keeps_named_mode(engine):
+    """A lead-in condition filters the seasons, which only named mode can show."""
     payload = _engine_payload(entry="2027-09-01", exit_="2027-09-30", today="2026-12-11",
                               year=2027)
-    payload["request"]["period_id"] = "september"
+    payload["request"].update({"period_id": "september", "lead_in": "down"})
+    payload["condition"] = {"lead_in": "down", "matched": 2, "of_total": 3, "month": 8,
+                            "month_name": "August"}
     engine["state"]["payload"] = payload
-    command = tnp.build_named_period_command("september effect", {}, "tok",
+    command = tnp.build_named_period_command("september effect after a down august", {}, "tok",
                                              find_securities=_no_securities)
-    assert command["reply"].reply_parts["lead"].startswith("September starts in 264 days")
+    assert engine["seen"][0]["path"].startswith("/NamedPeriod/5/september/")
+    assert command["spec"]["named_period"] == "september"
+    assert command["spec"]["lead_in"] == "down"
 
 
 def test_lead_in_view_spec_validation_and_cleaners():

@@ -4999,8 +4999,9 @@ def getNamedPeriod(resourceID, period_id, symbol, yrs):
 
     completed_paths = [record['path'] for record in completed_records]
     average = named_periods.average_path(completed_paths)
-    # 'prior_close': every path starts with day 0 = 0.0 at the prior close, then one value per
-    # window trading day. 'entry_close': day 1 = 0.0 at the entry close.
+    # 'prior_close': every path starts with day 0 at the prior close, then one value per
+    # window trading day. 'entry_close': day 1 is the entry close. Values are 0..100, the
+    # normal trend chart's scale (named_periods.trend_paths).
     trend = {
         'base': spec['entry_price'],
         'days': len(average),

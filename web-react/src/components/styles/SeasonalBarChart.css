@@ -771,7 +771,12 @@ html.tw-phone .second-layer-parent > .second-layer-ask {
     flex: 0 0 auto;
     border: 1px solid var(--np-border, rgba(55, 80, 125, 0.5));
     border-radius: 5px;
-    padding: 4px 12px;
+    /* Owner 2026-12-11: an X icon instead of the word Exit. */
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    width: 30px;
     min-height: 30px;
     color: var(--np-text, #17325f);
     background: var(--np-button-bg, white);
@@ -786,7 +791,7 @@ html.tw-phone .second-layer-parent > .second-layer-ask {
         gap: 8px;
     }
     .tw-named-period-banner__name { font-size: 13px; }
-    .tw-named-period-banner__exit { min-height: 36px; padding: 4px 10px; }
+    .tw-named-period-banner__exit { min-height: 36px; width: 36px; padding: 0; }
 }
 
 /* Owner 2026-12-11: the MFE and MAE checkboxes sat about 7px lower than the select boxes.

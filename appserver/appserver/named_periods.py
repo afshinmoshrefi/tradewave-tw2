@@ -66,7 +66,7 @@ ENTRY_PRICES = ('entry_close', 'prior_close')
 
 
 def period(id, name, *, aliases, source, definition, start, end, market='5', symbol='SPX',
-           entry_price='entry_close', match_name=True, article='the'):
+           entry_price='entry_close', match_name=True, article='the', calendar=None):
     """entry_price: 'entry_close' measures from the close of the window's first trading day
     (ChartData4's convention); 'prior_close' from the close of the trading day before it
     (Stock Trader's Almanac convention), so the first day's move counts.
@@ -75,13 +75,24 @@ def period(id, name, *, aliases, source, definition, start, end, market='5', sym
     its aliases. False for a name that is an ordinary word ("September"), so a plain
     "what happened in september 2024" is not read as the named period.
     article: how Tara's sentences name it ('the' -> "the Santa Claus Rally"; '' ->
-    "September")."""
+    "September").
+    calendar: ((month, day), (month, day)) for a period that always covers the same calendar
+    dates. Owner 2026-12-11: such a period is an ordinary TradeWave date range, so the
+    viewer and Tara load it as one (no named mode) unless a lead-in condition is asked.
+    None = a moving period (its dates follow the trading calendar each year). The viewer
+    keeps the same table in web-react/src/components/namedPeriod.js CALENDAR_NAMED_PERIODS."""
     if entry_price not in ENTRY_PRICES:
         raise ValueError(f'entry_price must be one of {ENTRY_PRICES}')
+    if calendar is not None:
+        calendar = tuple(tuple(md) for md in calendar)
+        if len(calendar) != 2 or any(len(md) != 2 for md in calendar):
+            raise ValueError('calendar must be ((month, day), (month, day))')
+        for month, day in calendar:
+            datetime.date(2001, month, day)   # raises on an impossible date
     return {'id': id, 'name': name, 'aliases': [a.lower() for a in aliases],
             'source': source, 'definition': definition, 'market': market,
             'symbol': symbol, 'start': start, 'end': end, 'entry_price': entry_price,
-            'match_name': bool(match_name), 'article': article}
+            'match_name': bool(match_name), 'article': article, 'calendar': calendar}
 
 
 ALMANAC = "Yale and Jeffrey Hirsch, Stock Trader's Almanac"
@@ -123,6 +134,7 @@ PERIODS = {
                     "January goes, so goes the year."),
         start=anchor('nth_trading_day', 1, n=1),
         end=anchor('last_trading_day', 1),
+        calendar=((1, 1), (1, 31)),
         entry_price='prior_close',
     ),
     'best_six_months': period(
@@ -135,6 +147,7 @@ PERIODS = {
         start=anchor('nth_trading_day', 11, n=1),
         end=anchor('last_trading_day', 4, year='next'),
         market='5', symbol='DJI',
+        calendar=((11, 1), (4, 30)),
         entry_price='prior_close',
     ),
     'worst_six_months': period(
@@ -147,6 +160,7 @@ PERIODS = {
         start=anchor('nth_trading_day', 5, n=1),
         end=anchor('last_trading_day', 10),
         market='5', symbol='DJI',
+        calendar=((5, 1), (10, 31)),
         entry_price='prior_close',
     ),
     'september': period(
@@ -157,6 +171,7 @@ PERIODS = {
                     "historically the weakest month."),
         start=anchor('nth_trading_day', 9, n=1),
         end=anchor('last_trading_day', 9),
+        calendar=((9, 1), (9, 30)),
         entry_price='prior_close',
         # "September" alone is an ordinary month name: only the aliases name the period.
         match_name=False, article='',
@@ -565,9 +580,16 @@ def mean_calendar_days(windows):
 # Trend paths (years lined up at trading day 1)
 # --------------------------------------------------------------------------------------
 def trend_paths(closes, i0, i1):
-    """Percent move from the base close (row i0) for each row i0..i1 (first value 0.0)."""
-    c0 = closes[i0]
-    return [100 * (closes[k] - c0) / c0 for k in range(i0, i1 + 1)]
+    """Rows i0..i1 (the base close through the exit) on the normal trend chart's scale.
+
+    Owner 2026-12-11: every TradeWave trend chart reads 0..100 and never below 0. Like
+    get_consolidated_seasonal_chart2, each season is rescaled against its own low (0) and
+    high (100); here the range is the season's own window. A flat window is all 0.0."""
+    window = closes[i0:i1 + 1]
+    low, high = min(window), max(window)
+    if high == low:
+        return [0.0 for _ in window]
+    return [100 * (close - low) / (high - low) for close in window]
 
 
 def average_path(paths):

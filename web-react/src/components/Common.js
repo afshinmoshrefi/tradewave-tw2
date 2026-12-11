@@ -1,5 +1,6 @@
 import jwt_decode from 'jwt-decode';
 import { cleanTrendZoom, loadTrendZoom } from './trendZoom';
+import { NAMED_PERIOD_PRESETS } from './namedPeriod';
 
 export const showChatbotIcon = true;
 export const debug           = false; // TW2: off so window.current_user_level / window.ltk drive the live values
@@ -556,6 +557,11 @@ export const monthsAndQtrs = [
   { id: 22, value: "Year to Date", label: "Year to Date", range: ['01-01', '00-00'] },
   { id: 23, value: "Today to Year End", label: "Today to Year End", range: ['01-01', '12-31'] },
   { id: 24, value: "Buy & Hold", label: "Buy & Hold", range: ['01-01', '01-01'], menu: false },
+  // Seasonal periods (owner 2026-12-11). The handler sends them to the named-period entry
+  // point (namedPeriod.js NAMED_PERIOD_PRESETS); they have no range of their own here.
+  { id: 25, value: "Seasonal periods", label: "Seasonal periods", range: ['', ''], type: 'SEP' },
+  ...NAMED_PERIOD_PRESETS.map((preset, index) => (
+    { id: 26 + index, value: preset.label, label: preset.label, range: ['', ''], namedPeriod: preset.id })),
   // { id: 21, value: "Buy & Hold", label: "Buy & Hold", range: ['12-31', '12-31'] },
 
 

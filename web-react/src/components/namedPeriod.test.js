@@ -351,3 +351,39 @@ describe('lead-in condition', () => {
     expect(namedConditionText({ lead_in: 'flat', month_name: 'December', matched: 1, of_total: 2 })).toBe('');
   });
 });
+
+// Owner 2026-12-11: calendar periods are ordinary date ranges; moving periods keep named mode.
+describe('calendar named periods', () => {
+  const np = require('./namedPeriod');
+  const { monthsAndQtrsMenu } = require('./Common');
+
+  test('only the four fixed-date periods are calendar periods', () => {
+    expect(Object.keys(np.CALENDAR_NAMED_PERIODS).sort()).toEqual(
+      ['best_six_months', 'january_barometer', 'september', 'worst_six_months']);
+    expect(np.isCalendarNamedPeriod('worst_six_months')).toBe(true);
+    expect(np.isCalendarNamedPeriod('santa_claus_rally')).toBe(false);
+    expect(np.isCalendarNamedPeriod('thanksgiving')).toBe(false);
+    expect(np.isCalendarNamedPeriod('first_five_days')).toBe(false);
+  });
+
+  test('window is the preset-style range in the given year', () => {
+    expect(np.calendarPeriodWindow('worst_six_months', '2026-12-11')).toEqual({ startDate: '2026-05-01', daysOut: 184 });
+    expect(np.calendarPeriodWindow('best_six_months', '2026-12-11')).toEqual({ startDate: '2026-11-01', daysOut: 181 });
+    expect(np.calendarPeriodWindow('best_six_months', '2027-06-01')).toEqual({ startDate: '2027-11-01', daysOut: 182 }); // 2028 is a leap year
+    expect(np.calendarPeriodWindow('september', '2026-01-05')).toEqual({ startDate: '2026-09-01', daysOut: 30 });
+    expect(np.calendarPeriodWindow('january_barometer', '2026-12-11')).toEqual({ startDate: '2026-01-01', daysOut: 31 });
+    expect(np.calendarPeriodWindow('santa_claus_rally', '2026-12-11')).toBeNull();
+  });
+
+  test('Presets menu lists every period under a disabled Seasonal periods heading', () => {
+    const labels = monthsAndQtrsMenu.map((o) => o.label);
+    const head = labels.indexOf('Seasonal periods');
+    expect(head).toBeGreaterThan(0);
+    expect(monthsAndQtrsMenu[head].type).toBe('SEP');
+    expect(labels.slice(head + 1)).toEqual(np.NAMED_PERIOD_PRESETS.map((p) => p.label));
+    monthsAndQtrsMenu.slice(head + 1).forEach((o, i) => {
+      expect(o.namedPeriod).toBe(np.NAMED_PERIOD_PRESETS[i].id);
+    });
+    expect(new Set(monthsAndQtrsMenu.map((o) => o.id)).size).toBe(monthsAndQtrsMenu.length);
+  });
+});

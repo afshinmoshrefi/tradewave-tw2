@@ -243,6 +243,31 @@ def _condition_facts(spec, symbol, condition, rows, stats):
     return facts
 
 
+def calendar_window(spec, today):
+    """(start, end) of a calendar period in today's year, the year the viewer's Presets
+    use. A window that wraps the year end (Best Six Months) ends the next year."""
+    (start_month, start_day), (end_month, end_day) = spec["calendar"]
+    start = datetime.date(today.year, start_month, start_day)
+    end_year = today.year + (1 if (end_month, end_day) < (start_month, start_day) else 0)
+    return start, datetime.date(end_year, end_month, end_day)
+
+
+def _calendar_command(spec, market, symbol, text, current_view, user_token, security):
+    from tara_research import build_window_study_command
+
+    if security is None:
+        security = {"symbol": symbol, "market": str(market), "name": ""}
+    start, end = calendar_window(spec, tg._market_today())
+    result = build_window_study_command(
+        text, current_view, user_token, securities=[security],
+        period=(start, end, spec["name"]))
+    if result is None:
+        return _engine_error(None, {}, spec, market, symbol)
+    actions = result.get("actions") or []
+    view = actions[0].get("spec") if actions and isinstance(actions[0], dict) else None
+    return {"reply": result["reply"], "spec": view or None}
+
+
 def build_named_period_command(message, current_view, user_token, *, find_securities=None):
     """Reply + validated view spec for a named-period question, or None when none is named."""
 
@@ -269,6 +294,7 @@ def build_named_period_command(message, current_view, user_token, *, find_securi
     years = _requested_years(rest) or DEFAULT_YEARS
 
     market, symbol = spec["market"], spec["symbol"]
+    security = None
     if rest:
         if find_securities is None:
             from tara_research import _find_securities as find_securities
@@ -277,7 +303,15 @@ def build_named_period_command(message, current_view, user_token, *, find_securi
             if item.get("error"):
                 return _boundary(tg._resolution_boundary(item["error"]))
         if securities:
+            security = securities[0]
             market, symbol = str(securities[0]["market"]), str(securities[0]["symbol"]).upper()
+
+    # A calendar period ("sell in May") is an ordinary date range (owner 2026-12-11): the
+    # same study and Wave Viewer view as "SPX May 1 to October 31", not named mode. Only a
+    # lead-in condition needs named mode, because it filters the seasons.
+    if spec.get("calendar") and not lead_in:
+        return _calendar_command(spec, market, symbol, text, current_view, user_token,
+                                 security)
 
     # Long direction: "Num Winners" = years up, "Avg Profit - All" = the average move.
     params = {"comparison_direction": "long"}

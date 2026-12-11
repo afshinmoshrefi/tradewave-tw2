@@ -117,6 +117,45 @@ export function yearsSpec(seasonalYears, PEselected) {
   return PEselected && PEselected !== 'cons' ? `${PEselected}-${safe}` : safe;
 }
 
+// Calendar periods (owner 2026-12-11): they cover the same calendar dates every year, so
+// they are an ordinary TradeWave date range, loaded without named mode (no banner, and
+// leaving them does not remove the dates). Only a lead-in condition keeps named mode,
+// because it filters the seasons. Same table as appserver named_periods.py `calendar`.
+export const CALENDAR_NAMED_PERIODS = {
+  january_barometer: ['01-01', '01-31'],
+  best_six_months: ['11-01', '04-30'],
+  worst_six_months: ['05-01', '10-31'],
+  september: ['09-01', '09-30'],
+};
+
+export const isCalendarNamedPeriod = (id) =>
+  Object.prototype.hasOwnProperty.call(CALENDAR_NAMED_PERIODS, String(id || '').toLowerCase());
+
+// { startDate, daysOut } of a calendar period in `todayIso`'s year (the year the Presets
+// menu uses). A window that wraps the year end ends the next year. null = not calendar.
+export function calendarPeriodWindow(id, todayIso) {
+  const range = CALENDAR_NAMED_PERIODS[String(id || '').toLowerCase()];
+  const year = parseInt(String(todayIso || '').slice(0, 4), 10);
+  if (!range || !Number.isInteger(year)) return null;
+  const startDate = `${year}-${range[0]}`;
+  const endYear = range[1] < range[0] ? year + 1 : year;
+  const end = Date.UTC(endYear, Number(range[1].slice(0, 2)) - 1, Number(range[1].slice(3)));
+  const start = Date.UTC(year, Number(range[0].slice(0, 2)) - 1, Number(range[0].slice(3)));
+  return { startDate, daysOut: Math.round((end - start) / DAY_MS) + 1 };
+}
+
+// The "Seasonal periods" group of the Presets menu (owner 2026-12-11). A moving period
+// opens named mode; a calendar period sets the start date and days.
+export const NAMED_PERIOD_PRESETS = [
+  { id: 'santa_claus_rally', label: 'Santa Claus Rally' },
+  { id: 'thanksgiving', label: 'Thanksgiving Trade' },
+  { id: 'first_five_days', label: 'First Five Days' },
+  { id: 'january_barometer', label: 'January Barometer' },
+  { id: 'best_six_months', label: 'Best Six Months' },
+  { id: 'worst_six_months', label: 'Sell in May' },
+  { id: 'september', label: 'September Effect' },
+];
+
 // What entering named mode changes. `current` is the viewer as it is now.
 //   view:     the market/symbol/years the named request uses (years null = keep the
 //             viewer's own default for that market)

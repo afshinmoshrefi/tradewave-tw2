@@ -40,7 +40,7 @@ test('draws one average line labelled Day 0 .. Day 7 by trading day', () => {
   expect(data.labels).toEqual(['Day 0', 'Day 1', 'Day 2', 'Day 3', 'Day 4', 'Day 5', 'Day 6', 'Day 7']);
   expect(data.datasets).toHaveLength(1);
   expect(data.datasets[0].data).toEqual(namedPeriodData.trend.average);
-  expect(screen.getByText('Santa Claus Rally: average move by trading day')).toBeInTheDocument();
+  expect(screen.getByText('Santa Claus Rally: trend by trading day')).toBeInTheDocument();
 });
 
 test('the trend slot swaps charts only in named mode', () => {

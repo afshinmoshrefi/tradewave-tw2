@@ -1,6 +1,7 @@
 // Named-period header (TW-TASK-0043): name, one-line definition with its source, this
 // season's dates and status, and Exit back to the normal viewer. Every date and the
 // status come from the /NamedPeriod response (period block); nothing is computed here.
+import { BsX } from 'react-icons/bs';
 import React from 'react';
 import { themeColors } from './Common';
 import { namedConditionText, namedPeriodSourceText, namedPeriodStatusText } from './namedPeriod';
@@ -39,8 +40,8 @@ const NamedPeriodBanner = ({ namedPeriod, namedPeriodData, UITheme, onExit, toda
                 {condition && <div className="tw-named-period-banner__condition">{condition}</div>}
                 {definition && <div className="tw-named-period-banner__definition" title={definition}>{definition}</div>}
             </div>
-            <button type="button" className="tw-named-period-banner__exit" onClick={onExit} aria-label={`Exit ${name}`}>
-                Exit
+            <button type="button" className="tw-named-period-banner__exit" onClick={onExit} aria-label={`Exit ${name}`} title={`Exit ${name}`}>
+                <BsX size={20} aria-hidden="true" />
             </button>
         </div>
     );

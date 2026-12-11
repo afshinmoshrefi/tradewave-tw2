@@ -1831,12 +1831,15 @@ _STUDY_VERB_RE = re.compile(
 
 
 def build_window_study_command(message, current_view, user_token, *, today=None,
-                               years_cap=None, securities=None):
+                               years_cap=None, securities=None, period=None):
+    """``period`` = (start, end, label) given by the caller (a calendar named period such
+    as "sell in May"); the message then needs no study verb or dates of its own."""
     text = str(message or "").strip()
-    if not user_token or not _STUDY_VERB_RE.search(text):
+    if not user_token or (period is None and not _STUDY_VERB_RE.search(text)):
         return None
     current = today or tg._market_today()
-    period = _parse_period(text, current)
+    if period is None:
+        period = _parse_period(text, current)
     if period is None:
         return None
     securities = securities if securities is not None else _find_securities(

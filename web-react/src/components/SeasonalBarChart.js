@@ -2459,6 +2459,17 @@ const SeasonalBarChart = (props) => {
 
       // Report capture is optional. It must never gate or change the
       // longstanding Reverse Date Range action below.
+      // Seasonal periods group (owner 2026-12-11): every one goes through the one named-period
+      // entry point, on the loaded market and symbol. A moving period (Santa Claus Rally)
+      // opens named mode; a calendar period (Sell in May) loads as an ordinary date range.
+      const namedPreset = monthsAndQtrs.find((option) => option.namedPeriod && option.label === event.target.value)
+      if (namedPreset) {
+        if (typeof props.enterNamedPeriod === 'function') {
+          props.enterNamedPeriod({ id: namedPreset.namedPeriod, market: String(marketId), symbol: props.symbol })
+        }
+        return
+      }
+
       if (event.target.value === 'Reverse Date Range') beginProtectedReverseReport()
 
       props.SetMonthsAndQtrs(event.target.value)

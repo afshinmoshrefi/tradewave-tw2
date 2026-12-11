@@ -1,4 +1,5 @@
-// Named-period trend chart (TW-TASK-0043): the engine's average move by TRADING day.
+// Named-period trend chart (TW-TASK-0043): the engine's average trend (0..100, the normal
+// trend chart scale) by TRADING day.
 //
 // Separate from SeasonalChart on purpose: SeasonalChart is a 365-day, date-labelled
 // average with a draggable window, and every one of its controls is date based. A named
@@ -15,10 +16,6 @@ import SeasonalChart from './SeasonalChart';
 import { namedTrendSeries } from './namedPeriod';
 import './styles/SeasonalChart.css';
 
-const formatPct = (value) => {
-    const rounded = Number.parseFloat(Number(value).toFixed(2));
-    return `${rounded > 0 ? '+' : ''}${rounded}%`;
-};
 
 export const NamedPeriodTrendChart = (props) => {
     const { rdd, browserH, browserW, infoTextSize, loggedinUser } = useContext(UserContext);
@@ -48,8 +45,12 @@ export const NamedPeriodTrendChart = (props) => {
         maintainAspectRatio: false,
         responsive: true,
         scales: {
+            // Owner 2026-12-11: the normal trend chart scale. Each season is 0 at its low and
+            // 100 at its high (named_periods.trend_paths); like SeasonalChart, no y values.
             y: {
-                ticks: { color: tc.tickColor, callback: (value) => `${value}%` },
+                display: false,
+                min: 0,
+                max: 100,
                 grid: { color: props.UITheme === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)' },
             },
             x: {
@@ -63,15 +64,15 @@ export const NamedPeriodTrendChart = (props) => {
                 displayColors: false,
                 callbacks: {
                     title: (items) => (items && items[0] ? items[0].label : ''),
-                    label: (ctx) => `Average move: ${formatPct(ctx.raw)}`,
+                    label: (ctx) => `Trend: ${Math.round(Number(ctx.raw))}`,
                 },
             },
         },
     };
 
     const title = period
-        ? `${period.name}: average move by trading day`
-        : 'Average move by trading day';
+        ? `${period.name}: trend by trading day`
+        : 'Trend by trading day';
     const subtitle = period && series.values.length > 0
         ? `${props.symbol || ''}${yearCount ? `, ${yearCount} years lined up at the start` : ''}`
         : '';

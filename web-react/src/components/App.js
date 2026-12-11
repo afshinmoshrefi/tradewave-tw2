@@ -13,7 +13,7 @@ import { parseViewerPatternLink, linkedPatternDirection, linkedPatternShare } fr
 import {
   NAMED_PERIOD_PARAM, parseNamedPeriodLink, namedPeriodLinkSearch, searchWithoutNamedPeriod,
   planEnterNamedPeriod, planExitNamedPeriod, yearsSpec,
-  planTaraNamedPeriodAction, namedViewSnapshot,
+  planTaraNamedPeriodAction, namedViewSnapshot, isCalendarNamedPeriod, calendarPeriodWindow,
 } from './namedPeriod'
 import { monthsOptionsList, DarkBGColor, LightBGColor } from './Common'
 import * as rdd from 'react-device-detect';
@@ -1150,6 +1150,43 @@ const App = () => {
     if (!plan) return false;
     const marketName = resourceObj[plan.view.market];
     if (!marketName) return false;
+    // A calendar period ("sell in May") is an ordinary date range (owner 2026-12-11): no
+    // named mode, no banner, and nothing disappears when the user moves on. A lead-in
+    // condition still needs named mode because it filters the seasons.
+    if (isCalendarNamedPeriod(plan.namedPeriod.id) && !plan.namedPeriod.leadIn) {
+      const range = calendarPeriodWindow(plan.namedPeriod.id, getAnalyticsTodayDate());
+      if (!range) return false;
+      if (namedPeriod) exitNamedPeriod({ restore: false });
+      ReactDOM.unstable_batchedUpdates(() => {
+        if (marketName !== selectedSecurity) {
+          switchMarket(marketName);
+          setCookie('selectedSecurity', marketName, 300);
+        }
+        if (plan.view.symbol !== symbol) {
+          companyReqRef.current += 1;
+          SetCompany('');
+          SetLastPrice(['', 0]);
+        }
+        SetSymbol(plan.view.symbol);
+        if (plan.view.years) {
+          SetSeasonalYears(plan.view.years);
+          SetPEselected(plan.view.pe);
+        }
+        SetLinkedPattern(null);
+        SetRowIndexClicked(-1);
+        SetMonthsAndQtrs('Months & Qtrs');
+        SetJanDecDateRange(false);
+        // Same rule as the Presets menu: an unchanged start date is not set again, or
+        // the trend chart blanks.
+        if (range.startDate !== startDate) {
+          SetTrendChartStartDate(incrementDate(range.startDate, -trend_chart_left_gap_days));
+          SetStartDate(range.startDate);
+          SetConsolidatedSeasonalData([]);
+        }
+        SetDaysOut(range.daysOut);
+      });
+      return true;
+    }
     ReactDOM.unstable_batchedUpdates(() => {
       if (!plan.keepReturnTo) namedPeriodReturnRef.current = plan.returnTo;
       namedPeriodAnchorRef.current = { startDate, daysOut: String(daysOut), analyticsYear };
