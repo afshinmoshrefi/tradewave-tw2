@@ -4091,6 +4091,7 @@ const SeasonalBarChart = (props) => {
         rows={props.seasonalBarChartData}
         stats={props.tradeDetailData}
         benchmarkReturn={props.compareSecurityTradeDetailData?.['Cumulative Return']}
+        named={namedId ? (props.namedPeriodData || {}) : null}
       />}
 
       {showStudy && <StudyDialog

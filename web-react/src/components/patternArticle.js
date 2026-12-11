@@ -12,6 +12,7 @@
 // and "Median Profit" cover every year; the trend label uses trendAlignmentLabel.
 
 import { trendAlignmentLabel, hasUsableTrendScore } from './trendScoreState'
+import { namedConditionText } from './namedPeriod'
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August',
   'September', 'October', 'November', 'December']
@@ -42,8 +43,13 @@ const listYears = items => (items.length <= 1 ? items.join('')
   : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`)
 
 // The article, or null when there is not enough engine data to write it.
-export const buildPatternArticle = ({ symbol, company, startDate, daysOut, rows, stats, benchmarkReturn }) => {
-  if (!stats || !Array.isArray(rows) || !symbol || !startDate) return null
+// named = { period, condition, trend } from the NamedPeriod response when a named period
+// (Santa Claus Rally, Sell in May, ...) is on screen. Its rows and stats are that period's,
+// so the article names the period and its rule instead of the date controls' window.
+export const buildPatternArticle = ({ symbol, company, startDate, daysOut, rows, stats, benchmarkReturn, named }) => {
+  const period = named && named.period && named.period.name ? named.period : null
+  if (named && !period) return null   // named view still loading: never fall back to the date controls
+  if (!stats || !Array.isArray(rows) || !symbol || (!startDate && !period)) return null
   const years = rows.map(parseYearRow).filter(row => row && row.completed)
   const winners = Number(stats['Num Winners'])
   const losers = Number(stats['Num Losers'])
@@ -72,7 +78,8 @@ export const buildPatternArticle = ({ symbol, company, startDate, daysOut, rows,
 
   const headTrend = trendLabel === 'Against' ? ', With the Price Trend Against It'
     : trendLabel === 'Neutral' ? ', With a Neutral Price Trend' : ''
-  const headline = `${who} From ${from} to ${to}: ${short ? 'Fell' : 'Rose'} in ${winners} of ${sample} Years${headTrend}`
+  const when = period ? period.name : `From ${from} to ${to}`
+  const headline = `${who} ${when}: ${short ? 'Fell' : 'Rose'} in ${winners} of ${sample} Years${headTrend}`
 
   let alert = null
   if (trendLabel === 'Against' || trendLabel === 'Neutral') {
@@ -85,12 +92,12 @@ export const buildPatternArticle = ({ symbol, company, startDate, daysOut, rows,
   }
 
   // Year by year.
-  const yearLines = [`${sym} ${moved} in ${winners} of these ${sample} windows.`]
+  const yearLines = [`${sym} ${moved} in ${winners} of these ${sample} ${period ? yearsWord(sample) : 'windows'}.`]
   if (losing.length === 0) {
     yearLines.push(`It did so in every one of these years. A record with no misses still covers only ${sample} ${yearsWord(sample)}.`)
   } else if (losing.length <= 3) {
-    const named = losing.map(row => `${row.year} (${signed(row.ret)})`)
-    yearLines.push(`The ${losing.length === 1 ? 'year that did not' : `${losing.length} years that did not`} ${short ? 'fall' : 'rise'}: ${listYears(named)}.`)
+    const namedYears = losing.map(row => `${row.year} (${signed(row.ret)})`)
+    yearLines.push(`The ${losing.length === 1 ? 'year that did not' : `${losing.length} years that did not`} ${short ? 'fall' : 'rise'}: ${listYears(namedYears)}.`)
   } else {
     const worst = losing.reduce((a, b) => (short ? (b.ret > a.ret ? b : a) : (b.ret < a.ret ? b : a)))
     yearLines.push(`${losing.length} years went the other way. The worst was ${worst.year}, at ${signed(worst.ret)}.`)
@@ -118,25 +125,35 @@ export const buildPatternArticle = ({ symbol, company, startDate, daysOut, rows,
     numberLines.push(`The Sharpe ratio was ${stats['Sharpe Ratio']}. It compares the average result with how much the results varied from year to year; higher means steadier.`)
   }
   if (stats['Cumulative Return']) {
-    numberLines.push(`Taking only this ${days}-day window each year, the results compounded to ${stats['Cumulative Return']} over the ${sample} years.`
-      + (benchmarkReturn ? ` The S&P Buy & Hold figure on the same screen is ${benchmarkReturn}. That is for holding the market all year, every year, so it is a different kind of result.` : ''))
+    numberLines.push(`Taking only ${period ? `the ${period.name}` : `this ${days}-day window`} each year, the results compounded to ${stats['Cumulative Return']} over the ${sample} years.`
+      + (benchmarkReturn && !period ? ` The S&P Buy & Hold figure on the same screen is ${benchmarkReturn}. That is for holding the market all year, every year, so it is a different kind of result.` : ''))
   }
 
+  const ruleRaw = period ? String(period.definition || '').trim().replace(/\.$/, '') : ''
+  const rule = /^[A-Z][a-z]/.test(ruleRaw) ? ruleRaw[0].toLowerCase() + ruleRaw.slice(1) : ruleRaw
+  const source = period ? String(period.source || '').trim() : ''
+  const condition = period ? namedConditionText(named.condition) : ''
+  const whatLines = period ? [
+    'A named period is a window set by a rule, not by fixed dates. The same rule picks the days again each year, so the dates move a little from year to year.',
+    `This one is the ${period.name}${rule ? `: ${rule}` : ''}.${source ? ` Source: ${source}.` : ''}`,
+    `It covers ${who} over ${sample} completed ${yearsWord(sample)} (${first} to ${last}).`
+      + (condition ? ` It counts only the years when ${named.condition.month_name} was ${named.condition.lead_in}: ${named.condition.matched} of ${named.condition.of_total}.` : ''),
+  ] : [
+    'A seasonal pattern compares the same calendar window across many years, to see how often a stock moved the same way at the same time of year.',
+    `This one is ${who} from ${from} to ${to}, a ${days}-day window, over ${sample} completed ${yearsWord(sample)} (${first} to ${last}).`,
+  ]
+  const trendLine = period
+    ? `The trend chart shows the average path of ${sym} through the ${period.name} in these years, one trading day at a time${named.trend && named.trend.base === 'prior_close' ? ', from the close before it starts' : ''}. It shows the shape the past years took on average, not a promise for this year.`
+    : `The trend chart shows the average path of ${sym} through the calendar in these years, with the window shaded. It shows the shape the past years took on average, not a promise for this year.`
+
   const sections = [
-    {
-      id: 'what',
-      heading: "What You're Looking At",
-      paragraphs: [
-        'A seasonal pattern compares the same calendar window across many years, to see how often a stock moved the same way at the same time of year.',
-        `This one is ${who} from ${from} to ${to}, a ${days}-day window, over ${sample} completed ${yearsWord(sample)} (${first} to ${last}).`,
-      ],
-    },
+    { id: 'what', heading: "What You're Looking At", paragraphs: whatLines },
     { id: 'bars', heading: 'Year by Year', image: 'bar', paragraphs: [yearLines.join(' ')] },
     {
       id: 'trend',
       heading: 'The Typical Path',
       image: 'trend',
-      paragraphs: [`The trend chart shows the average path of ${sym} through the calendar in these years, with the window shaded. It shows the shape the past years took on average, not a promise for this year.`],
+      paragraphs: [trendLine],
     },
     { id: 'numbers', heading: 'The Numbers in Plain Words', paragraphs: numberLines },
     {

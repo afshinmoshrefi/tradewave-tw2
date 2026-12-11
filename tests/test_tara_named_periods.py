@@ -102,6 +102,8 @@ def _no_securities(*args, **kwargs):
     "Santa?",
     "santa for NVDA",
     "santa on gold",
+    "santa clause rally",
+    "how did the santa clause rally do",
 ])
 def test_recognises_period_names_and_aliases(message):
     spec, match = tnp.match_named_period(message)

@@ -28,10 +28,10 @@ export const captureArticleImages = () => {
   }
 }
 
-export const ExplainPatternDialog = ({ UITheme, onClose, symbol, company, startDate, daysOut, rows, stats, benchmarkReturn }) => {
+export const ExplainPatternDialog = ({ UITheme, onClose, symbol, company, startDate, daysOut, rows, stats, benchmarkReturn, named }) => {
   const article = useMemo(
-    () => buildPatternArticle({ symbol, company, startDate, daysOut, rows, stats, benchmarkReturn }),
-    [symbol, company, startDate, daysOut, rows, stats, benchmarkReturn],
+    () => buildPatternArticle({ symbol, company, startDate, daysOut, rows, stats, benchmarkReturn, named }),
+    [symbol, company, startDate, daysOut, rows, stats, benchmarkReturn, named],
   )
   const [images, setImages] = useState({})
   const [copied, setCopied] = useState('')

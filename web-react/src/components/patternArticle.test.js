@@ -66,3 +66,40 @@ test('the article never describes a TradeWave method or tells the user how to ac
   expect(text).toContain('Putting It Together')
   expect(text).toContain('TradeWave shows the history. How to use it is your decision.')
 })
+
+// Santa Claus Rally on SPX (owner 2026-12-11: "Explain This Pattern is not right" in a
+// named view). The rows and stats are the period's; the date controls still hold an
+// unrelated window (Dec 11 + 30 days) and must never reach the article.
+const SANTA = {
+  period: {
+    id: 'santa_claus_rally', name: 'Santa Claus Rally',
+    definition: 'The last 5 trading days of December and the first 2 trading days of January, 7 trading days in all.',
+    source: "Yale and Jeffrey Hirsch, Stock Trader's Almanac",
+  },
+  trend: { base: 'prior_close' },
+  condition: null,
+}
+const SANTA_VIEW = { ...KO, symbol: 'SPX', company: 'S&P 500 Index', startDate: '2026-12-11', daysOut: 30, named: SANTA }
+
+test('a named period article names the period and its rule, not the date controls', () => {
+  const article = buildPatternArticle(SANTA_VIEW)
+  expect(article.headline).toBe('S&P 500 Index (SPX) Santa Claus Rally: Rose in 10 of 11 Years, With the Price Trend Against It')
+  const text = patternArticleText(article)
+  expect(text).toContain('This one is the Santa Claus Rally: the last 5 trading days of December and the first 2 trading days of January, 7 trading days in all. Source: Yale and Jeffrey Hirsch, Stock Trader\'s Almanac.')
+  expect(text).toContain('SPX rose in 10 of these 11 years.')
+  expect(text).toContain('through the Santa Claus Rally in these years, one trading day at a time, from the close before it starts.')
+  expect(text).toContain('Taking only the Santa Claus Rally each year')
+  expect(text).not.toMatch(/December 11|January 9|30-day|window shaded|S&P Buy & Hold/)
+  expect(text).not.toMatch(/—/)
+  expect(adviceWordsIn(text)).toEqual([])
+})
+
+test('a named period with a lead-in condition says which years it counts', () => {
+  const named = { ...SANTA, condition: { lead_in: 'down', month: 11, month_name: 'November', whole_month: true, matched: 11, of_total: 20 } }
+  const text = patternArticleText(buildPatternArticle({ ...SANTA_VIEW, named }))
+  expect(text).toContain('It counts only the years when November was down: 11 of 20.')
+})
+
+test('no article while the named view is still loading (never the date controls instead)', () => {
+  expect(buildPatternArticle({ ...SANTA_VIEW, named: {} })).toBeNull()
+})

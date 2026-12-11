@@ -101,7 +101,9 @@ ALMANAC = "Yale and Jeffrey Hirsch, Stock Trader's Almanac"
 PERIODS = {
     'santa_claus_rally': period(
         'santa_claus_rally', 'Santa Claus Rally',
-        aliases=['santa claus rally', 'santa rally', 'santa claus'],
+        aliases=['santa claus rally', 'santa rally', 'santa claus',
+                 # A common misspelling (owner typed it 2026-12-11).
+                 'santa clause rally', 'santa clause'],
         source=ALMANAC,
         definition=('The last 5 trading days of December and the first 2 trading days '
                     'of January, 7 trading days in all.'),
