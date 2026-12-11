@@ -151,20 +151,19 @@ const GenericLineChart = (props) => {
 
     const options = {
         maintainAspectRatio: false,
-        // Owner 2026-12-11: the chart needs visible x and y axes. Solid axis lines, faint
-        // grid lines, and axis names on desktop (phones keep the room for the lines).
+        // Owner 2026-12-11: the chart needs visible x and y axes: solid axis lines and faint
+        // grid lines. No axis names: the heading already says Cumulative Return and the
+        // labels are years, so names only shrank the chart.
         scales: {
             y: {
                 beginAtZero: true,
                 ticks: yTicks,
                 grid: { drawBorder: true, borderColor: tc.tickColor, borderWidth: 1, color: axisGridColor },
-                title: { display: !phoneMode, text: 'Cumulative Return', color: tc.tickColor, font: { size: yAxisFont } },
             },
 
             x: {
                 ticks: { color: tc.tickColor, font: { size: yAxisFont }, },
                 grid: { drawBorder: true, borderColor: tc.tickColor, borderWidth: 1, color: axisGridColor },
-                title: { display: !phoneMode, text: 'Year', color: tc.tickColor, font: { size: yAxisFont } },
             }
 
 
@@ -327,11 +326,12 @@ const GenericLineChart = (props) => {
                     }}>
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', color: tc.text }}>
                             <span aria-hidden="true" style={{ width: '9px', height: '9px', borderRadius: '2px', backgroundColor: tc.lineColor, flex: 'none' }} />
-                            {props.symbol}
+                            {/* Owner 2026-12-11: "SPX" next to "S&P 500" read as the same thing twice. */}
+                            {props.symbol ? props.symbol + ' Pattern' : 'Pattern'}
                         </span>
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', color: tc.compareLineColor }}>
                             <span aria-hidden="true" style={{ width: '9px', height: '9px', borderRadius: '2px', backgroundColor: tc.compareLineColor, flex: 'none' }} />
-                            S&P 500
+                            S&P 500 Buy &amp; Hold
                         </span>
                     </div>
                 </div>}

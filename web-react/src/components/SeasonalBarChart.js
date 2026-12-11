@@ -3541,6 +3541,24 @@ const SeasonalBarChart = (props) => {
     observer.observe(toolbarRef.current)
     return () => observer.disconnect()
   }, [])
+  // Owner 2026-12-11: the MFE/MAE checkbox middle must match the select middle. Select
+  // height depends on the browser, OS fonts and zoom, so measure the real Days select and
+  // give the checkbox box that same height (CSS --tw-toolbar-field-h); both sit at the
+  // bottom of their column, so equal heights mean equal centers on every screen.
+  useEffect(() => {
+    const bar = toolbarRef.current
+    if (!bar || !window.ResizeObserver) return
+    const field = bar.querySelector('#daysOut')
+    if (!field) return
+    const sync = () => {
+      const h = field.getBoundingClientRect().height
+      if (h > 0) bar.style.setProperty('--tw-toolbar-field-h', h + 'px')
+    }
+    sync()
+    const observer = new ResizeObserver(sync)
+    observer.observe(field)
+    return () => observer.disconnect()
+  }, [showToolbarTitles, toolbarMode])
   // "Reminder set" = Google Calendar events actually exist for this pattern (a save
   // via the Plus icon alone does NOT flip it - gc_events is stamped only on insert).
   const reminderSet = !!(reminderInfo?.saved && reminderInfo?.gcEvents)
