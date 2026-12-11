@@ -81,7 +81,7 @@ from tara_research import (
     build_research_command, build_window_study_command, exact_setup_prompt,
     screen_load_prompt,
 )
-from tara_named_periods import build_named_period_command
+from tara_named_periods import build_named_period_command, match_named_period
 from tara_reply_parts import parts_matching_reply, reply_parts_of, reply_with_parts
 from tara_phone_surface import (
     PHONE as PHONE_SURFACE,
@@ -3578,7 +3578,11 @@ def chat():
 
     # A what-if Study question goes to Ask a Question, which computes it from the
     # engine and shows the proof year by year. Tara never answers it in chat text.
-    followup = _followup_route(user_message, history, wave_viewer) if analysis_report is None else None
+    # A named period ("santa claus rally after a down december") skips the quick routes
+    # below: the named-period command answers it, with its lead-in condition.
+    names_period = match_named_period(user_message)[0] is not None
+    quick_routes = analysis_report is None and not names_period
+    followup = _followup_route(user_message, history, wave_viewer) if quick_routes else None
     if followup and followup[0] == 'study':
         return _finalize_chat_response(
             user_id, turn_id, user_message, _handoff_reply(followup[1]), wave_viewer,
@@ -3596,7 +3600,7 @@ def chat():
             provider='deterministic', open_timing=followup[3] if len(followup) > 3 else None,
         )
 
-    if analysis_report is None and is_study_question(user_message):
+    if quick_routes and is_study_question(user_message):
         return _finalize_chat_response(
             user_id, turn_id, user_message, _handoff_reply(user_message.strip()), wave_viewer,
             actions=[], messages_or_text=user_message,
@@ -3604,7 +3608,7 @@ def chat():
             provider='deterministic', open_study={'text': user_message.strip()},
         )
 
-    timing = _timing_check_reply(user_message, wave_viewer) if analysis_report is None else None
+    timing = _timing_check_reply(user_message, wave_viewer) if quick_routes else None
     if timing:
         return _finalize_chat_response(
             user_id, turn_id, user_message, timing[0], wave_viewer,
@@ -3621,7 +3625,7 @@ def chat():
             protocol_trace=[{'event': 'year_normal'}], provider='deterministic',
         )
 
-    month_reply = _month_rank_reply(user_message, wave_viewer=wave_viewer) if analysis_report is None else None
+    month_reply = _month_rank_reply(user_message, wave_viewer=wave_viewer) if quick_routes else None
     if month_reply:
         return _finalize_chat_response(
             user_id, turn_id, user_message, month_reply, wave_viewer,
@@ -3631,7 +3635,7 @@ def chat():
 
     # Belief door: the user's own words ("does Exxon follow oil?") reach the same test
     # when the Study reader confirms it is a supported study.
-    if analysis_report is None and is_belief_question(user_message):
+    if quick_routes and is_belief_question(user_message):
         belief_text = _belief_handoff_text(user_message, wave_viewer)
         if belief_text:
             return _finalize_chat_response(

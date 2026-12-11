@@ -333,6 +333,37 @@ def test_chat_route_signs_the_named_period_action(engine, monkeypatch):
     assert engine["seen"][0]["token"] == "verified-token"
 
 
+@pytest.mark.tara_rewrite_off
+@pytest.mark.parametrize("message", ["santa claus rally after a down december",
+                                     "how did the santa claus rally do when december was down"])
+def test_chat_route_sends_a_conditioned_period_to_the_period_not_the_study(engine, monkeypatch, message):
+    """Found in the dev browser 2026-12-11: the Study handoff caught "after a down december"
+    before the named-period command ran."""
+    from flask import Flask, g
+
+    engine["state"]["payload"] = _conditioned_payload()
+
+    monkeypatch.setattr(chatbot, "select_tara_provider",
+                        lambda *a, **k: pytest.fail("named periods bypass the model"))
+    monkeypatch.setattr(chatbot, "log_question", lambda *args, **kwargs: None)
+    app = Flask(__name__)
+    body = {"message": message, "history": [{"role": "user", "content": message}],
+            "token": "browser-token", "wave_viewer": {}, "screen_context": {},
+            "opportunities": []}
+    with app.test_request_context("/chatbot/chat", method="POST", json=body):
+        claims = {"user": "named-period-test", "user_level": "6", "roles": ["user"],
+                  "lid": list(chatbot.config.level_access_hierarchy["6"]), "is_admin": False}
+        g.chatbot_jwt = claims
+        g.chatbot_user_id = claims["user"]
+        g.chatbot_token = "verified-token"
+        response = chatbot.chat.__wrapped__()
+
+    payload = response.get_json()
+    assert "open_study" not in payload
+    assert [a["spec"].get("named_period") for a in payload["actions"]] == ["santa_claus_rally"]
+    assert payload["actions"][0]["spec"].get("lead_in") == "down"
+
+
 def test_capability_list_mentions_named_periods():
     text = tara_gateway.investor_guidance_response("capabilities")
     assert "<b>Named periods</b> like the Santa Claus Rally" in text
