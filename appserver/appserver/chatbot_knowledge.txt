@@ -1151,6 +1151,8 @@ Use case: quickly discover and compare the historically strongest seasonal windo
 
 ## Mobile vs Desktop Layout
 
+No app to download: TradeWave runs in the web browser on every device. On a smartphone or tablet, open the phone's browser (Safari, Chrome or any other) and go to tradewave.ai, then sign in with the same account. There is nothing to install from the App Store or Google Play. The phone version has the same data, Wave Viewer, opportunities table and Tara. Tip: to open it like an app, use the browser's "Add to Home Screen" option.
+
 TradeWave adapts its layout based on the device:
 
 Desktop:

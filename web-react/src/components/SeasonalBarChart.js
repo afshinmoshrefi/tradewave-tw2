@@ -3548,7 +3548,8 @@ const SeasonalBarChart = (props) => {
   useEffect(() => {
     const bar = toolbarRef.current
     if (!bar || !window.ResizeObserver) return
-    const field = bar.querySelector('#daysOut')
+    const field = [...bar.querySelectorAll('select[aria-label="Days hold"]')]
+      .find(el => el.getBoundingClientRect().height > 0)
     if (!field) return
     const sync = () => {
       const h = field.getBoundingClientRect().height

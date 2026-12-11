@@ -47,6 +47,17 @@ def parse_knowledge_sections(knowledge_text: str) -> Dict[str, str]:
 # Routes are ordered from narrow/specific to broad.  A question may select more than one section,
 # but the hard section/character caps prevent the old full-KB prompt from returning by accident.
 _TOPIC_ROUTES: Sequence[Tuple[re.Pattern[str], Tuple[str, ...]]] = (
+    # Owner 2026-12-11: "is there an app?" must reach the no-app phone answer first.
+    (
+        re.compile(
+            r"\b(?:(?:mobile|phone|iphone|android|ios|native|smartphone)\s+app|app\s+store|play\s+store|"
+            r"iphone|ipad|android|smartphone|cell\s*phone|on my phone|"
+            r"(?:download|install|get)\s+(?:the\s+|an\s+|your\s+|a\s+)?(?:tradewave\s+)?app|"
+            r"(?:is|are)\s+there\s+(?:an?\s+)?(?:tradewave\s+)?apps?|do you have an? app)\b",
+            re.I,
+        ),
+        ("Mobile vs Desktop Layout",),
+    ),
     (re.compile(r"\b100[- ]year pattern\b", re.I), ("The 100-Year Pattern",)),
 
     # Research workflows precede broad product definitions so bounded topic selection

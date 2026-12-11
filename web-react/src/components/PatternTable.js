@@ -9,9 +9,12 @@ import { themeColors } from './Common'
 import TrendScorePopup from './TrendScorePopup'
 import './styles/PatternTable.css'
 
-const valueColor = (label, value, tc) => {
+// Owner 2026-12-11: plain 'green' was unreadable on the black theme; use a bright green there.
+const alignedGreen = (theme) => theme === 'dark' ? '#4ade80' : 'green'
+
+const valueColor = (label, value, tc, theme) => {
     if (label === 'Trend Alignment') {
-        if (typeof value === 'string' && value.startsWith('Aligned')) return 'green'
+        if (typeof value === 'string' && value.startsWith('Aligned')) return alignedGreen(theme)
         if (typeof value === 'string' && value.startsWith('Against')) return 'red'
         return 'gray'
     }
@@ -47,9 +50,9 @@ const PatternTable = ({ title, rows, tooltips = {}, valueTips = {}, tooltipSW, t
                                 {label}
                                 {isTrend && <BsInfoCircle size={12} className="pattern-table-info" onClick={(e) => { e.stopPropagation(); SetShowTrendPopup(true) }} />}
                             </div>
-                            <div className="pattern-table-value" style={{ ...cellBorder, color: valueColor(label, value, tc) }}>
+                            <div className="pattern-table-value" style={{ ...cellBorder, color: valueColor(label, value, tc, UITheme) }}>
                                 <span>{value}</span>
-                                {isTrend && trendIcon === 'u' && <BsArrowUp size={14} style={{ fill: 'green', flexShrink: 0 }} />}
+                                {isTrend && trendIcon === 'u' && <BsArrowUp size={14} style={{ fill: alignedGreen(UITheme), flexShrink: 0 }} />}
                                 {isTrend && trendIcon === 'd' && <BsArrowDown size={14} style={{ fill: 'red', flexShrink: 0 }} />}
                                 {isTrend && trendIcon === 'n' && <BsArrowLeft size={14} style={{ fill: 'gray', flexShrink: 0 }} />}
                             </div>

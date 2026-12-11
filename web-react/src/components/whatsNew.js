@@ -37,11 +37,11 @@ export const WHATS_NEW_RELEASE = {
       title: 'Wave Viewer',
       items: [
         { title: 'Seasonal Periods', text: 'Santa Claus Rally, Sell in May, Best Six Months and more are now in the Presets menu. Tara can load them too.', star: true },
-        { title: 'Pattern Stats', text: 'The stats view is now Pattern Stats, with two clear tables and the Cumulative Return chart.', star: true },
+        { title: 'Redesigned Pattern Stats', text: 'Wave Stats is now Pattern Stats: two clear tables (Pattern Stats and Pattern Details) and a Cumulative Return chart that compares the pattern with S&P 500 buy and hold.', star: true },
         { title: 'Timing Check', text: 'Planning to buy or sell? See if waiting a few weeks helped in past years.', star: true },
         { title: 'Explain This Pattern', text: 'Get a plain-English article about the pattern you have loaded.' },
         { title: 'Trend Chart Zoom', text: 'Zoom in on the pattern window. The start and end dates show while you drag an edge.' },
-        { title: 'Better Downloads', text: 'Download chart pictures on a white or black background, ready to publish.' },
+        { title: 'Enhanced Picture Downloads', text: 'Download sharp, publish-ready pictures of the screen, bar chart, trend chart, stats or price chart, on a white or black background, with titles.', star: true },
         { title: 'Buy and Hold Across Time', text: 'Compare buying and holding across many past years.' },
         { title: 'Shared Report Links', text: 'A shared report link opens the exact same pattern for the person you send it to.' },
       ],
