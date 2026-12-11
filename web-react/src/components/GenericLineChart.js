@@ -147,15 +147,25 @@ const GenericLineChart = (props) => {
         callback: function (val, index) { return val + '%'; },
     }
 
+    const axisGridColor = props.UITheme === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)'
+
     const options = {
         maintainAspectRatio: false,
+        // Owner 2026-12-11: the chart needs visible x and y axes. Solid axis lines, faint
+        // grid lines, and axis names on desktop (phones keep the room for the lines).
         scales: {
             y: {
                 beginAtZero: true,
-                ticks: yTicks
+                ticks: yTicks,
+                grid: { drawBorder: true, borderColor: tc.tickColor, borderWidth: 1, color: axisGridColor },
+                title: { display: !phoneMode, text: 'Cumulative Return', color: tc.tickColor, font: { size: yAxisFont } },
             },
 
-            x: { ticks: { color: tc.tickColor, font: { size: yAxisFont }, } }
+            x: {
+                ticks: { color: tc.tickColor, font: { size: yAxisFont }, },
+                grid: { drawBorder: true, borderColor: tc.tickColor, borderWidth: 1, color: axisGridColor },
+                title: { display: !phoneMode, text: 'Year', color: tc.tickColor, font: { size: yAxisFont } },
+            }
 
 
         },
