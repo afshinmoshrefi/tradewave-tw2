@@ -108,6 +108,12 @@ describe('enter and exit named period mode', () => {
     expect(plan.view).toEqual({ market: '5', symbol: 'SPX', years: null, pe: null });
   });
 
+  test('a market with no symbol (nothing loaded yet) still uses the SPX default market', () => {
+    // Seasonal periods menu on a fresh viewer: market 2 (S&P 500 stocks), no symbol.
+    const plan = planEnterNamedPeriod({ id: 'santa_claus_rally', market: '2', symbol: '' }, { ...normal, symbol: '' });
+    expect(plan.view).toEqual({ market: '5', symbol: 'SPX', years: null, pe: null });
+  });
+
   test('uses the requested market, symbol and PE years', () => {
     const plan = planEnterNamedPeriod({ id: 'santa_claus_rally', market: '6', symbol: 'qqq', years: 'pe2-12' }, normal);
     expect(plan.view).toEqual({ market: '6', symbol: 'QQQ', years: '12', pe: 'pe2' });

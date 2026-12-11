@@ -164,8 +164,11 @@ export const NAMED_PERIOD_PRESETS = [
 export function planEnterNamedPeriod(request, current = {}) {
   if (!request || !isNamedPeriodId(String(request.id || '').toLowerCase())) return null;
   const id = String(request.id).toLowerCase();
-  const market = request.market ? String(request.market) : NAMED_PERIOD_DEFAULT_MARKET;
+  // Market and symbol are one pair: with no symbol (nothing loaded yet), the default
+  // symbol SPX must use its own default market. SPX is not in the stock lists, so
+  // "current market + SPX" returned no windows (2026-12-11).
   const symbol = request.symbol ? String(request.symbol).toUpperCase() : NAMED_PERIOD_DEFAULT_SYMBOL;
+  const market = request.market && request.symbol ? String(request.market) : NAMED_PERIOD_DEFAULT_MARKET;
   const years = request.years ? splitYearsSpec(String(request.years).toLowerCase()) : null;
   const hadPattern = !current.namedPeriod && Boolean(current.symbol && current.startDate && current.daysOut);
   const returnTo = hadPattern ? {
