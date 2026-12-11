@@ -1931,7 +1931,12 @@ const SeasonalBarChart = (props) => {
 
 
     if (event.target.id === 'symbol') {
-      if (props.symbol !== event.target.value) {
+      // Clicking a row in the "Choose a Market" dialog first blurs this box. Checking the
+      // same ticker again in the old market missed and reopened the dialog after the pick
+      // (2026-12-11). The open picker already owns this ticker.
+      const pickerOpenForThis = props.infoBoxVisible && props.dialogType === 'symbol-picker'
+        && String((props.dialogProp || {}).symbol || '').toUpperCase() === String(event.target.value || '').toUpperCase()
+      if (!pickerOpenForThis && props.symbol !== event.target.value) {
 
 
 

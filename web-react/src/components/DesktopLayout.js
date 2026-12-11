@@ -552,9 +552,14 @@ const DesktopLayout = (props) => {
             SetPublishBusy(false);
         }
         const names = { screen: 'the screen', bar: 'the bar chart', trend: 'the trend chart', stats: 'Pattern Stats', price: 'the price chart' };
-        SetPublishStatus(failed.length
-            ? `Could not make ${failed.map(part => names[part]).join(', ')}. The other pictures are downloaded.`
-            : `Done. ${chosen.length} ${chosen.length === 1 ? 'picture' : 'pictures'} downloaded.`);
+        // Owner 2026-12-11: the dialog closes once the pictures are downloaded. It stays
+        // open only to say which pictures could not be made.
+        if (!failed.length) {
+            SetPublishStatus('');
+            SetPublishOpen(false);
+            return;
+        }
+        SetPublishStatus(`Could not make ${failed.map(part => names[part]).join(', ')}. The other pictures are downloaded.`);
     };
 
     useEffect(() => {

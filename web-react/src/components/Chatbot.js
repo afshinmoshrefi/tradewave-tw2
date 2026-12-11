@@ -33,6 +33,7 @@ import {
   TARA_SAVE_UNCONFIRMED,
 } from './taraPortfolioConfirm';
 import { botHtmlToPlainText } from './taraPlainText';
+import { namedViewSnapshot, NAMED_PERIOD_PRESETS } from './namedPeriod';
 import './styles/Chatbot.css';
 import {
   buildChatbotScreenContext,
@@ -242,7 +243,20 @@ function Chatbot(props) {
     cut_off_year: props.trimYear,
   });
 
-  const currentPatternKey = taraPatternContextKey(currentPatternContext);
+  // In named-period mode (Santa Claus Rally) the view is keyed like Tara's named_period
+  // action (taraViewKey's named form), so a rally Tara loads is recognised as Tara's own
+  // change and her answer is kept (2026-12-11: it reset the chat and dropped the answer).
+  const namedPeriodId = props.namedPeriod && props.namedPeriod.id ? String(props.namedPeriod.id) : '';
+  const currentPatternKey = namedPeriodId && currentPatternContext
+    ? taraViewKey(namedViewSnapshot({
+      id: namedPeriodId,
+      market: currentPatternContext.market,
+      symbol: props.symbol,
+      seasonalYears: props.seasonalYears,
+      PEselected: props.PEselected,
+      leadIn: props.namedPeriod.leadIn,
+    }))
+    : taraPatternContextKey(currentPatternContext);
 
   // Intro greeting on first open (not over a conversation restored after a rotation).
   useEffect(() => {
@@ -307,7 +321,10 @@ function Chatbot(props) {
     }
     conversationGenerationRef.current += 1;
     listedRowsRef.current = [];
-    setMessages([{ role: 'bot', text: taraPatternResetMessage(currentPatternContext) }]);
+    const namedPreset = namedPeriodId ? NAMED_PERIOD_PRESETS.find(preset => preset.id === namedPeriodId) : null;
+    setMessages([{ role: 'bot', text: namedPreset
+      ? `<b>New chart loaded:</b> ${namedPreset.label} · ${String(props.symbol || '').toUpperCase()} · ${props.seasonalYears} years.<br>Ask Tara about this chart.`
+      : taraPatternResetMessage(currentPatternContext) }]);
     setGuidedQuestions(taraIntroQuestions());
     setHistory([]);
     activeReportIdRef.current = '';
