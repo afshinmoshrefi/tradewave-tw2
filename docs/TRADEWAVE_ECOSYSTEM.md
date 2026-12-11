@@ -3532,6 +3532,19 @@ January Barometer, Best Six Months, Worst Six Months / "sell in May", September,
   applies to "100 year pattern on <security>".
 - Phones: a bar tap opens that season's price chart. Press and hold (500 ms) shows the readout
   (main 99166554).
+- Moving vs calendar periods (owner 2026-12-11, main eb5464a9). Moving periods (Santa Claus
+  Rally, Thanksgiving Trade, First Five Days) follow the trading calendar and use named mode.
+  Calendar periods (`calendar` field in `PERIODS`: January Barometer, Best Six Months, Worst
+  Six Months / Sell in May, September) are ordinary date ranges: `enterNamedPeriod` in App.js
+  loads them as start date + days (Presets year rule, no banner, `?o=` link), and Tara answers
+  them through `build_window_study_command(period=...)` with ChartData4 numbers and a normal
+  `set_view`. Only a lead-in condition keeps a calendar period in named mode. The viewer table
+  `CALENDAR_NAMED_PERIODS` (namedPeriod.js) must match the engine; a pytest pins it.
+- Presets menu: a "Seasonal periods" heading lists all 7 periods (`NAMED_PERIOD_PRESETS`),
+  run on the loaded market and symbol. The banner closes with an X icon.
+- Named trend scale: `trend_paths` rescales each season to 0 (its low) .. 100 (its high) over
+  its own window, the same 0..100 scale as `get_consolidated_seasonal_chart2`, so it never goes
+  below 0. The chart hides y values like SeasonalChart.
 
 Best-time-to-buy and named-symbol historical-weakness questions use the exact `OppBySymbol` data
 behind the desktop Best Waves selector. `OppBySymbol` now echoes the effective market, symbol,
