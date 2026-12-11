@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { BsXLg } from 'react-icons/bs';
 import { phoneHelpFor } from './phoneHelpContent';
 import './styles/PhoneChartHelp.css';
+import { openWhatsNew } from './whatsNew';
 
 // Bottom sheet that explains the phone swipe page the user is on.
 // Replaces the desktop help panel on phones; the video guides stay one tap away.
@@ -61,6 +62,8 @@ const PhoneChartHelp = ({ slide, theme, onClose, onOpenVideos, landscape = false
           {onOpenVideos && (
             <button type="button" className="phone-help-videos" onClick={onOpenVideos}>Intro Video</button>
           )}
+          {/* Release notes (owner 2026-12-11): the window that opens after sign-in. */}
+          <button type="button" className="phone-help-videos" onClick={() => { onClose(); openWhatsNew() }}>What's New</button>
           <button type="button" className="phone-help-done" onClick={onClose}>Got It</button>
         </div>
       </div>

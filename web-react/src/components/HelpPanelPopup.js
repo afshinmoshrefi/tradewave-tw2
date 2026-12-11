@@ -21,6 +21,7 @@ import YearsRangePopup from './YearsRangePopup'
 import WatchlistPopup from './WatchlistPopup'
 import AIScoresPopup from './AIScoresPopup'
 import TimingCheckGuidePopup from './TimingCheckGuidePopup'
+import { WHATS_NEW_RELEASE, openWhatsNew } from './whatsNew'
 
 const guides = [
     { key: 'gettingstarted', label: 'Getting Started', desc: 'Platform tour, your first pattern in 60 seconds', icon: '🚀', color: '#22c55e', category: 'start' },
@@ -118,6 +119,21 @@ const HelpPanelPopup = ({ onClose }) => {
                     </div>
 
                     <div className="ts-body">
+
+                        {/* Release notes (owner 2026-12-11): the same window that opens after sign-in. */}
+                        <button type="button" className="tw-help-whats-new" onClick={() => { handleClose(); openWhatsNew() }}
+                            style={{
+                                display: 'flex', alignItems: 'center', gap: '10px', width: '100%', textAlign: 'left',
+                                border: 0, borderRadius: '8px', padding: '10px 14px', marginBottom: '12px', cursor: 'pointer',
+                                color: '#ffffff', background: 'linear-gradient(135deg, #1d3d7a 0%, #2c5fb8 55%, #6a4fc4 100%)',
+                            }}>
+                            <span style={{ fontSize: '18px' }} aria-hidden="true">&#10024;</span>
+                            <span style={{ flex: 1 }}>
+                                <span style={{ display: 'block', fontSize: '13px', fontWeight: 700 }}>{WHATS_NEW_RELEASE.title}</span>
+                                <span style={{ display: 'block', fontSize: '11px', opacity: 0.85 }}>See everything we added since October</span>
+                            </span>
+                            <span style={{ fontSize: '16px', opacity: 0.8 }} aria-hidden="true">&#8250;</span>
+                        </button>
 
                         {/* Intro */}
                         <div style={{

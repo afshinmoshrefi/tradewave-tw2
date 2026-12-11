@@ -1,0 +1,139 @@
+/* TradeWave 2.0 release notes window (owner 2026-12-11). Builds on .trend-score-popup. */
+.trend-score-popup.tw-whats-new {
+  width: 680px;
+  max-width: 94vw;
+}
+.tw-whats-new__hero {
+  position: relative;
+  flex: 0 0 auto;
+  padding: 22px 48px 18px 24px;
+  color: #ffffff;
+  background: linear-gradient(135deg, #1d3d7a 0%, #2c5fb8 55%, #6a4fc4 100%);
+}
+.tw-whats-new__badge {
+  display: inline-block;
+  padding: 2px 8px;
+  margin-bottom: 8px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.18);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+.tw-whats-new__title {
+  margin: 0 0 6px;
+  font-size: 22px;
+  font-weight: 700;
+  color: #ffffff;
+}
+.tw-whats-new__intro {
+  font-size: 13px;
+  opacity: 0.9;
+}
+.tw-whats-new__close {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+.tw-whats-new__body {
+  padding-top: 14px;
+}
+.tw-whats-new__group {
+  margin-bottom: 14px;
+}
+.tw-whats-new__group-title {
+  margin: 0 0 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.1px;
+  text-transform: uppercase;
+  color: #3b82f6;
+}
+.tw-whats-new__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tw-whats-new__item {
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  background: rgba(0, 0, 0, 0.03);
+}
+.tw-whats-new.is-dark .tw-whats-new__item {
+  border-color: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.05);
+}
+.tw-whats-new__item.is-star {
+  border-left: 3px solid #f5b301;
+}
+.tw-whats-new__item-title {
+  font-size: 13px;
+  font-weight: 700;
+}
+.tw-whats-new__star {
+  margin-right: 6px;
+  color: #f5b301;
+}
+.tw-whats-new__item-text {
+  font-size: 12px;
+  line-height: 1.5;
+  opacity: 0.8;
+}
+.tw-whats-new__footer {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 24px;
+  border-top: 1px solid rgba(0, 0, 0, 0.1);
+}
+.tw-whats-new.is-dark .tw-whats-new__footer {
+  border-top-color: rgba(255, 255, 255, 0.1);
+}
+.tw-whats-new__toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.tw-whats-new__toggle input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  flex: 0 0 auto;
+}
+.tw-whats-new__done {
+  flex: 0 0 auto;
+  padding: 8px 18px;
+  border: 0;
+  border-radius: 6px;
+  background: #2c5fb8;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+@media (max-width: 600px) {
+  .tw-whats-new__hero { padding: 18px 44px 14px 16px; }
+  .tw-whats-new__title { font-size: 19px; }
+  .tw-whats-new__body { padding-left: 14px; padding-right: 14px; }
+  .tw-whats-new__footer { flex-direction: column; align-items: stretch; padding: 10px 14px; }
+  .tw-whats-new__done { min-height: 40px; }
+  .tw-whats-new__close { width: 40px; height: 40px; }
+}

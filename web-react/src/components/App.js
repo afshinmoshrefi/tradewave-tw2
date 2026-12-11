@@ -77,6 +77,8 @@ import { TARA_PANEL_OPEN_KEY, hasTaraPanelLayout, initialTaraPanelOpen } from '.
 import { normalizeBarChartExcursionStyle } from './barChartExcursion'
 import { LEGACY_TOOLTIP_ENABLED_KEY, TOOLTIP_ENABLED_KEY, initialTooltipsEnabled } from './tooltipPreference'
 import { GETTING_STARTED_VIDEO_SEEN_KEY, shouldAutoOpenGettingStartedVideo } from './gettingStartedVideo'
+import WhatsNewDialog from './WhatsNewDialog'
+import { OPEN_WHATS_NEW_EVENT, markWhatsNewSeen, shouldAutoShowWhatsNew } from './whatsNew'
 import {
   OPPORTUNITY_AI_COLUMN_DEFAULTS_VERSION_KEY,
   OPPORTUNITY_COLUMN_VISIBILITY_KEY,
@@ -138,6 +140,7 @@ const App = () => {
   const [helpBoxVisible, SetHelpBoxVisible] = useState(false);
   const [videosBoxVisible, SetVideosBoxVisible] = useState(false);
   const [showGettingStartedVideo, SetShowGettingStartedVideo] = useState(false);
+  const [showWhatsNew, SetShowWhatsNew] = useState(false); // TradeWave 2.0 release notes (whatsNew.js)
   const [reportsDashVisible, SetReportsDashVisible] = useState(false);
   const [sessionExpired, SetSessionExpired] = useState(false);
 
@@ -3329,6 +3332,24 @@ const App = () => {
     }
   }, [loggedinUser, token]);
 
+  // Release notes (owner 2026-12-11): once per release after sign-in, unless the user turned
+  // it off in the window. A first-time user gets the Getting Started video instead; for
+  // them the current release counts as seen, so the two never stack.
+  useEffect(() => {
+    if (loggedinUser === '0' || !token || token.length === 0) return;
+    const firstVisit = shouldAutoOpenGettingStartedVideo(lsGet(GETTING_STARTED_VIDEO_SEEN_KEY, null));
+    const show = !firstVisit && shouldAutoShowWhatsNew(lsGet);
+    markWhatsNewSeen(lsGet, lsSet);
+    if (show) SetShowWhatsNew(true);
+  }, [loggedinUser, token]);
+
+  // Help (desktop panel and phone help) opens the release notes with this event.
+  useEffect(() => {
+    const open = () => SetShowWhatsNew(true);
+    window.addEventListener(OPEN_WHATS_NEW_EVENT, open);
+    return () => window.removeEventListener(OPEN_WHATS_NEW_EVENT, open);
+  }, []);
+
   // SubscriptionWelcomeModal and any future in-app entry point use the same event,
   // so the player has one owner and always unmounts when closed.
   useEffect(() => {
@@ -4118,6 +4139,9 @@ const App = () => {
             )}
             {showGettingStartedVideo && !subWelcome && !infoBoxVisible && !convCard && (
               <GettingStartedVideoModal UITheme={UITheme} onClose={closeGettingStartedVideo} />
+            )}
+            {showWhatsNew && !showGettingStartedVideo && !subWelcome && !infoBoxVisible && (
+              <WhatsNewDialog UITheme={UITheme} onClose={() => SetShowWhatsNew(false)} />
             )}
             {/* Phones: no floating button. It sat over the table footer (expand control,
                 filter arrow, last Price, the long/short pill) on every phone. The video
