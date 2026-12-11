@@ -273,9 +273,9 @@ export const ONBOARDING_DAYS = [
   },
   {
     day: 5,
-    headline: 'The 100-Year Pattern, Entry to Exit',
-    body: 'The 100-Year Pattern is the full-history seasonal shape (one curve over ~98 years). Set your stop and target before you enter, not after - and know the path: how deep it went underwater before it worked.',
-    taraPrefill: 'Show me the 100-Year Pattern on this stock with its drawdown, and help me set a stop and target before entry.',
+    headline: 'The 100-Year Pattern, Start to End',
+    body: 'The 100-Year Pattern is the full-history seasonal shape (one curve over ~98 years). It also shows the path inside the window: how deep it went underwater before it finished.',
+    taraPrefill: 'Show me the 100-Year Pattern on this stock and its deepest dip inside the window.',
   },
   {
     day: 6,

@@ -172,9 +172,9 @@ const TWRPopup = ({ onClose, iconRect }) => {
                     <div className="ts-section-title">When TWR is Greater Than SR</div>
                     <div style={{ ...cardStyle, background: dark ? 'rgba(59,130,246,0.08)' : 'rgba(59,130,246,0.05)', border: `1px solid ${dark ? 'rgba(59,130,246,0.2)' : 'rgba(59,130,246,0.12)'}`, padding: '14px 16px' }}>
                         <div style={{ fontSize: '12px', lineHeight: 1.6 }}>
-                            When TWR is much higher than SR, it means the price consistently makes a strong move in your favor
-                            during the trade window, even if the final return is modest. These patterns are excellent for shorter
-                            holding periods. Enter the trade, capture the favorable move early, and exit before the pullback.
+                            When TWR is much higher than SR, the price made a strong move in the pattern's direction
+                            during the window in most years, even when the final return was modest. In these patterns, much of
+                            the move came early in the window, and part of it was given back before the end.
                         </div>
                     </div>
 
