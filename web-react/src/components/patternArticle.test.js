@@ -58,3 +58,11 @@ test('no article when the engine counts and the rows disagree, or nothing is loa
   expect(buildPatternArticle({ ...KO, rows: [] })).toBeNull()
   expect(buildPatternArticle({ ...KO, stats: null })).toBeNull()
 })
+
+test('the article never describes a TradeWave method or tells the user how to act (owner 2026-12-11)', () => {
+  // TradeWave provides historical information only; the user creates the method.
+  const text = patternArticleText(buildPatternArticle(KO))
+  expect(text).not.toMatch(/method|acts? only|set before any entry|not the trigger|How TradeWave Reads/i)
+  expect(text).toContain('Putting It Together')
+  expect(text).toContain('TradeWave shows the history. How to use it is your decision.')
+})

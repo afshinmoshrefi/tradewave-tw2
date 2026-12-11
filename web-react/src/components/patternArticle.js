@@ -80,7 +80,7 @@ export const buildPatternArticle = ({ symbol, company, startDate, daysOut, rows,
       level: trendLabel === 'Against' ? 'against' : 'neutral',
       text: `Price trend: ${trendLabel} (${trendScore} out of 100). ${trendLabel === 'Against'
         ? `Recent price movement runs against this pattern, so the charts and the current trend do not agree.`
-        : `Recent price movement gives no clear confirmation of this pattern.`} TradeWave's method acts only when the bars, the trend chart and the stats agree.`,
+        : `Recent price movement gives no clear confirmation of this pattern.`}`,
     }
   }
 
@@ -141,9 +141,9 @@ export const buildPatternArticle = ({ symbol, company, startDate, daysOut, rows,
     { id: 'numbers', heading: 'The Numbers in Plain Words', paragraphs: numberLines },
     {
       id: 'method',
-      heading: 'How TradeWave Reads It',
+      heading: 'Putting It Together',
       paragraphs: [
-        'TradeWave reads the bars first, then the trend chart, then the stats, and acts only when all three agree. Seasonality sets the bias, not the trigger. The exit and the stop are set before any entry.',
+        'The screen shows three views of the same history: the bars (each year on its own), the trend chart (the average path) and the stats (the numbers above). TradeWave shows the history. How to use it is your decision.',
         trendOk
           ? `Today the price trend is ${trendLabel} (${trendScore} out of 100).`
           : 'Today there is no current price trend score for this symbol.',
@@ -163,6 +163,6 @@ export const patternArticleText = article => [
 ].filter(Boolean).join('\n\n')
 
 // Words a history-only explainer never uses (lint for the template and for tests).
-export const ADVICE_WORDS = /\b(buy|sell|should|will|expect|expected|target|forecasted|guarantee|guaranteed|recommend|recommended|predict|predicted)\b/i
+export const ADVICE_WORDS = /\b(buy|sell|should|will|expect|expected|target|forecasted|guarantee|guaranteed|recommend|recommended|predict|predicted|method|act|acts|entry|stop|trigger)\b/i
 export const adviceWordsIn = text => String(text).replace(/S&P Buy & Hold|buy-and-hold|buy and hold/gi, '')
   .replace(/not a forecast or a recommendation/gi, '').match(new RegExp(ADVICE_WORDS, 'gi')) || []
