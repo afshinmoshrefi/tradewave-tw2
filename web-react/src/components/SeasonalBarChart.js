@@ -2602,16 +2602,16 @@ const SeasonalBarChart = (props) => {
   //-----------------------------------------------------------------------------------------------------------
   const barClickStateRef = useRef({ props, rdd, browserH, browserW })
   barClickStateRef.current = { props, rdd, browserH, browserW }
-  // Phones: a tap on a bar used to throw the user onto the price chart with no warning.
-  // It now stays on the bar chart and reads out that year's bar; the price chart for
-  // the year is one deliberate tap away. Tablets and desktop keep the direct jump.
+  // A tap on a bar opens that year's price chart on every device (owner 2026-12-11,
+  // replacing the 2026-12-05 phone readout-first tap). On phones, press and hold a bar
+  // to read out its year, dates and gain without leaving the bar chart.
   const [phoneBarReadout, setPhoneBarReadout] = useState(null)
+  const barLongPressed = useCallback((year) => {
+    setPhoneBarReadout({ year })
+  }, [])
   const barClicked = useCallback((year) => {
     const current = barClickStateRef.current
-    if (current.rdd.isMobile && !current.rdd.isTablet) {
-      setPhoneBarReadout(previous => (previous && previous.year === year ? null : { year }))
-      return
-    }
+    setPhoneBarReadout(null)
     current.props.SetLineChartYear(year)
 
     if (current.rdd.isMobile) {
@@ -4188,6 +4188,7 @@ const SeasonalBarChart = (props) => {
             showMFE={props.showMFE}
             showMAE={props.showMAE}
             barClicked={barClicked}
+            barLongPressed={isPhone ? barLongPressed : undefined}
             barChartLongOrShort={props.barChartLongOrShort}
             UITheme={props.UITheme}
             barChartExcursionStyle={props.barChartExcursionStyle}

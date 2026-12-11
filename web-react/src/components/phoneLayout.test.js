@@ -13,8 +13,11 @@ import { redirectBackFromSeasonals } from './Common';
 
 jest.mock('./twFetch', () => ({ twFetch: () => new Promise(() => {}), registerTwFetchAuth: () => {} }));
 jest.mock('./Common', () => ({ ...jest.requireActual('./Common'), redirectBackFromSeasonals: jest.fn() }));
-jest.mock('./BarChart', () => ({ barClicked }) => (
-  <button type="button" data-testid="bar-2025" onClick={() => barClicked('2025')}>bar 2025</button>
+jest.mock('./BarChart', () => ({ barClicked, barLongPressed }) => (
+  <>
+    <button type="button" data-testid="bar-2025" onClick={() => barClicked('2025')}>bar 2025</button>
+    {barLongPressed && <button type="button" data-testid="hold-2025" onClick={() => barLongPressed('2025')}>hold 2025</button>}
+  </>
 ));
 jest.mock('./StudyDialog', () => ({ StudyDialog: () => null }));
 jest.mock('./BuyHoldAcrossTimeDialog', () => ({ BuyHoldAcrossTimeDialog: () => null }));
@@ -169,12 +172,21 @@ describe('opportunity table footer on phones', () => {
 });
 
 describe('bar tap on the bar chart', () => {
-  test('phones stay on the bar chart and read out the year; the price chart is a deliberate tap', () => {
+  test('phones: a tap opens the price chart for the year straight away', () => {
     const chartTo = jest.fn();
     const SetLineChartYear = jest.fn();
     withContext(PHONE, 390, 844, <Viewer component={SeasonalBarChart} props={viewerProps({ chartTo, SetLineChartYear })} />);
-
     fireEvent.click(screen.getByTestId('bar-2025'));
+    expect(SetLineChartYear).toHaveBeenCalledWith('2025');
+    expect(chartTo).toHaveBeenCalledWith(1);
+    expect(document.querySelector('.phone-bar-readout')).toBeNull();
+  });
+
+  test('phones: press and hold reads out the year without leaving the bar chart', () => {
+    const chartTo = jest.fn();
+    const SetLineChartYear = jest.fn();
+    withContext(PHONE, 390, 844, <Viewer component={SeasonalBarChart} props={viewerProps({ chartTo, SetLineChartYear })} />);
+    fireEvent.click(screen.getByTestId('hold-2025'));
     expect(chartTo).not.toHaveBeenCalled();
     expect(SetLineChartYear).not.toHaveBeenCalled();
     const readout = document.querySelector('.phone-bar-readout');
@@ -195,6 +207,7 @@ describe('bar tap on the bar chart', () => {
     expect(SetLineChartYear).toHaveBeenCalledWith('2025');
     expect(chartTo).toHaveBeenCalledWith(2);
     expect(document.querySelector('.phone-bar-readout')).toBeNull();
+    expect(screen.queryByTestId('hold-2025')).toBeNull(); // no press-and-hold off phones
   });
 
   test('the phone controls panel labels every control', () => {

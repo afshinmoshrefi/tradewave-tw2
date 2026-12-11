@@ -1,4 +1,4 @@
-import React, { useContext, useMemo } from 'react';
+import React, { useContext, useMemo, useRef } from 'react';
 import { Bar } from 'react-chartjs-2';
 import { UserContext } from './UserContext';
 import { UIcolors, themeColors } from './Common';
@@ -142,10 +142,13 @@ const BarChart = ({
     showMFE,
     showMAE,
     barClicked,
+    barLongPressed,
     barChartLongOrShort,
     UITheme,
     barChartExcursionStyle,
 }) => {
+    const chartRef = useRef(null);
+    const pressRef = useRef({ timer: null, x: 0, y: 0, fired: false, firedAt: 0 });
     const { rdd, loggedinUser } = useContext(UserContext);
     const tc = themeColors(UITheme);
     const excursionStyle = normalizeBarChartExcursionStyle(barChartExcursionStyle);
@@ -254,6 +257,8 @@ const BarChart = ({
     const options = {
         animation: false,
         onClick: function (event, item) {
+            // A press-and-hold already showed this bar's readout: do not also open the price chart.
+            if (Date.now() - pressRef.current.firedAt < 800) return;
             if (item.length > 0) {
                 barClicked(labels[item[0].index]);
             }
@@ -370,9 +375,57 @@ const BarChart = ({
         },
     };
 
+    // Phones only (barLongPressed is passed for phones): press and hold a bar for 500 ms.
+    const LONG_PRESS_MS = 500;
+    const MOVE_TOLERANCE_PX = 10;
+    const clearPress = () => {
+        if (pressRef.current.timer) clearTimeout(pressRef.current.timer);
+        pressRef.current.timer = null;
+    };
+    const barIndexAt = (clientX) => {
+        const chart = chartRef.current;
+        if (!chart || !chart.canvas || !chart.scales || !chart.scales.x) return -1;
+        const rect = chart.canvas.getBoundingClientRect();
+        const index = Math.round(chart.scales.x.getValueForPixel(clientX - rect.left));
+        return Number.isInteger(index) && index >= 0 && index < labels.length ? index : -1;
+    };
+    const pressHandlers = barLongPressed ? {
+        onTouchStart: (event) => {
+            const touch = event.touches && event.touches[0];
+            if (!touch || event.touches.length > 1) { clearPress(); return; }
+            clearPress();
+            pressRef.current.x = touch.clientX;
+            pressRef.current.y = touch.clientY;
+            pressRef.current.timer = setTimeout(() => {
+                pressRef.current.timer = null;
+                const index = barIndexAt(pressRef.current.x);
+                if (index < 0) return;
+                pressRef.current.firedAt = Date.now();
+                barLongPressed(labels[index]);
+            }, LONG_PRESS_MS);
+        },
+        onTouchMove: (event) => {
+            const touch = event.touches && event.touches[0];
+            if (!touch) return;
+            if (Math.abs(touch.clientX - pressRef.current.x) > MOVE_TOLERANCE_PX
+                || Math.abs(touch.clientY - pressRef.current.y) > MOVE_TOLERANCE_PX) clearPress();
+        },
+        onTouchEnd: clearPress,
+        onTouchCancel: clearPress,
+        onContextMenu: (event) => event.preventDefault(),
+    } : {};
+
     return (
-        <div style={{ backgroundColor: UIcolors(loggedinUser, UITheme)['background_barchart'], height: '100%' }}>
+        <div
+            style={{
+                backgroundColor: UIcolors(loggedinUser, UITheme)['background_barchart'],
+                height: '100%',
+                ...(barLongPressed ? { WebkitTouchCallout: 'none', WebkitUserSelect: 'none', userSelect: 'none' } : {}),
+            }}
+            {...pressHandlers}
+        >
             <Bar
+                ref={chartRef}
                 key={`${UITheme}`}
                 data={data}
                 options={options}
