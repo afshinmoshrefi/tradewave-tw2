@@ -660,7 +660,7 @@ def test_lead_in_down_keeps_only_down_seasons_and_restates_the_stats(lead_in_rou
     assert (stats['Num Winners'], stats['Num Losers'], stats['Avg Profit - All']) == \
         ('3', '1', '0.75%')
     assert body['condition'] == {'lead_in': 'down', 'month': 8, 'month_name': 'August',
-                                 'matched': 4, 'of_total': 10}
+                                 'whole_month': False, 'matched': 4, 'of_total': 10}
     assert body['request']['lead_in'] == 'down'
     # The trend averages the matched seasons only.
     assert sorted(body['trend']['years']) == ['2017', '2019', '2022', '2025']
@@ -725,3 +725,38 @@ def test_calendar_periods_match_the_viewer_table():
     assert viewer == engine
     assert set(engine) == {"january_barometer", "best_six_months", "worst_six_months",
                            "september"}
+
+
+@pytest.mark.unit
+def test_lead_month_conditions_on_another_whole_month(lead_in_route):
+    # July is flat in the fixture (every July close is 100), so no season matches, and the
+    # condition names July as a whole month.
+    api = lead_in_route
+    _, body = _get(api, SEPT_PATH, _token(api), lead_in='down', lead_month='7')
+    assert body['condition'] == {'lead_in': 'down', 'month': 7, 'month_name': 'July',
+                                 'whole_month': True, 'matched': 0, 'of_total': 10}
+    assert body['request']['lead_month'] == 7
+    # The period's own lead-in month is the default form, not a whole-month condition.
+    _, own = _get(api, SEPT_PATH, _token(api), lead_in='down', lead_month='8')
+    assert own['condition']['whole_month'] is False and 'lead_month' not in own['request']
+    # lead_month needs lead_in and must be 1-12.
+    response, _ = _get(api, SEPT_PATH, _token(api), lead_month='7')
+    assert response.status_code == 400
+    response, _ = _get(api, SEPT_PATH, _token(api), lead_in='down', lead_month='13')
+    assert response.status_code == 400
+
+
+@pytest.mark.unit
+def test_lead_in_window_for_another_month():
+    import named_periods as np_
+    dates = ['2024-10-31', '2024-11-01', '2024-11-29', '2024-12-02', '2024-12-23',
+             '2025-01-31', '2025-02-03', '2025-04-29', '2025-04-30']
+    # Santa base Dec 23: November = Oct 31 close -> Nov 29 close.
+    assert np_.lead_in_window(dates, 4, 11) == (0, 2)
+    # Own month (December) = the default: Nov 29 close -> base close.
+    assert np_.lead_in_window(dates, 4, 12) == (2, 4)
+    assert np_.lead_in_window(dates, 4) == (2, 4)
+    # A base in April, condition January: Dec 23 close -> Jan 31 close, same season.
+    assert np_.lead_in_window(dates, 8, 1) == (4, 5)
+    # A month the history does not cover.
+    assert np_.lead_in_window(dates, 4, 10) is None

@@ -450,12 +450,12 @@ _VS_BOTTOM_SLIDES = {"trend_chart", "wave_stats", "ai_scores", "price_chart"}
 _VS_FIELDS = {
     "symbol", "market", "entry_date", "days_out", "years", "pe_cycle",
     "show_mfe", "show_mae", "show_tooltips", "bottom_slide", "published_list",
-    "named_period", "lead_in",
+    "named_period", "lead_in", "lead_month",
 }
 # A named period (TW-TASK-0043) is loaded only by Tara's deterministic named-period command,
 # never by the model's update_view tool: the tool keeps its original field list.
-_VS_MODEL_FIELDS = _VS_FIELDS - {"named_period", "lead_in"}
-_VS_NAMED_PERIOD_FIELDS = {"named_period", "market", "symbol", "years", "lead_in"}
+_VS_MODEL_FIELDS = _VS_FIELDS - {"named_period", "lead_in", "lead_month"}
+_VS_NAMED_PERIOD_FIELDS = {"named_period", "market", "symbol", "years", "lead_in", "lead_month"}
 _VS_LEAD_IN = {"up", "down"}
 _VS_NAMED_PERIOD_ID_RE = re.compile(r"^[a-z0-9_]{1,40}$")
 
@@ -487,6 +487,13 @@ def _validate_named_period_spec(spec):
         if spec.get("lead_in") not in _VS_LEAD_IN:
             return {}
         out["lead_in"] = spec["lead_in"]
+    if "lead_month" in spec:
+        # The condition month (1-12) when it is not the period's own lead-in month.
+        lm = spec.get("lead_month")
+        if ("lead_in" not in out or not isinstance(lm, int) or isinstance(lm, bool)
+                or not 1 <= lm <= 12):
+            return {}
+        out["lead_month"] = lm
     return out
 
 
@@ -536,7 +543,7 @@ def _validate_view_spec(spec, current_view=None):
         return {}
     if "named_period" in spec:
         return _validate_named_period_spec(spec)
-    if "lead_in" in spec:
+    if "lead_in" in spec or "lead_month" in spec:
         return {}   # a lead-in condition exists only on a named-period view
     out = {}
     if "symbol" in spec:

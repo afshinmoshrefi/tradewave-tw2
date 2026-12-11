@@ -229,11 +229,17 @@ def _condition_facts(spec, symbol, condition, rows, stats):
         up, down = int(stats.get("Num Winners")), int(stats.get("Num Losers"))
     except (TypeError, ValueError):
         return []
+    if condition.get("whole_month"):
+        measured = "the whole month, from %s's last close to %s's last close" % (
+            before_month, month)
+    else:
+        measured = "measured from %s's last close to the close before it started" % (
+            before_month)
     facts.append(
-        "In the %s of %s seasons when %s was %s before %s (measured from %s's last close "
-        "to the close before it started), %s rose in %s and fell in %s." % (
+        "In the %s of %s years when %s was %s before %s (%s), %s rose in %s and fell "
+        "in %s." % (
             condition["matched"], condition["of_total"], month, word, _called(spec),
-            before_month, symbol, up, down))
+            measured, symbol, up, down))
     average = _signed(stats.get("Avg Profit - All"))
     if average:
         facts.append("The average move was %s." % average)
@@ -245,7 +251,7 @@ def _condition_facts(spec, symbol, condition, rows, stats):
         entry = last.get("entry_trade_date")
         exit_ = last.get("period_exit_date") or last.get("exit_trade_date")
         if value and entry and exit_:
-            text = "Last matching season (%s): %s" % (_season_range(entry, exit_), value)
+            text = "Last matching year (%s): %s" % (_season_range(entry, exit_), value)
             if lead:
                 text += ", after %s's %s lead-in" % (month, lead)
             facts.append(text + ".")
@@ -286,18 +292,19 @@ def build_named_period_command(message, current_view, user_token, *, find_securi
     text = str(message or "")
     spans = [match.span(1) if match.re is _BARE_SANTA_RE else match.span()]
 
-    # Lead-in condition (phase 4). Only the period's own lead-in month can condition it.
-    lead_in, month_note = None, None
+    # Lead-in condition (phase 4). The period's own lead-in month, or (owner 2026-12-11:
+    # "if November was down, how did the Santa Claus Rally do?") any other month: that
+    # whole calendar month before the period.
+    lead_in, lead_month, month_note = None, None, None
     condition_asked = parse_lead_in(text)
     if condition_asked is not None:
         direction, month, cond_match = condition_asked
         spans.append(cond_match.span())
         expected = named_periods.lead_in_month(spec)
-        if expected is not None and month == expected:
+        if expected is not None:
             lead_in = direction
-        elif expected is not None:
-            month_note = "For %s, the lead-in month is %s." % (
-                _called(spec), named_periods.MONTH_NAMES[expected - 1])
+            if month != expected:
+                lead_month = month
 
     rest = _strip_spans(text, spans)
     years = _requested_years(rest) or DEFAULT_YEARS
@@ -326,6 +333,8 @@ def build_named_period_command(message, current_view, user_token, *, find_securi
     params = {"comparison_direction": "long"}
     if lead_in:
         params["lead_in"] = lead_in
+    if lead_month:
+        params["lead_month"] = lead_month
     status, payload = tg._loopback_json(
         "/NamedPeriod/%s/%s/%s/%s" % (
             quote(str(market)), quote(spec["id"]), quote(symbol), years),
@@ -339,7 +348,8 @@ def build_named_period_command(message, current_view, user_token, *, find_securi
     echo = payload.get("request") if isinstance(payload.get("request"), dict) else {}
     if (str(echo.get("period_id")) != spec["id"] or str(echo.get("market")) != str(market)
             or str(echo.get("symbol") or "").upper() != symbol
-            or echo.get("lead_in") != lead_in):
+            or echo.get("lead_in") != lead_in
+            or echo.get("lead_month") != lead_month):
         return _engine_error(None, {}, spec, market, symbol)
 
     condition = None
@@ -348,7 +358,7 @@ def build_named_period_command(message, current_view, user_token, *, find_securi
         if not (isinstance(condition, dict) and condition.get("lead_in") == lead_in
                 and isinstance(condition.get("matched"), int)
                 and isinstance(condition.get("of_total"), int)
-                and condition.get("month") == named_periods.lead_in_month(spec)
+                and condition.get("month") == (lead_month or named_periods.lead_in_month(spec))
                 and condition.get("month_name")):
             return _engine_error(None, {}, spec, market, symbol)
 
@@ -359,13 +369,13 @@ def build_named_period_command(message, current_view, user_token, *, find_securi
     if condition is not None and condition["matched"] == 0 and period.get("entry"):
         word = "down" if lead_in == "down" else "up"
         return _boundary(
-            "%s was not %s before %s in any of the last %s seasons for %s, so there is no "
+            "%s was not %s before %s in any of the last %s years for %s, so there is no "
             "result for that condition and I have not changed the chart." % (
                 condition["month_name"], word, html.escape(_called(spec)),
                 condition["of_total"], html.escape(symbol)))
     if not isinstance(rows, list) or not stats or not period.get("entry"):
         return _boundary(
-            "%s does not have enough completed %s seasons in TradeWave, so I have not "
+            "%s does not have enough completed %s years in TradeWave, so I have not "
             "changed the chart." % (html.escape(symbol), html.escape(name)))
 
     try:
@@ -378,6 +388,8 @@ def build_named_period_command(message, current_view, user_token, *, find_securi
     }
     if lead_in:
         view_spec["lead_in"] = lead_in
+    if lead_month:
+        view_spec["lead_month"] = lead_month
     view = tg._validate_view_spec(view_spec)
     if not view:
         return _engine_error(None, {}, spec, market, symbol)
@@ -392,7 +404,7 @@ def build_named_period_command(message, current_view, user_token, *, find_securi
         average = _signed(stats.get("Avg Profit - All"))
         try:
             seasons = int(up) + int(down)
-            facts.append("%s rose in %s of the last %s seasons and fell in %s." % (
+            facts.append("%s rose in %s of the last %s years and fell in %s." % (
                 symbol, int(up), seasons, int(down)))
         except (TypeError, ValueError):
             pass
@@ -405,25 +417,25 @@ def build_named_period_command(message, current_view, user_token, *, find_securi
                 if isinstance(period.get("last_completed"), dict) else None)
         last_row = by_year.get(str(last.get("year"))) if last else None
         if last_row and last_row.get("completed") and _row_return(last_row):
-            facts.append("Last season (%s): %s." % (
+            facts.append("Last year (%s): %s." % (
                 _season_range(last["entry"], last["exit"]), _row_return(last_row)))
     by_year = {str(row.get("year")): row for row in rows if isinstance(row, dict)}
     current_row = by_year.get(str(period.get("year")))
     if (period.get("status") == "active" and current_row and not current_row.get("completed")
             and current_row.get("exit_trade_date") and _row_return(current_row)):
-        facts.append("This season so far: %s through %s." % (
+        facts.append("This year so far: %s through %s." % (
             _row_return(current_row), _date_text(current_row["exit_trade_date"])))
     if not [fact for fact in facts if fact != month_note]:
         return _boundary(
-            "%s does not have enough completed %s seasons in TradeWave, so I have not "
+            "%s does not have enough completed %s years in TradeWave, so I have not "
             "changed the chart." % (html.escape(symbol), html.escape(name)))
 
     definition = str(period.get("definition") or spec["definition"]).strip()
     source = str(period.get("source") or spec["source"]).strip()
-    how = "%s (%s). Each bar is one season, measured on its own trading days." % (
+    how = "%s (%s). Each bar is one year, measured on its own trading days." % (
         definition.rstrip("."), source)
     if condition is not None:
-        how += " Only the seasons when %s was %s are shown." % (
+        how += " Only the years when %s was %s are shown." % (
             condition["month_name"], "down" if lead_in == "down" else "up")
     parts = {
         "format": "A",

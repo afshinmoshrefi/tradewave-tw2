@@ -505,3 +505,16 @@ def test_study_sentence_names_both_conditions():
 
 def test_remembered_markets_include_the_second_condition():
     assert remembered_markets({'and_symbol': 'CL', 'and_resourceID': '7'}) == {'CL': '7'}
+
+
+def test_a_named_period_question_uses_the_period_symbol_not_the_open_chart():
+    # Owner 2026-12-11: with NYA open, "if november was down, how did santa claus rally
+    # do" answered for NYA. The Santa Claus Rally is an S&P 500 (SPX, Indices) study.
+    from study_question import named_period_default
+    assert named_period_default('if november was down, how did santa claus rally do',
+                                'NYA', '5') == ('SPX', '5')
+    # A calendar period is an ordinary date range: the open chart stays.
+    assert named_period_default('how did AAPL do may to october', 'AAPL', '0') == ('AAPL', '0')
+    # No period named: the open chart stays.
+    assert named_period_default('if November was down, how did December do', 'NYA', '5') == \
+        ('NYA', '5')

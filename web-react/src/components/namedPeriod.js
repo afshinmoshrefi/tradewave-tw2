@@ -13,7 +13,11 @@
 // period's base close, e.g. December for the Santa Claus Rally) rose ('up') or fell
 // ('down'). The engine does the filtering and the statistics.
 //
-// State shape (App.js): namedPeriod = { id[, leadIn] } while the mode is on. Market, symbol, years
+// lead_month (owner 2026-12-11): a condition on another month ("if November was down, how
+// did the Santa Claus Rally do?") = that whole calendar month before the period. Only with
+// lead_in. Absent = the period's own lead-in month.
+//
+// State shape (App.js): namedPeriod = { id[, leadIn[, leadMonth]] } while the mode is on. Market, symbol, years
 // and PE filter are the viewer's ordinary state, so the normal controls drive the named
 // request too. enterNamedPeriod({ id, market, symbol, years }) is the one entry point
 // (links, back/forward, and Tara's set_view in phase 3).
@@ -22,7 +26,7 @@ import { phoneDateRange } from './patternSummary';
 
 export const NAMED_PERIOD_PARAM = 'np';
 // Every parameter the named link owns; leaving the mode removes all of them.
-export const NAMED_PERIOD_LINK_PARAMS = ['np', 'm', 'sym', 'years', 'lead_in'];
+export const NAMED_PERIOD_LINK_PARAMS = ['np', 'm', 'sym', 'years', 'lead_in', 'lead_month'];
 export const NAMED_LEAD_IN_VALUES = ['up', 'down'];
 // Used when the link names no market/symbol (the engine's own default for every v1 period).
 export const NAMED_PERIOD_DEFAULT_MARKET = '5';
@@ -73,18 +77,29 @@ export function parseNamedPeriodLink(search, resources) {
     if (!isNamedLeadIn(lower)) return null;
     link.leadIn = lower;
   }
+  const leadMonth = query.get('lead_month');
+  if (leadMonth !== null) {
+    const month = Number(leadMonth.trim());
+    if (!link.leadIn || !isNamedLeadMonth(month)) return null;
+    link.leadMonth = month;
+  }
   return link;
 }
 
 // The query string (with leading "?") for a named view. `extra` keeps unrelated params
 // the viewer already preserves on its own links (e.g. view).
-export function namedPeriodLinkSearch({ id, market, symbol, years, leadIn }, extra = {}) {
+export function isNamedLeadMonth(value) {
+  return Number.isInteger(value) && value >= 1 && value <= 12;
+}
+
+export function namedPeriodLinkSearch({ id, market, symbol, years, leadIn, leadMonth }, extra = {}) {
   const params = new URLSearchParams();
   params.set(NAMED_PERIOD_PARAM, id);
   if (market !== undefined && market !== null && market !== '') params.set('m', String(market));
   if (symbol) params.set('sym', String(symbol).toUpperCase());
   if (years) params.set('years', String(years).toLowerCase());
   if (isNamedLeadIn(leadIn)) params.set('lead_in', leadIn);
+  if (isNamedLeadIn(leadIn) && isNamedLeadMonth(leadMonth)) params.set('lead_month', String(leadMonth));
   Object.entries(extra || {}).forEach(([key, value]) => {
     if (value !== undefined && value !== null && value !== '') params.set(key, String(value));
   });
@@ -181,8 +196,9 @@ export function planEnterNamedPeriod(request, current = {}) {
     trendChartStartDate: current.trendChartStartDate || '',
   } : null;
   const leadIn = isNamedLeadIn(request.leadIn) ? request.leadIn : null;
+  const leadMonth = leadIn && isNamedLeadMonth(request.leadMonth) ? request.leadMonth : null;
   return {
-    namedPeriod: leadIn ? { id, leadIn } : { id },
+    namedPeriod: leadIn ? (leadMonth ? { id, leadIn, leadMonth } : { id, leadIn }) : { id },
     view: { market, symbol, years: years ? years.years : null, pe: years ? years.pe : null },
     returnTo,
     keepReturnTo: Boolean(current.namedPeriod),
@@ -204,11 +220,17 @@ export function planTaraNamedPeriodAction(requested, current = {}) {
   if (!Number.isInteger(years) || years < 1 || years > 99) return null;
   const hasLeadIn = requested.lead_in !== undefined && requested.lead_in !== null;
   if (hasLeadIn && !isNamedLeadIn(requested.lead_in)) return null;
+  const hasLeadMonth = requested.lead_month !== undefined && requested.lead_month !== null;
+  if (hasLeadMonth && (!hasLeadIn || !isNamedLeadMonth(requested.lead_month))) return null;
   const target = { named_period: requested.named_period, market, symbol, years, pe_cycle: 'cons' };
   const enter = { id: requested.named_period, market, symbol, years: String(years) };
   if (hasLeadIn) {
     target.lead_in = requested.lead_in;
     enter.leadIn = requested.lead_in;
+  }
+  if (hasLeadMonth) {
+    target.lead_month = requested.lead_month;
+    enter.leadMonth = requested.lead_month;
   }
   // enterNamedPeriod with a plain year count selects consecutive years.
   return { target, enter };
@@ -216,7 +238,7 @@ export function planTaraNamedPeriodAction(requested, current = {}) {
 
 // The named view as the viewer has it now, in the shape taraViewKey reads. The /NamedPeriod
 // fetch reports with it, and App compares it with a pending Tara transaction.
-export function namedViewSnapshot({ id, market, symbol, seasonalYears, PEselected, leadIn }) {
+export function namedViewSnapshot({ id, market, symbol, seasonalYears, PEselected, leadIn, leadMonth }) {
   const view = {
     named_period: String(id || ''),
     market: String(market ?? ''),
@@ -225,6 +247,7 @@ export function namedViewSnapshot({ id, market, symbol, seasonalYears, PEselecte
     pe_cycle: PEselected || 'cons',
   };
   if (isNamedLeadIn(leadIn)) view.lead_in = leadIn;
+  if (isNamedLeadIn(leadIn) && isNamedLeadMonth(leadMonth)) view.lead_month = leadMonth;
   return view;
 }
 
@@ -343,7 +366,8 @@ export function namedResponseMatches(request, response) {
     && String(echo.market) === String(request.market)
     && String(echo.symbol || '').toUpperCase() === String(request.symbol || '').toUpperCase()
     // The lead-in condition must be the one asked for (absent on both sides without one).
-    && (echo.lead_in || null) === (isNamedLeadIn(request.leadIn) ? request.leadIn : null);
+    && (echo.lead_in || null) === (isNamedLeadIn(request.leadIn) ? request.leadIn : null)
+    && (echo.lead_month || null) === (isNamedLeadIn(request.leadIn) && isNamedLeadMonth(request.leadMonth) ? request.leadMonth : null);
 }
 
 // The banner line for a lead-in condition, from the engine's condition block:
@@ -352,7 +376,7 @@ export function namedConditionText(condition) {
   if (!condition || typeof condition !== 'object') return '';
   if (!isNamedLeadIn(condition.lead_in) || !condition.month_name) return '';
   if (!Number.isInteger(condition.matched) || !Number.isInteger(condition.of_total)) return '';
-  return `Only seasons when ${condition.month_name} was ${condition.lead_in}: ${condition.matched} of ${condition.of_total}`;
+  return `Only years when ${condition.month_name} was ${condition.lead_in}: ${condition.matched} of ${condition.of_total}`;
 }
 
 // The start date / days every "date range" surface should show (phone title summary,

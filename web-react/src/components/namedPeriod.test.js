@@ -352,7 +352,7 @@ describe('lead-in condition', () => {
 
   test('banner line comes from the engine condition block', () => {
     expect(namedConditionText({ lead_in: 'down', month: 12, month_name: 'December', matched: 6, of_total: 20 }))
-      .toBe('Only seasons when December was down: 6 of 20');
+      .toBe('Only years when December was down: 6 of 20');
     expect(namedConditionText(null)).toBe('');
     expect(namedConditionText({ lead_in: 'flat', month_name: 'December', matched: 1, of_total: 2 })).toBe('');
   });
@@ -391,5 +391,31 @@ describe('calendar named periods', () => {
       expect(o.namedPeriod).toBe(np.NAMED_PERIOD_PRESETS[i].id);
     });
     expect(new Set(monthsAndQtrsMenu.map((o) => o.id)).size).toBe(monthsAndQtrsMenu.length);
+  });
+});
+
+describe('lead month (owner 2026-12-11: a condition on another whole month)', () => {
+  const { taraViewKey } = require('./taraActionContract');
+  const { planTaraNamedPeriodAction, namedViewSnapshot } = require('./namedPeriod');
+  test('links, Tara actions, keys and echo checks carry lead_month', () => {
+    const link = parseNamedPeriodLink('?np=santa_claus_rally&m=5&sym=SPX&lead_in=down&lead_month=11', { 5: 'INDICES COMMON' });
+    expect(link.leadIn).toBe('down');
+    expect(link.leadMonth).toBe(11);
+    expect(parseNamedPeriodLink('?np=santa_claus_rally&lead_month=11', {})).toBeNull();
+    expect(parseNamedPeriodLink('?np=santa_claus_rally&lead_in=down&lead_month=13', {})).toBeNull();
+    expect(namedPeriodLinkSearch({ id: 'santa_claus_rally', market: '5', symbol: 'SPX', leadIn: 'down', leadMonth: 11 }))
+      .toBe('?np=santa_claus_rally&m=5&sym=SPX&lead_in=down&lead_month=11');
+    const plan = planTaraNamedPeriodAction({ named_period: 'santa_claus_rally', market: '5', symbol: 'SPX', years: 20, lead_in: 'down', lead_month: 11 });
+    expect(plan.enter.leadMonth).toBe(11);
+    expect(plan.target.lead_month).toBe(11);
+    expect(planTaraNamedPeriodAction({ named_period: 'santa_claus_rally', market: '5', symbol: 'SPX', years: 20, lead_month: 11 })).toBeNull();
+    const snap = namedViewSnapshot({ id: 'santa_claus_rally', market: '5', symbol: 'SPX', seasonalYears: '20', PEselected: 'cons', leadIn: 'down', leadMonth: 11 });
+    expect(snap.lead_month).toBe(11);
+    expect(taraViewKey(snap)).toBe(taraViewKey(plan.target));
+    expect(taraViewKey(snap)).not.toBe(taraViewKey({ ...plan.target, lead_month: undefined }));
+    const request = { id: 'santa_claus_rally', market: '5', symbol: 'SPX', leadIn: 'down', leadMonth: 11 };
+    const echo = { period_id: 'santa_claus_rally', market: '5', symbol: 'SPX', lead_in: 'down', lead_month: 11 };
+    expect(namedResponseMatches(request, { request: echo })).toBe(true);
+    expect(namedResponseMatches(request, { request: { ...echo, lead_month: undefined } })).toBe(false);
   });
 });

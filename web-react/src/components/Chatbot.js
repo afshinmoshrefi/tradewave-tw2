@@ -255,6 +255,7 @@ function Chatbot(props) {
       seasonalYears: props.seasonalYears,
       PEselected: props.PEselected,
       leadIn: props.namedPeriod.leadIn,
+      leadMonth: props.namedPeriod.leadMonth,
     }))
     : taraPatternContextKey(currentPatternContext);
 

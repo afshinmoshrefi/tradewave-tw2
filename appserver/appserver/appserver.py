@@ -4835,6 +4835,18 @@ def getNamedPeriod(resourceID, period_id, symbol, yrs):
     _lead_in = str(request.args.get('lead_in', '') or '').strip().lower()
     if _lead_in and _lead_in not in named_periods.LEAD_IN_CHOICES:
         return jsonify({**empty, 'error': 'invalid lead_in'}), 400
+    # Optional condition month (1-12). Absent or equal to the period's own lead-in month =
+    # the default lead-in. Another month = that whole calendar month before the period.
+    _lead_month_raw = str(request.args.get('lead_month', '') or '').strip()
+    _lead_month = None
+    if _lead_month_raw:
+        if not _lead_month_raw.isdigit() or not 1 <= int(_lead_month_raw) <= 12:
+            return jsonify({**empty, 'error': 'invalid lead_month'}), 400
+        if not _lead_in:
+            return jsonify({**empty, 'error': 'lead_month needs lead_in'}), 400
+        _lead_month = int(_lead_month_raw)
+        if _lead_month == named_periods.lead_in_month(spec):
+            _lead_month = None
 
     _resolution = _analytics()
     _effective_request = {
@@ -4851,6 +4863,8 @@ def getNamedPeriod(resourceID, period_id, symbol, yrs):
         _effective_request['comparison_direction'] = _comparison_direction
     if _lead_in:
         _effective_request['lead_in'] = _lead_in
+    if _lead_month:
+        _effective_request['lead_month'] = _lead_month
 
     # v3: rows carry the lead-in fields (phase 4).
     redis_key = (f'namedperiod_v3_{resourceID}_{symbol}_{spec["id"]}_{yrs}_'
@@ -4859,6 +4873,8 @@ def getNamedPeriod(resourceID, period_id, symbol, yrs):
         redis_key += f'_comparison_{_comparison_direction}'
     if _lead_in:
         redis_key += f'_leadin_{_lead_in}'
+    if _lead_month:
+        redis_key += f'_leadmonth_{_lead_month}'
     redis_key = _analytics_key(redis_key)
 
     token = request.args.get("token")
@@ -4928,10 +4944,10 @@ def getNamedPeriod(resourceID, period_id, symbol, yrs):
         metrics = named_periods.window_metrics(dates_list, closes, highs, lows, ib, i1)
         # Lead-in: the last close of the month before the base date's month -> the base
         # close (same close-to-close math as the season's own return).
-        lead = named_periods.lead_in_window(dates_list, ib)
+        lead = named_periods.lead_in_window(dates_list, ib, _lead_month)
         lead_full = None
         if lead is not None:
-            lead_full = 100 * (closes[ib] - closes[lead[0]]) / closes[lead[0]]
+            lead_full = 100 * (closes[lead[1]] - closes[lead[0]]) / closes[lead[0]]
         row = {
             'year': entry_year,
             'pct': str(metrics['p']) + ',' + str(metrics['ph']) + ',' + str(metrics['pl']),
@@ -4945,10 +4961,10 @@ def getNamedPeriod(resourceID, period_id, symbol, yrs):
             'low_date': metrics['low_date'],
             'base_date': dates_list[ib],
             'base_price': metrics['c0'],
-            'lead_in_return': (long_return_pct(closes[lead[0]], closes[ib])
+            'lead_in_return': (long_return_pct(closes[lead[0]], closes[lead[1]])
                                if lead is not None else None),
             'lead_in_start': dates_list[lead[0]] if lead is not None else None,
-            'lead_in_end': dates_list[ib] if lead is not None else None,
+            'lead_in_end': dates_list[lead[1]] if lead is not None else None,
         }
         records.append({'row': row, 'metrics': metrics, 'completed': completed,
                         'lead_in_full': lead_full,
@@ -4971,11 +4987,12 @@ def getNamedPeriod(resourceID, period_id, symbol, yrs):
         records = [record for record in records
                    if named_periods.lead_in_matches(record['lead_in_full'], _lead_in)]
         completed_records = [record for record in records if record['completed']]
-        _lead_month = named_periods.lead_in_month(spec)
+        _cond_month = _lead_month or named_periods.lead_in_month(spec)
         condition = {
             'lead_in': _lead_in,
-            'month': _lead_month,
-            'month_name': named_periods.MONTH_NAMES[_lead_month - 1] if _lead_month else None,
+            'month': _cond_month,
+            'whole_month': bool(_lead_month),
+            'month_name': named_periods.MONTH_NAMES[_cond_month - 1] if _cond_month else None,
             'matched': len(completed_records),
             'of_total': of_total,
         }

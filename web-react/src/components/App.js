@@ -1738,6 +1738,7 @@ const App = () => {
         seasonalYears,
         PEselected,
         leadIn: namedPeriod.leadIn,
+        leadMonth: namedPeriod.leadMonth,
       })
       : {
         market: marketIdForName(selectedSecurity),
@@ -3878,7 +3879,7 @@ const App = () => {
     const shareSuffix = sharedPatternAuth ? '&s=' + sharedPatternAuth.share : '';
     // Named period mode shows its own link (?np=...); leaving it writes ?o= again.
     const namedSearch = namedPeriod
-      ? namedPeriodLinkSearch({ id: namedPeriod.id, market: fg_id, symbol, years: yearsSpec(seasonalYears, PEselected), leadIn: namedPeriod.leadIn }, { view: requestedView })
+      ? namedPeriodLinkSearch({ id: namedPeriod.id, market: fg_id, symbol, years: yearsSpec(seasonalYears, PEselected), leadIn: namedPeriod.leadIn, leadMonth: namedPeriod.leadMonth }, { view: requestedView })
       : '';
     const newUrl = namedPeriod
       ? window.location.pathname + namedSearch
@@ -3886,7 +3887,7 @@ const App = () => {
     const historyState = namedPeriod ? { twNamed: namedSearch } : { tw: b64 };
 
     const patternKey = namedPeriod  // a year switch is a new history entry
-      ? 'np|' + namedPeriod.id + '|' + fg_id + '|' + symbol + '|' + (analyticsYear || '') + '|' + (namedPeriod.leadIn || '')
+      ? 'np|' + namedPeriod.id + '|' + fg_id + '|' + symbol + '|' + (analyticsYear || '') + '|' + (namedPeriod.leadIn || '') + (namedPeriod.leadMonth ? ':' + namedPeriod.leadMonth : '')
       : symbol + '|' + startDate + '|' + (analyticsYear || '');
 
     // The URL already shows this exact view (e.g. back/forward restored the pattern and the
@@ -3913,7 +3914,7 @@ const App = () => {
     }
 
     prevPatternKey.current = patternKey;
-  }, [symbol, startDate, daysOut, seasonalYears, PEselected, selectedSecurity, Object.keys(resourceObj).length, queryStringApplied, chartDirection, sharedPatternAuth?.share, analyticsYear, namedPeriod?.id, namedPeriod?.leadIn])
+  }, [symbol, startDate, daysOut, seasonalYears, PEselected, selectedSecurity, Object.keys(resourceObj).length, queryStringApplied, chartDirection, sharedPatternAuth?.share, analyticsYear, namedPeriod?.id, namedPeriod?.leadIn, namedPeriod?.leadMonth])
 
   //-------------------------------------------------------------------------------
   // Handle browser back/forward button to restore previous patterns
@@ -3929,7 +3930,7 @@ const App = () => {
         if (!namedLink) return;
         isPopstateNav.current = true;
         prevPatternKey.current = 'np|' + namedLink.id + '|' + (namedLink.market || '') + '|' + (namedLink.symbol || '')
-          + '|' + (readAnalyticsYearFromUrl(window.location.search) || '') + '|' + (namedLink.leadIn || '');
+          + '|' + (readAnalyticsYearFromUrl(window.location.search) || '') + '|' + (namedLink.leadIn || '') + (namedLink.leadMonth ? ':' + namedLink.leadMonth : '');
         enterNamedPeriodRef.current(namedLink);
         return;
       }

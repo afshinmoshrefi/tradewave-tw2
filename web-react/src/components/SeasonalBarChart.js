@@ -110,6 +110,7 @@ const SeasonalBarChart = (props) => {
   const namedId = props.namedPeriod && props.namedPeriod.id ? String(props.namedPeriod.id) : ''
   // Optional lead-in condition (phase 4): 'up' / 'down', '' = every season.
   const namedLeadIn = namedId && props.namedPeriod.leadIn ? String(props.namedPeriod.leadIn) : ''
+  const namedLeadMonth = namedLeadIn && Number.isInteger(props.namedPeriod.leadMonth) ? props.namedPeriod.leadMonth : null
   const currentViewKey = useMemo(() => taraViewKey({
     market: String(marketId ?? ''),
     symbol: String(props.symbol || '').toUpperCase(),
@@ -193,6 +194,7 @@ const SeasonalBarChart = (props) => {
     seasonalYears: props.seasonalYears,
     PEselected: props.PEselected,
     leadIn: namedLeadIn,
+    leadMonth: namedLeadMonth,
   })
 
   const reportViewerLoad = (
@@ -1099,9 +1101,10 @@ const SeasonalBarChart = (props) => {
     })
     setPrimaryChartLoading(true)
 
-    const request = { id: namedId, market: String(marketId), symbol: String(props.symbol).toUpperCase(), leadIn: namedLeadIn || null }
+    const request = { id: namedId, market: String(marketId), symbol: String(props.symbol).toUpperCase(), leadIn: namedLeadIn || null, leadMonth: namedLeadMonth }
     let sy = props.seasonalYears; if (props.PEselected !== 'cons') sy = `${props.PEselected}-${props.seasonalYears}`
-    const leadInParam = namedLeadIn ? `&lead_in=${encodeURIComponent(namedLeadIn)}` : ''
+    const leadInParam = (namedLeadIn ? `&lead_in=${encodeURIComponent(namedLeadIn)}` : '')
+      + (namedLeadIn && namedLeadMonth ? `&lead_month=${namedLeadMonth}` : '')
     const url = `${appserverURL()}/NamedPeriod/${marketId}/${encodeURIComponent(namedId)}/${props.symbol}/${sy}?token=${token}${leadInParam}`
     const showDialog = (title, contentText) => {
       props.SetDialogType('info-box')
@@ -1221,7 +1224,7 @@ const SeasonalBarChart = (props) => {
       unregisterAbort()
       abortRequest()
     }
-  }, [namedId, namedLeadIn, props.refreshKey, props.taraLoadGeneration, marketId, props.symbol, props.seasonalYears, props.PEselected, token, taraRetry]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [namedId, namedLeadIn, namedLeadMonth, props.refreshKey, props.taraLoadGeneration, marketId, props.symbol, props.seasonalYears, props.PEselected, token, taraRetry]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Pair the original snapshot with the exact successful ChartData4 response
   // for the range produced by the protected Reverse Date Range branch.

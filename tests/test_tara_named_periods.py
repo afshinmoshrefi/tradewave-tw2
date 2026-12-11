@@ -139,13 +139,13 @@ def test_default_period_reply_uses_engine_values_only(engine):
     parts = command["reply"].reply_parts
     assert parts["lead"] == "The Santa Claus Rally starts in 14 days: Dec 24, 2026 – Jan 5, 2027."
     assert parts["facts"] == (
-        "SPX rose in 7 of the last 12 seasons and fell in 5. The average move was -0.04%. "
-        "Last season (Dec 24, 2025 – Jan 5, 2026): +0.7%."
+        "SPX rose in 7 of the last 12 years and fell in 5. The average move was -0.04%. "
+        "Last year (Dec 24, 2025 – Jan 5, 2026): +0.7%."
     )
     assert parts["how"] == (
         "The last 5 trading days of December and the first 2 trading days of January, "
         "7 trading days in all (Yale and Jeffrey Hirsch, Stock Trader's Almanac). "
-        "Each bar is one season, measured on its own trading days."
+        "Each bar is one year, measured on its own trading days."
     )
     assert "\u2014" not in command["reply"]
 
@@ -160,7 +160,7 @@ def test_active_season_reply_says_running_now_and_so_far(engine):
     parts = command["reply"].reply_parts
     assert parts["lead"] == ("The Santa Claus Rally is running now. It started Dec 24, 2026 "
                              "and ends Jan 5, 2027.")
-    assert parts["facts"].endswith("This season so far: +0.31% through Dec 28, 2026.")
+    assert parts["facts"].endswith("This year so far: +0.31% through Dec 28, 2026.")
 
 
 def test_named_market_and_symbol_are_resolved_and_echoed(engine, monkeypatch):
@@ -287,7 +287,8 @@ def test_existing_view_specs_validate_exactly_as_before():
 def test_model_update_view_cannot_send_named_period():
     assert "named_period" not in tara_gateway._VS_MODEL_FIELDS
     assert "lead_in" not in tara_gateway._VS_MODEL_FIELDS
-    assert tara_gateway._VS_MODEL_FIELDS | {"named_period", "lead_in"} == tara_gateway._VS_FIELDS
+    assert "lead_month" not in tara_gateway._VS_MODEL_FIELDS
+    assert tara_gateway._VS_MODEL_FIELDS | {"named_period", "lead_in", "lead_month"} == tara_gateway._VS_FIELDS
 
 
 def test_signed_and_observed_named_spec_cleaners():
@@ -512,12 +513,12 @@ def test_lead_in_condition_asks_the_engine_and_loads_the_conditioned_view(engine
                                "symbol": "SPX", "years": 12, "lead_in": "down"}
     parts = command["reply"].reply_parts
     assert parts["facts"] == (
-        "In the 2 of 12 seasons when December was down before the Santa Claus Rally "
+        "In the 2 of 12 years when December was down before the Santa Claus Rally "
         "(measured from November's last close to the close before it started), SPX rose in 1 "
-        "and fell in 1. The average move was +0.3%. Last matching season "
+        "and fell in 1. The average move was +0.3%. Last matching year "
         "(Dec 24, 2024 – Jan 3, 2025): -0.53%, after December's -0.97% lead-in."
     )
-    assert parts["how"].endswith("Only the seasons when December was down are shown.")
+    assert parts["how"].endswith("Only the years when December was down are shown.")
     assert "median" not in command["reply"].lower()
 
 
@@ -536,19 +537,51 @@ def test_lead_in_condition_with_no_matching_season(engine):
         "santa claus rally if december was up", {}, "tok", find_securities=_no_securities)
     assert command["spec"] is None
     assert command["reply"] == (
-        "December was not up before the Santa Claus Rally in any of the last 12 seasons for "
+        "December was not up before the Santa Claus Rally in any of the last 12 years for "
         "SPX, so there is no result for that condition and I have not changed the chart.")
 
 
-def test_wrong_lead_in_month_names_the_right_one_and_answers_unconditioned(engine):
+def test_another_month_conditions_on_that_whole_month(engine):
+    # Owner 2026-12-11: "if November was down, how did the Santa Claus Rally do" answered
+    # an unconditioned record. November is now the condition: its whole calendar month.
+    payload = _conditioned_payload()
+    payload["condition"].update({"month": 11, "month_name": "November", "whole_month": True})
+    payload["request"]["lead_month"] = 11
+    engine["state"]["payload"] = payload
+    command = tnp.build_named_period_command(
+        "if november was down, how did santa claus rally do", {}, "tok",
+        find_securities=_no_securities)
+    assert engine["seen"][0]["params"] == {"comparison_direction": "long", "lead_in": "down",
+                                           "lead_month": 11}
+    assert command["spec"] == {"named_period": "santa_claus_rally", "market": "5",
+                               "symbol": "SPX", "years": 12, "lead_in": "down",
+                               "lead_month": 11}
+    facts = command["reply"].reply_parts["facts"]
+    assert facts.startswith(
+        "In the 2 of 12 years when November was down before the Santa Claus Rally (the whole "
+        "month, from October's last close to November's last close), SPX rose in 1 and fell "
+        "in 1.")
+    assert "lead-in month is" not in facts
+
+
+def test_another_month_echo_must_match(engine):
+    payload = _conditioned_payload()
+    payload["condition"].update({"month": 11, "month_name": "November", "whole_month": True})
+    engine["state"]["payload"] = payload     # no lead_month echoed
     command = tnp.build_named_period_command(
         "santa claus rally if november was down", {}, "tok", find_securities=_no_securities)
-    assert engine["seen"][0]["params"] == {"comparison_direction": "long"}
-    assert "lead_in" not in command["spec"]
-    parts = command["reply"].reply_parts
-    assert parts["facts"].startswith(
-        "For the Santa Claus Rally, the lead-in month is December. SPX rose in 7 of the last "
-        "12 seasons and fell in 5.")
+    assert command["spec"] is None
+
+
+def test_lead_month_view_spec_rules():
+    base = {"named_period": "santa_claus_rally", "market": "5", "symbol": "SPX"}
+    assert tara_gateway._validate_view_spec({**base, "lead_in": "down", "lead_month": 11})[
+        "lead_month"] == 11
+    assert tara_gateway._validate_view_spec({**base, "lead_month": 11}) == {}
+    assert tara_gateway._validate_view_spec({**base, "lead_in": "down", "lead_month": 13}) == {}
+    assert tara_gateway._validate_view_spec({"symbol": "SPX", "lead_month": 11}) == {}
+    spec = {**base, "years": 12, "lead_in": "down", "lead_month": 11}
+    assert chatbot._clean_signed_spec(spec) == spec
 
 
 def test_condition_words_are_not_sent_to_the_security_finder(engine):

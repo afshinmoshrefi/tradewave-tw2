@@ -538,6 +538,23 @@ def resolve_symbols(result, symbol, resource_id, lookup, find_name, remembered=N
     return result
 
 
+def named_period_default(text, symbol, resource_id):
+    """(symbol, resource_id) to fill sides the question leaves out: the named period's
+    default security when the question names a period (Santa Claus Rally -> SPX, Indices),
+    else the open chart's."""
+    try:
+        from tara_named_periods import match_named_period
+        spec, _match = match_named_period(_plain(text, MAX_QUESTION_CHARS + 1))
+    except Exception:
+        logger.warning('study question: named period check failed', exc_info=True)
+        return symbol, resource_id
+    # Calendar periods ("may to october") are ordinary date ranges (owner 2026-12-11):
+    # they keep the open chart, like any other date range.
+    if spec and not spec.get('calendar') and spec.get('symbol') and spec.get('market') is not None:
+        return str(spec['symbol']).upper(), str(spec['market'])
+    return symbol, resource_id
+
+
 def register_study_question(app, *, check_for_token, limiter, market_today, lookup, find_name,
                             call_model=default_call_model):
     from flask import jsonify, request
@@ -559,6 +576,11 @@ def register_study_question(app, *, check_for_token, limiter, market_today, look
             symbol, resource_id = 'AAPL', '0'
         if not SYMBOL.fullmatch(symbol or '') or not resource_id.isdigit():
             return jsonify({'ok': False, 'error': 'Load a symbol first.'}), 400
+        # A question about a named seasonal period ("if November was down, how did the
+        # Santa Claus Rally do?") is about that period's own market (SPX), not whatever
+        # chart happens to be open (owner 2026-12-11: it answered for NYA). A symbol the
+        # question names still wins: the chart symbol only fills a side left out.
+        symbol, resource_id = named_period_default(body.get('text'), symbol, resource_id)
         today = market_today()
         last_month = 12 if today.month == 1 else today.month - 1
         quarter = (today.month - 1) // 3 + 1

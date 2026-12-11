@@ -639,15 +639,33 @@ def lead_in_month(period_spec):
     return int(cal[index][5:7])
 
 
-def lead_in_window(dates, base_index):
-    """(start_index, base_index) of a season's lead-in: from the last close of the month
-    before the base date's month to the base close. None when the history has no close
-    before that month."""
+def lead_in_window(dates, base_index, month=None):
+    """(start_index, end_index) of a season's lead-in.
+
+    Default (month None, or the base date's own month): from the last close of the month
+    before the base date's month to the base close.
+
+    Another month (owner 2026-12-11: "if November was down, how did the Santa Claus Rally
+    do?"): that whole calendar month, the most recent one that ends before the base
+    date's month (November before a December base; January before an April base). It
+    runs from the last close before the month to the month's last close, the same
+    close-to-close math. None when the history does not cover it."""
     base = str(dates[base_index])[:10]
-    start = bisect.bisect_left(dates, base[:8] + '01') - 1
-    if start < 0:
+    base_year, base_month = int(base[:4]), int(base[5:7])
+    if month is None or int(month) == base_month:
+        start = bisect.bisect_left(dates, base[:8] + '01') - 1
+        if start < 0:
+            return None
+        return start, base_index
+    month = int(month)
+    year = base_year if month < base_month else base_year - 1
+    first = '%04d-%02d-01' % (year, month)
+    after = '%04d-%02d-01' % (year + (month == 12), 1 if month == 12 else month + 1)
+    start = bisect.bisect_left(dates, first) - 1
+    end = bisect.bisect_left(dates, after) - 1
+    if start < 0 or end <= start or end > base_index:
         return None
-    return start, base_index
+    return start, end
 
 
 def lead_in_matches(lead_in_return, lead_in):
