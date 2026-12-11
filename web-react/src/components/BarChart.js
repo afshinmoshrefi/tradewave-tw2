@@ -1,5 +1,6 @@
 import React, { useContext, useMemo, useRef } from 'react';
 import { Bar } from 'react-chartjs-2';
+import { Tooltip } from 'chart.js';
 import { UserContext } from './UserContext';
 import { UIcolors, themeColors } from './Common';
 import { buildBarChartSeries } from './barChartSeries';
@@ -13,6 +14,19 @@ import {
     getNeedleRange,
     normalizeBarChartExcursionStyle,
 } from './barChartExcursion';
+
+// Owner 2026-12-11: the bar tooltip must not open over the bars under the mouse. Put it
+// beside the cursor (yAlign 'center' lets Chart.js pick the side with more room) and keep
+// it inside the canvas vertically, so a tall bar never pushes it below the cursor.
+if (!Tooltip.positioners.twBesideCursor) {
+    Tooltip.positioners.twBesideCursor = function (elements, eventPosition) {
+        if (!elements.length || !eventPosition) return false;
+        const half = (this.height || 0) / 2 + 4;
+        const chartHeight = this.chart ? this.chart.height : eventPosition.y + half;
+        const y = Math.min(Math.max(eventPosition.y, half), Math.max(half, chartHeight - half));
+        return { x: eventPosition.x, y };
+    };
+}
 
 const formatPercent = (value) => {
     const rounded = Number.parseFloat(Number(value).toFixed(2));
@@ -312,6 +326,9 @@ const BarChart = ({
             },
             tooltip: {
                 enabled: tooltipEnabled,
+                position: 'twBesideCursor',
+                yAlign: 'center',
+                caretPadding: 14,
                 callbacks: {
                     title: function (context) {
                         return 'year: ' + context[0].label;

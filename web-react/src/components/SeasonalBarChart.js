@@ -3551,9 +3551,14 @@ const SeasonalBarChart = (props) => {
     const field = [...bar.querySelectorAll('select[aria-label="Days hold"]')]
       .find(el => el.getBoundingClientRect().height > 0)
     if (!field) return
+    const column = field.closest('.tw-toolbar-control')
     const sync = () => {
-      const h = field.getBoundingClientRect().height
-      if (h > 0) bar.style.setProperty('--tw-toolbar-field-h', h + 'px')
+      // Box height = twice the distance from the select's middle to the column bottom, so
+      // a bottom-anchored, centered checkbox has exactly the select's middle.
+      const f = field.getBoundingClientRect()
+      const bottom = column ? column.getBoundingClientRect().bottom : f.bottom
+      const h = 2 * (bottom - (f.top + f.bottom) / 2)
+      if (f.height > 0 && h > 0) bar.style.setProperty('--tw-toolbar-field-h', h + 'px')
     }
     sync()
     const observer = new ResizeObserver(sync)
