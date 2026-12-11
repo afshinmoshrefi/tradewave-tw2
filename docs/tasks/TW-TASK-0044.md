@@ -34,7 +34,7 @@ Recipe gotchas: the Playwright screen recording drifts up to 10 s behind real ti
 
 Publishing advice so far (Carbon, 2026-12-11): existing channel; one public playlist "TradeWave 2.0: Historical Stock Seasonality Tools"; Seasonal Periods public (Santa Claus Rally search season, starts Dec 24); Ask a Question and Timing Check public with notifications off; the three UI tours unlisted; pad 1440x900 to 1920x1080; upload .srt caption files; mark the cloned voice as altered/synthetic content; embed each video in its feature dialog. Owner decision pending.
 
-Panel library plan: in progress (brief at the session scratchpad; result to be added here).
+Panel library plan: done 2026-12-11, see `evidence/TW-TASK-0044/video-library-plan.md` (thread "Ask History First", about 28 videos, first 10 ordered). Owner pick pending.
 
 ## Acceptance and Regression Checks
 
@@ -52,3 +52,4 @@ Dev: videos recorded against dev (builds ac70f59b and 111a7bb4). Staging: not ch
 
 - 2026-12-07 Claude: Explain This Pattern pilot built (owner voice + Playwright fixture recording).
 - 2026-12-11 Claude: v5 voice says "two point oh"; Seasonal Periods v1-v4; Timing Check, Ask a Question, Tara, Phone built; frame-stamp retiming added; Carbon publishing advice recorded. Panel (Fable, Astra, Carbon) asked for the full library plan.
+- 2026-12-11 Claude: panel answers merged into evidence/TW-TASK-0044/video-library-plan.md. All three chose the same thread independently. Next: owner picks how many of the first 10 to build.
