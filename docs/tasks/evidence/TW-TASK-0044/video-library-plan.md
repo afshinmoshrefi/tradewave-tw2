@@ -28,6 +28,8 @@ Plus a 75 s channel trailer: "Ask History First".
 
 ## First 10 to build (consensus order)
 
+0. Big picture (owner ask 2026-12-11, replaces the trailer): "What TradeWave Shows You That Others Can't See", about 90 s. Beats: calendar memory in seconds; counted years, not stories, losing years shown; the ride along the way (MFE/MAE); like years compared (election cycle); thousands of symbols and windows ranked, impossible by hand; checks before you decide (Timing Check, Ask a Question); plain English (Tara, Explain); reminders so you do not miss a window. Close: TradeWave shows what happened; the decision is yours. Advantage = evidence others cannot see, never a profit claim.
+
 1. What Is a Seasonal Pattern? (all 3 ranked it first)
 2. The 100-Year Pattern (all 3; the 2026 midterm window is open now)
 3. First Five Days and January Barometer (date-bound: must ship before January 2)
