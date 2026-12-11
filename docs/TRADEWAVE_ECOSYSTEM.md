@@ -3507,6 +3507,32 @@ from `StockMetaData` and calls
 `ChartData4` with September 27 through July 18 and `comparison_direction=long`. The reply and signed
 view action are built only from the effective request and statistics echoed by that response.
 
+**Named periods (TW-TASK-0043, live on dev 2026-12-11, main a8d7f435).** A named period is a
+rule-defined window that lands on different dates each year (Santa Claus Rally, First Five Days,
+January Barometer, Best Six Months, Worst Six Months / "sell in May", September, Thanksgiving Trade).
+- Engine: `appserver/appserver/named_periods.py` (`PERIODS` dict; anchors fixed / nth_weekday /
+  last_weekday / nth_trading_day / last_trading_day / holiday, plus offset). Trading days come from
+  the symbol's own CSV dates; future seasons use a projected NYSE calendar.
+- Route: `/NamedPeriod/<resourceID>/<period_id>/<symbol>/<yrs>[?lead_in=up|down]`. It is separate
+  from `ChartData4`, which is unchanged. One row per season; each row carries its own entry/exit
+  trade dates and its base close. All Almanac periods use `entry_price='prior_close'`, so the
+  return is measured from the close before the window, as Hirsch measures it.
+- `lead_in` condition: the lead-in month is the calendar month that holds the base date (for Santa,
+  December, measured from November's last close to the close before the window). Up means above 0,
+  down means below 0, and a flat season matches neither. Stats and the trend average use only the
+  matched seasons. The response echoes `condition` and `request.lead_in`.
+- Viewer: `?np=<id>&m=&sym=&years=[&lead_in=]` opens named-period mode: a banner, bars by season, a
+  bar click opens that season's own dates, and the trend is lined up at day 0 (the prior close).
+- Tara: `tara_named_periods.py`. Invariant: a message that names a period (`match_named_period`)
+  skips the quick routes in `chatbot.chat` (follow-up, Study handoff, timing, month rank, belief).
+  Otherwise "santa claus rally after a down december" opened Ask a Question. The signed `set_view`
+  spec carries `named_period` and `lead_in`.
+- 100-Year Pattern timing: while a cycle runs (Sep 27 to Jul 18), Tara says so. After it ends, Tara
+  says it only happens in midterm years and names the next start (Sep 27, 2030). The same wording
+  applies to "100 year pattern on <security>".
+- Phones: a bar tap opens that season's price chart. Press and hold (500 ms) shows the readout
+  (main 99166554).
+
 Best-time-to-buy and named-symbol historical-weakness questions use the exact `OppBySymbol` data
 behind the desktop Best Waves selector. `OppBySymbol` now echoes the effective market, symbol,
 lookback, minimum profitable years, and mode after entitlement clamping. Tara uses the exact Wave
