@@ -926,7 +926,8 @@ const LineChart = ({ showCurrentLineChart, lineChartData, smaSeedData = EMPTY_AR
                         // Mid-month: first trading day on or after the 15th. Skipped on phones in
                         // either orientation: sideways the month and "-15" labels ran into each
                         // other ("Jul 07-15 Aug 08-15"); tablets and desktop have the room.
-                        if (!isPhone && dd >= 15 && prevDD !== null && prevDD < 15) {
+                        // Long charts (1Y/2Y zoom, about 200+ bars) get month starts only, so labels do not touch.
+                        if (!isPhone && labels.length <= 200 && dd >= 15 && prevDD !== null && prevDD < 15) {
                             return mm + '-15';
                         }
                         return null;
