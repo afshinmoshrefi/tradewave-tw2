@@ -58,10 +58,12 @@ const ProjectionPopup = ({ onClose, iconRect }) => {
     }
 
     const projectionPeriods = [
+        { label: '1 Week', color: accentBlue, note: 'The next few sessions only' },
         { label: '2 Weeks', color: accentBlue, note: 'Tight focus, less time for the trend to play out' },
         { label: '1 Month', color: accentGreen, note: 'Good balance of visibility and reliability' },
-        { label: '2 Months', color: accentAmber, note: 'Broader view of the expected seasonal arc' },
+        { label: '2 Months', color: accentAmber, note: 'Broader view of the historical seasonal arc' },
         { label: '3 Months', color: accentPurple, note: 'Full seasonal window perspective' },
+        { label: 'Year End', color: accentPurple, note: 'Through Dec 31 of this year' },
     ]
 
     const steps = [
@@ -71,10 +73,10 @@ const ProjectionPopup = ({ onClose, iconRect }) => {
     ]
 
     const enableSteps = [
-        { num: '1', text: 'Open Settings (gear icon)' },
-        { num: '2', text: 'Check "Show Projection" under Price Chart' },
-        { num: '3', text: 'Select projection period' },
-        { num: '4', text: 'Or click the "Proj" button in the price chart title bar' },
+        { num: '1', text: 'Load a pattern and look at the current price chart' },
+        { num: '2', text: 'Click the "Proj" control in the price chart title bar' },
+        { num: '3', text: 'Pick how far ahead to draw it: 1 week to 3 months, or Year End. Pick Off to hide it' },
+        { num: '4', text: 'The purple full-history line has its own "Proj N-Y" button, and a switch in Settings > Price Chart' },
     ]
 
     return ReactDOM.createPortal(
@@ -165,10 +167,10 @@ const ProjectionPopup = ({ onClose, iconRect }) => {
 
                     {/* Projection Periods */}
                     <div className="ts-section-title">Projection Periods</div>
-                    <div style={{ display: 'flex', gap: '6px', marginBottom: '14px' }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '14px' }}>
                         {projectionPeriods.map((p, i) => (
                             <div key={i} style={{
-                                flex: 1, textAlign: 'center', borderRadius: '6px',
+                                flex: '1 1 30%', textAlign: 'center', borderRadius: '6px',
                                 background: cardBg,
                                 border: `1px solid ${p.color}30`,
                                 borderTop: `3px solid ${p.color}`,

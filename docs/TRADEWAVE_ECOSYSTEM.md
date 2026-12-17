@@ -131,6 +131,16 @@ Two symbols: `/Study` also takes optional `then_symbol` and `then_resourceID` (d
 the WHEN symbol and market). THEN engine calls and group statistics use them, and the access
 mode is decided from both markets.
 
+Bar chart "Show current year bar" (owner 2026-12-17, Settings > Bar Chart, localStorage
+`showCurrentYearBar`, default on): when off, `barChartRows.js:visibleBarRows` drops the
+trailing `completed === false` row(s) (in-progress year or the 0,0,0 placeholder) from what
+`BarChart` draws only. ChartData4 is NOT re-requested with `report_completed_years` on
+purpose: the newest row drives `lineChartYear`, the "Current" price chart and the
+active-trade projection, and stats are already completed-years-only. A finished
+current-year window is a completed row and stays. The desktop Cumulative Return heading
+has an "i" (`cumulativeReturnInfo.js`) that describes `Common.cumulativeReturn` and the
+SPX Jan-1 full-year comparison.
+
 Trend chart zoom (owner 2026-12-07, for article/blog images): a "Zoom" select above the
 trend chart (Full, +/- 2 weeks, 1/2/3 months; `web-react/src/components/trendZoom.js`,
 localStorage `tw_trend_zoom_days`). View only: x-axis min/max = window indexes +/- margin
@@ -2023,6 +2033,18 @@ already fetched for the same symbol:
   uses the user-selected `sy` cycle in `consolidatedSeasonalData`. Deliberately
   unadorned - the year window lives in the seasonal-years selector, not the
   toggle label.
+  Since 2026-12-17 the pill is `ProjectionButton.js` ("Proj 1M" / "Proj Off"), a
+  menu like the trend zoom: Off, 1 week, 2 weeks, 1 month, 2 months, 3 months,
+  Year end. It is the ONLY control for the gold line and the length (the Settings
+  checkbox + dropdown and the title-bar 3M/6M/1Y/2Y range buttons were removed;
+  Chart Range stays in Settings; the purple line keeps its Settings checkbox).
+  State: `showProjection` (Off = false) + `projectionPeriod`, localStorage IDs
+  `'7'|'14'|'30'|'60'|'90'|'ye'` cleaned by `projectionPeriod.js:cleanProjectionPeriod`
+  (old saved 14/30/60/90 stay; unknown -> '90'). A number is CALENDAR days from the
+  last price date; `'ye'` = Dec 31 of the New York year. `projectionFutureDates`
+  emits every weekday up to that end (weekly chart: every 5th weekday); before
+  2026-12-17 the number was a count of weekday points. Tara's `projection_period`
+  is the resolved calendar-day count.
 - Secondary (indigo `#7c5cff`, pill "Proj {N}-Y"): uses a full-history cycle in
   `maxYearsConsolidatedSeasonalData`, where
   `N = min(StockMetaData y2 - y1, maxYearsCap() || Infinity)` - i.e. the

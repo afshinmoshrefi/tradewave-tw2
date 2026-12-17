@@ -1247,6 +1247,21 @@ const DesktopLayout = (props) => {
                                                 );
                                             })}
                                         </div>
+
+                                        <div style={{ marginTop: '16px' }}>
+                                            <Tippy placement="right" content={<div>This year's bar while its window is not finished: the year in progress, or the empty bar before the window opens. Turn it off for a chart of completed years only. A finished window this year is always shown.</div>}>
+                                                <div style={{ fontSize: '10px', fontWeight: '600', color: tc.text, opacity: 0.55, textTransform: 'uppercase', letterSpacing: '0.9px', marginBottom: '8px' }}>
+                                                    Current Year
+                                                </div>
+                                            </Tippy>
+                                            <CheckBox
+                                                label="Show current year bar"
+                                                cbChanged={() => props.SetShowCurrentYearBar(!props.showCurrentYearBar)}
+                                                checked={props.showCurrentYearBar !== false}
+                                                textSide="right"
+                                                textColor={tc.text}
+                                            />
+                                        </div>
                                     </div>
                                 )}
 
@@ -1566,37 +1581,17 @@ const DesktopLayout = (props) => {
                                             })()}
                                         </div>
 
-                                        <div style={{ marginTop: '16px' }}>
-                                            <Tippy placement="right" content={<div>Project the seasonal trend forward from the last close price as a dashed line on the price chart</div>}>
-                                                <div style={{ fontSize: '10px', fontWeight: '600', color: tc.text, opacity: 0.55, textTransform: 'uppercase', letterSpacing: '0.9px', marginBottom: '8px' }}>
-                                                    Seasonal Projection
-                                                </div>
-                                            </Tippy>
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                                                <CheckBox
-                                                    label="Show Projection"
-                                                    cbChanged={() => props.SetShowProjection(!props.showProjection)}
-                                                    checked={props.showProjection}
-                                                    textSide="right"
-                                                    textColor={tc.text}
-                                                />
-                                                <select
-                                                    value={props.projectionPeriod}
-                                                    onChange={(e) => props.SetProjectionPeriod(e.target.value)}
-                                                    style={{
-                                                        padding: '2px 4px', fontSize: '11px',
-                                                        backgroundColor: props.UITheme === 'dark' ? '#2a2a44' : '#f0f0f0',
-                                                        color: tc.text, border: '1px solid ' + tc.border, borderRadius: '4px',
-                                                    }}
-                                                >
-                                                    <option value="14">2 Weeks</option>
-                                                    <option value="30">1 Month</option>
-                                                    <option value="60">2 Months</option>
-                                                    <option value="90">3 Months</option>
-                                                </select>
-                                            </div>
-                                            {props.maxAvailableYears > 0 && parseInt(props.seasonalYears, 10) !== props.maxAvailableYears && (
-                                                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '6px' }}>
+                                        {/* Owner 2026-12-17: the gold projection line and its length moved to the
+                                            "Proj" control in the price chart title bar. Only the purple
+                                            full-history line keeps a switch here. */}
+                                        {props.maxAvailableYears > 0 && parseInt(props.seasonalYears, 10) !== props.maxAvailableYears && (
+                                            <div style={{ marginTop: '16px' }}>
+                                                <Tippy placement="right" content={<div>Also draw the purple projection line built from all {props.maxAvailableYears} available years. Turn the gold line on or off, and choose how far ahead both lines go, with the "Proj" control in the price chart title bar.</div>}>
+                                                    <div style={{ fontSize: '10px', fontWeight: '600', color: tc.text, opacity: 0.55, textTransform: 'uppercase', letterSpacing: '0.9px', marginBottom: '8px' }}>
+                                                        Full-History Projection
+                                                    </div>
+                                                </Tippy>
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                                                     <CheckBox
                                                         label={`Show Projection (${props.maxAvailableYears}-Y)`}
                                                         cbChanged={() => props.SetShowMaxProjection(!props.showMaxProjection)}
@@ -1605,8 +1600,8 @@ const DesktopLayout = (props) => {
                                                         textColor={tc.text}
                                                     />
                                                 </div>
-                                            )}
-                                        </div>
+                                            </div>
+                                        )}
                                     </div>
                                 )}
 

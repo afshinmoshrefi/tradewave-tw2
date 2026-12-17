@@ -2,6 +2,7 @@
 // This intentionally carries metadata and derived directional summaries only - never raw price series.
 
 import { getBottomSlideName, getLandscapeSlideName, getMobileSlideName, MOBILE_SLIDE_TO_TARA_PANEL } from './bottomSlides';
+import { projectionPeriodDays } from './projectionPeriod';
 
 export const BOTTOM_SLIDES = ['trend_chart', 'wave_stats', 'price_chart'];
 const BOTTOM_SLIDE_INDEX = Object.freeze(
@@ -223,9 +224,10 @@ export const buildChatbotScreenContext = (props = {}) => {
     opportunity_table_visible: true,
     selected_lookback: selectedLookback,
     full_history_years: fullHistoryYears,
-    projection_period: (reportedPrice?.projection_period_days ?? props.projectionPeriod) == null
-      ? ''
-      : String(reportedPrice?.projection_period_days ?? props.projectionPeriod),
+    // Calendar days ahead (Year end resolves to the days left until Dec 31).
+    projection_period: reportedPrice?.projection_period_days != null
+      ? String(reportedPrice.projection_period_days)
+      : (props.projectionPeriod == null ? '' : String(projectionPeriodDays(props.projectionPeriod))),
     opportunity_rows: Number.isFinite(rowCount) && rowCount >= 0 ? Math.floor(rowCount) : 0,
     selected_window_path: deriveSeasonalWindowPath(
       props.consolidatedSeasonalData,

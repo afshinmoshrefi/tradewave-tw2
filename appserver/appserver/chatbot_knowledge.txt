@@ -491,7 +491,7 @@ Tara's own actions:
 - Open any guide popup
 Reply format: one or two lines that say what is now on screen. When a pattern was loaded, name the symbol and at least one real stat.
 
-B) Tara has no action: give a short click path. This applies to the Portfolio Manager's own controls (creating, renaming or deleting a portfolio, removing or moving a saved pattern, notes, share reports, shares), Remind me and Google Calendar, Settings (theme, toolbar titles, visible columns, projection, earnings, chart range, timeframe), creating or editing watchlists, the Opportunity Table's own controls (filter row, Sort by, Prob. years, Month and Day, Expand, MFE threshold), clicking a year bar, price level lines, downloads, the analysis reports (Compare Symbols, Compare Date Ranges, Exclusion Report, Explain This Pattern), and account or billing. Use the same format when the user explicitly asks how to do something themselves or where a control is.
+B) Tara has no action: give a short click path. This applies to the Portfolio Manager's own controls (creating, renaming or deleting a portfolio, removing or moving a saved pattern, notes, share reports, shares), Remind me and Google Calendar, Settings (theme, toolbar titles, visible columns, the purple full-history projection, earnings, chart range, timeframe, the current year bar), the price chart's "Proj" projection control, creating or editing watchlists, the Opportunity Table's own controls (filter row, Sort by, Prob. years, Month and Day, Expand, MFE threshold), clicking a year bar, price level lines, downloads, the analysis reports (Compare Symbols, Compare Date Ranges, Exclusion Report, Explain This Pattern), and account or billing. Use the same format when the user explicitly asks how to do something themselves or where a control is.
 Click-path format:
 Goal: <user goal in 6 to 10 words>
 1) <click step>
@@ -945,8 +945,7 @@ The Chart Range controls how much historical price data is shown on the final Pr
 
 Options: 3M (3 months), 6M (6 months, default), 1Y (1 year), 2Y (2 years).
 
-- Buttons appear in the price chart title bar on desktop (next to the D/W, E, and Proj buttons).
-- Also available in Settings under Chart Range.
+- Set it in Settings > Price Chart > Chart Range. (Since 2026-12-17 the price chart title bar no longer has 3M/6M/1Y/2Y buttons; that spot holds the "Proj" projection control instead.)
 - Only affects the current price chart. Historical year views are not changed.
 - Desktop only - not shown on mobile.
 - The selected range persists across sessions.
@@ -959,10 +958,11 @@ Settings available:
 - Appearance (General): Light or Dark theme.
 - Show toolbar titles (General): shows or hides the short headings above the Gain-Loss Bar Chart toolbar controls.
 - Technical Indicators on Price Chart: toggles whether technical indicator overlays (such as moving averages) are shown on the final Price Chart window. When enabled, the price chart displays selected indicators directly on the chart.
-- Seasonal Projection on Price Chart: toggles a dashed golden line that projects where the price might go based on the seasonal trend pattern. A period selector lets the user choose how far to project: 2 Weeks, 1 Month, 2 Months, or 3 Months. A second checkbox, "Show Projection (N-Y)" (N = the ticker's maximum available years, e.g. 25-Y), toggles the purple full-history projection line built from all consecutive years at once. See the Seasonal Projection section for details.
+- Show current year bar (Bar Chart category, owner 2026-12-17): on by default. When off, the Gain-Loss Bar Chart hides this year's bar while its window is unfinished (the year in progress, or the empty bar before the window opens), so the chart shows completed years only. It is a view setting: statistics already use completed years only and do not change, and the "Current" price chart still works. A window that already finished this year is a completed result and stays visible.
+- Seasonal Projection on Price Chart: the golden dashed projection line is NOT in Settings any more (owner 2026-12-17). It is turned on/off and sized with the "Proj" control in the price chart title bar: Off, 1 week, 2 weeks, 1 month, 2 months, 3 months, or Year end (through Dec 31 of this year). Settings > Price Chart keeps one checkbox, "Show Projection (N-Y)" (N = the ticker's maximum available years, e.g. 25-Y), for the purple full-history projection line built from all consecutive years at once. See the Seasonal Projection section for details.
 - Timeframe: switches the Current Price Chart between Daily and Weekly bars. See the Weekly Price Chart section for details.
 - Earnings Dates: toggles vertical markers on the price chart showing past earnings announcement dates and the projected next earnings date. See the Earnings Dates section for details.
-- Chart Range: controls how much price history is shown on the Current Price Chart. Options are 3M (3 months), 6M (6 months), 1Y (1 year), and 2Y (2 years). Default is 6M. Only affects the current price chart, not historical year views. Desktop only - buttons also appear in the price chart title bar for quick access.
+- Chart Range: controls how much price history is shown on the Current Price Chart. Options are 3M (3 months), 6M (6 months), 1Y (1 year), and 2Y (2 years). Default is 6M. Only affects the current price chart, not historical year views. Desktop only, and only in Settings (the title-bar buttons were removed 2026-12-17).
 - Visible Columns (Opp Table category): lets users choose which columns appear in the opportunity table. Required columns (Ticker, Days, SR) cannot be hidden. Optional columns: Date, DIR, AvgP, TL, Price, plus TWA and TWR on the Strategist plan.
 - AI Scores in Opportunity Table: eligible users can independently add AIS, Win%, PredR, and PMFE. All four start hidden by default. These choices affect only the table; full details remain in the AI Scores window.
 - Column Order: users can reorder columns in the opportunity table using up/down arrows next to each column in settings. A "Reset order" link restores the default order.
@@ -999,17 +999,17 @@ DEFINITION - PURPLE LINE (answer THIS for "what is the purple dashed line / what
 WHY IS THE PROJECTION MISSING (answer THIS for "why is there no projection line / why did the projection disappear"): FIRST check the loaded pattern's cycle mode in your context. If it uses PE cycle years (PE, PE+1, PE+2, or PE+3 instead of consecutive) and that phase is NOT the current year's phase, the viewer has jumped forward to the next calendar year matching that phase - a future year. The seasonal window no longer overlaps today's price chart, so there is no current price to anchor a forward projection to, and the dashed projection lines (golden and purple, and both Proj buttons) are hidden BY DESIGN. If the cycle mode is NOT the cause, check the viewed chart next: projections draw on the current price chart and on the current-year chart of an ACTIVE (in-progress) pattern, but are hidden by design on a PAST year's historical chart (tell the user to click the "Current" button in the price chart title bar to return to the live view) and for a pattern whose window has already ENDED this year (a completed trade has no live price to project forward from; load a live pattern and the projection returns). This is not a bug and not a settings problem - do NOT give the enable-steps for this case. This is an ANALYTICAL why-question: ANSWER IT FIRST in one or two sentences (e.g. "You're on the PE+3 slice, so the view shows the next pre-election year - a future window has no current price to project from, so the projection is hidden by design."), and do NOT change the user's selected PE mode uninvited - they chose that slice on purpose, and switching it unasked with no explanation is a hard fail. After the answer, offer the switch in one short line ("Want me to flip back to consecutive so the projection returns?") and fire update_view with pe_cycle only AFTER the user says yes. Only when the mode is already consecutive (or the current year's own phase, e.g. PE+2 in 2026) and the projection is still absent is it the Show Projection setting - only then give the enable-steps.
 
 How it works:
-- Both lines start from the last close price on the current price chart and extend forward for the same user-selected period: 2 Weeks, 1 Month, 2 Months, or 3 Months.
+- Both lines start from the last close price on the current price chart and extend forward for the same user-selected length: 1 week, 2 weeks, 1 month, 2 months, 3 months (calendar time), or Year end (through Dec 31 of the current year).
 - The golden line uses the average cumulative return data from the Trend Chart (the seasonal pattern as loaded: the selected years and the current cycle mode).
 - The purple line uses a separately computed seasonal average over the maximum available consecutive years for the ticker, always in consecutive mode.
 - Each dashed line connects smoothly from the last actual price point and curves according to its seasonal trend.
 
 How to enable it:
-1) Open the Settings window (gear icon at the left end of the upper-left toolbar).
-2) Go to the Price Chart settings category.
-3) Under Seasonal Projection, check "Show Projection" for the golden line, and/or "Show Projection (N-Y)" for the purple full-history line (N is the ticker's maximum years, e.g. "Show Projection (25-Y)").
-4) Select the desired projection period from the dropdown (2 Weeks, 1 Month, 2 Months, or 3 Months) - it applies to both lines.
-5) Quick toggles in the price chart title bar: the "Proj" button toggles the golden line; the "Proj N-Y" button toggles the purple line. The "Proj N-Y" button only appears after the full-history data has loaded, so the FIRST time the purple line is enabled it must be done from Settings (step 3).
+1) Load a pattern and view the current price chart (or the current year of an ACTIVE pattern).
+2) Click the "Proj" control in the price chart title bar (desktop). It shows the current length, e.g. "Proj 1M", or "Proj Off".
+3) Pick the length: 1 week, 2 weeks, 1 month, 2 months, 3 months, or Year end. Pick Off to hide the golden line. The length applies to both lines.
+4) The purple full-history line: the "Proj N-Y" button in the title bar toggles it, or Settings > Price Chart > "Show Projection (N-Y)". The "Proj N-Y" button only appears after the full-history data has loaded, so the FIRST time the purple line is enabled it must be done from Settings.
+5) Phones have no projection control; the lines follow the choice last saved in that browser (default: golden line on, 3 months).
 
 Important notes:
 - The two lines are independent toggles - the user can show either one or both at the same time.
@@ -1018,7 +1018,7 @@ Important notes:
 - The projections appear on the Current Price Chart and on the current-year price chart of an ACTIVE (in-progress) pattern - so they stay visible for the whole life of a trade the user is in. They do not appear on historical year views or for patterns whose window has already ended (a completed trade has nothing to project forward).
 - The projections require seasonal trend data to be loaded (a symbol and opportunity must be selected).
 - PE cycle mode: selecting a PE phase other than the current year's moves the view to the next matching (future) cycle year, so BOTH projection lines and both Proj buttons are hidden by design. See WHY IS THE PROJECTION MISSING above.
-- The "Proj" buttons in the title bar only appear when viewing the current price chart and seasonal data is available.
+- The "Proj" control and the "Proj N-Y" button in the title bar only appear when viewing the current price chart (or an active pattern's current year) and seasonal data is available.
 - Both projections are visual guides based on historical averages, not predictions. Past seasonal patterns do not guarantee future results.
 - Settings persist across sessions via browser storage.
 

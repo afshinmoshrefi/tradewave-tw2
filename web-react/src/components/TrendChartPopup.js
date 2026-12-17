@@ -295,7 +295,7 @@ const TrendChartPopup = ({ onClose, iconRect }) => {
                             <strong>How the projection works:</strong> TradeWave takes the trend chart's path from
                             today forward and rescales it to start at the current price. It shows where the price
                             would go <em>if it followed the same historical seasonal trend</em>. You can adjust the
-                            projection to look 2 weeks, 1 month, 2 months, or 3 months ahead in Settings.
+                            projection to look 1 week to 3 months ahead, or to year end, with the "Proj" control in the price chart title bar.
                         </div>
                     </div>
 

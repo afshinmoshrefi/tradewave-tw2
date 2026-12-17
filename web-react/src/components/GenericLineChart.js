@@ -6,7 +6,10 @@ import { UserContext } from './UserContext'
 import 'chartjs-plugin-annotation';
 
 import { FaAngleDoubleLeft } from "react-icons/fa";
-import { BsQuestionCircle } from "react-icons/bs";
+import { BsInfoCircle, BsQuestionCircle } from "react-icons/bs";
+import Tippy from '@tippyjs/react'
+import { CUMULATIVE_RETURN_INFO } from './cumulativeReturnInfo'
+
 import { UIcolors, themeColors } from './Common'
 
 // <FaAngleLeft size={30} style={{ fill: "white" }} onClick={handleBackClick} />
@@ -317,6 +320,19 @@ const GenericLineChart = (props) => {
                         border: '1px solid ' + tc.border, borderBottom: 0, boxSizing: 'border-box',
                     }}>
                         {props.chartTitle || 'Cumulative Return'}
+                        {/* Owner 2026-12-17: an "i" that says what the chart shows. The text
+                            follows cumulativeReturn() in Common.js and the S&P comparison
+                            request in SeasonalBarChart.js (SPX, Jan 1 for a full year). */}
+                        <Tippy placement="bottom" maxWidth={340} trigger="mouseenter focus click" content={
+                            <div theme="tw" style={{ textAlign: 'left', lineHeight: 1.45 }}>
+                                {CUMULATIVE_RETURN_INFO.map((line, i) => <p key={i} style={{ margin: i ? '6px 0 0' : 0 }}>{line}</p>)}
+                            </div>
+                        }>
+                            <button type="button" className="cumulative-linechart-info" aria-label="What the Cumulative Return chart shows"
+                                style={{ display: 'inline-flex', alignItems: 'center', marginLeft: '6px', padding: 0, border: 0, background: 'transparent', color: '#60a5fa', cursor: 'pointer', fontSize: 'inherit' }}>
+                                <BsInfoCircle size={13} aria-hidden="true" />
+                            </button>
+                        </Tippy>
                     </div>
                     <div className="cumulative-linechart-legend" style={{
                         flex: '1 1 auto', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '14px',

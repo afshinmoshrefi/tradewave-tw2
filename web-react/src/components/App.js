@@ -75,6 +75,7 @@ import { createTaraLoadAborters } from './taraLoadAborters'
 import { CHATBOT_OPEN_KEY, resolveChatbotOpen } from './leftPanelState'
 import { TARA_PANEL_OPEN_KEY, hasTaraPanelLayout, initialTaraPanelOpen } from './taraPanelPreference'
 import { normalizeBarChartExcursionStyle } from './barChartExcursion'
+import { cleanProjectionPeriod } from './projectionPeriod'
 import { LEGACY_TOOLTIP_ENABLED_KEY, TOOLTIP_ENABLED_KEY, initialTooltipsEnabled } from './tooltipPreference'
 import { GETTING_STARTED_VIDEO_SEEN_KEY, shouldAutoOpenGettingStartedVideo } from './gettingStartedVideo'
 import WhatsNewDialog from './WhatsNewDialog'
@@ -259,6 +260,13 @@ const App = () => {
     const nextStyle = normalizeBarChartExcursionStyle(style);
     SetBarChartExcursionStyle(nextStyle);
     lsSet('barChartExcursionStyle', nextStyle);
+  };
+  // Bar chart: show this year's unfinished bar (the in-progress year, or the empty
+  // placeholder before the window opens). View only; see barChartRows.js.
+  const [showCurrentYearBar, SetShowCurrentYearBar] = useState(() => lsGet('showCurrentYearBar') !== false);
+  const handleSetShowCurrentYearBar = (val) => {
+    SetShowCurrentYearBar(!!val);
+    lsSet('showCurrentYearBar', !!val);
   };
 
   const [helpEmailDisplay, SetHelpEmailDisplay] = useState('none'); // css display value for help dialog
@@ -502,8 +510,8 @@ const App = () => {
   };
 
   const [projectionPeriod, SetProjectionPeriod] = useState(() => {
-    const saved = lsGet('projectionPeriod');
-    return saved || '90';
+    // Old Settings values (14/30/60/90, string or number) stay valid; see projectionPeriod.js.
+    return cleanProjectionPeriod(lsGet('projectionPeriod'));
   });
   // Snapshot of what the Price Chart is actually rendering. Tara is a sibling
   // of StockLineChart, so this small lifted contract lets "what am I looking
@@ -521,8 +529,9 @@ const App = () => {
     full_history_projection_visible: false,
   });
   const handleSetProjectionPeriod = (val) => {
-    SetProjectionPeriod(val);
-    lsSet('projectionPeriod', val);
+    const next = cleanProjectionPeriod(val);
+    SetProjectionPeriod(next);
+    lsSet('projectionPeriod', next);
   };
 
   const [priceChartTimeframe, SetPriceChartTimeframe] = useState(() => {
@@ -2357,6 +2366,7 @@ const App = () => {
     showMFE,
     showMAE,
     barChartExcursionStyle,
+    showCurrentYearBar,
     barChartLongOrShort,
     lineChartYear,
     tradeActive,
@@ -2667,6 +2677,7 @@ const App = () => {
     SetUITheme,
     SetBackgroundColor,
     SetBarChartExcursionStyle: handleSetBarChartExcursionStyle,
+    SetShowCurrentYearBar: handleSetShowCurrentYearBar,
     SetColumnVisibility: handleSetColumnVisibility,
     SetColumnOrder: handleSetColumnOrder,
     SetActiveWatchlistFilter,

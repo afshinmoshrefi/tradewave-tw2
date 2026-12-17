@@ -21,6 +21,7 @@ import {
 } from './projectionLabels'
 
 import annotationPlugin from "chartjs-plugin-annotation";
+import { projectionFutureDates } from './projectionPeriod';
 // import datalabelsPlugin from "chartjs-plugin-datalabels";
 
 
@@ -142,7 +143,7 @@ const formatEarningsDate = (dateStr) => {
     return `${months[parseInt(month, 10) - 1]} ${parseInt(day, 10)}, ${year}`;
 };
 
-const LineChart = ({ showCurrentLineChart, lineChartData, smaSeedData = EMPTY_ARRAY, barChartLongOrShort, tradeDate0, tradeDate1, statDisplay, SetStatDisplay, saveStatDisplay, statBoxCoordinates, SetStatBoxCoordinates, UITheme, showWatermark, priceChartType = 'line', showVolume = true, maConfig = DEFAULT_MA_CONFIG, bbConfig = DEFAULT_BB_CONFIG, priceLevels = EMPTY_ARRAY, SetPriceLevels, selectedLevelId = null, SetSelectedLevelId, drawingMode = false, SetDrawingMode, showProjection = false, projectionPeriod = '30', consolidatedSeasonalData = EMPTY_ARRAY, showMaxProjection = false, maxYearsConsolidatedSeasonalData = EMPTY_ARRAY, maxAvailableYears = 0, seasonalYears = 0, projectionCapable = false, priceChartTimeframe = 'daily', showEarnings = true, tradeDetailData = null, tooltipSW = true }) => {
+const LineChart = ({ showCurrentLineChart, lineChartData, smaSeedData = EMPTY_ARRAY, barChartLongOrShort, tradeDate0, tradeDate1, statDisplay, SetStatDisplay, saveStatDisplay, statBoxCoordinates, SetStatBoxCoordinates, UITheme, showWatermark, priceChartType = 'line', showVolume = true, maConfig = DEFAULT_MA_CONFIG, bbConfig = DEFAULT_BB_CONFIG, priceLevels = EMPTY_ARRAY, SetPriceLevels, selectedLevelId = null, SetSelectedLevelId, drawingMode = false, SetDrawingMode, showProjection = false, projectionPeriod = '90', consolidatedSeasonalData = EMPTY_ARRAY, showMaxProjection = false, maxYearsConsolidatedSeasonalData = EMPTY_ARRAY, maxAvailableYears = 0, seasonalYears = 0, projectionCapable = false, priceChartTimeframe = 'daily', showEarnings = true, tradeDetailData = null, tooltipSW = true }) => {
 
     const { browserH, browserW, rdd, loggedinUser } = useContext(UserContext)
     const tc = useMemo(() => themeColors(UITheme), [UITheme])
@@ -614,32 +615,12 @@ const LineChart = ({ showCurrentLineChart, lineChartData, smaSeedData = EMPTY_AR
         // projection continuous when it walks past the last cycle row and wraps.
         const cycleDrift = cycle[cycleLen - 1][1] - cycle[0][1];
 
-        // Generate future dates (skip weekends; for weekly, one point per week)
-        const periodDays = parseInt(projectionPeriod, 10) || 30;
-        // Weekly point spacing only when the chart itself is weekly-aggregated - the weekly
-        // aggregation applies to the current chart only, so the trade view stays daily.
+        // Future dates (owner 2026-12-17): every weekday up to the chosen calendar length
+        // (1 week .. 3 months) or Year end (Dec 31, New York year); weekly charts get one
+        // point per 5 weekdays. See projectionPeriod.js.
         const isWeeklyProj = priceChartTimeframe === 'weekly' && showCurrentLineChart;
-        // Map period to calendar weeks: 14→2wk, 30→4wk, 60→8wk, 90→13wk
-        const weeklyPointsMap = { 14: 2, 30: 4, 60: 8, 90: 13 };
-        const numPoints = isWeeklyProj ? (weeklyPointsMap[periodDays] || Math.round(periodDays / 7)) : periodDays;
         const lastDate = new Date(lastLabel);
-        const futureDates = [];
-        let d = new Date(lastDate);
-        let tradingDayCount = 0;
-        while (futureDates.length < numPoints) {
-            d.setDate(d.getDate() + 1);
-            const dow = d.getDay();
-            if (dow === 0 || dow === 6) continue; // skip weekends
-            tradingDayCount++;
-            if (isWeeklyProj) {
-                // Emit a point every 5 trading days (end of each week)
-                if (tradingDayCount % 5 !== 0) continue;
-            }
-            const yyyy = d.getFullYear();
-            const mm = String(d.getMonth() + 1).padStart(2, '0');
-            const dd = String(d.getDate()).padStart(2, '0');
-            futureDates.push(`${yyyy}-${mm}-${dd}`);
-        }
+        const futureDates = projectionFutureDates(projectionPeriod, lastLabel, { weekly: isWeeklyProj });
 
         // Build projection prices by walking the cycle linearly. cumulativeOffset
         // carries the annual drift across each wrap so the projection stays continuous.

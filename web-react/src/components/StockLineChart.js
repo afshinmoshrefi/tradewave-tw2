@@ -24,6 +24,8 @@ import {
     selectedWindowProjectionLabel,
     shouldShowAllYearsProjectionControl,
 } from './projectionLabels'
+import ProjectionButton from './ProjectionButton'
+import { projectionPeriodDays } from './projectionPeriod'
 import { isNonCurrentPECycle } from './viewerCycleState'
 import { appendRealtimePriceBar, findRealtimeQuoteForSymbol } from './realtimePriceBar'
 import { phonePriceChartPastYear } from './phoneControls'
@@ -671,7 +673,7 @@ const StockLineChart = (props) => {
                 projectionCapable && props.showMaxProjection &&
                 Array.isArray(props.maxYearsConsolidatedSeasonalData) && props.maxYearsConsolidatedSeasonalData.length > 0
             ),
-            projection_period_days: props.projectionPeriod,
+            projection_period_days: String(projectionPeriodDays(props.projectionPeriod)),
             selected_years: props.seasonalYears,
             full_history_years: props.maxAvailableYears,
             timeframe: props.priceChartTimeframe,
@@ -895,38 +897,9 @@ const StockLineChart = (props) => {
                                 {props.tradeActive ? "ACTIVE" : ""}
                             </span>
 
-                            {showCurrentLineChart && !rdd.isMobile &&
-                                [
-                                    { key: '3m', label: '3M', tip: '3 Months' },
-                                    { key: '6m', label: '6M', tip: '6 Months' },
-                                    { key: '1y', label: '1Y', tip: '1 Year' },
-                                    { key: '2y', label: '2Y', tip: '2 Years' },
-                                ].map(({ key, label, tip }) => (
-                                    <Tippy key={key} placement={'top'} content={
-                                        <div theme="tw">{tip}</div>
-                                    }>
-                                        <span
-                                            onClick={() => props.SetChartRange(key)}
-                                            style={{
-                                                marginLeft: key === '3m' ? '10px' : '2px',
-                                                padding: '1px 5px',
-                                                fontSize: linechartDescFontSize,
-                                                color: props.chartRange === key ? '#1a1a1a' : 'rgba(255,255,255,0.6)',
-                                                backgroundColor: props.chartRange === key ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.08)',
-                                                border: props.chartRange === key ? '1px solid rgba(255,255,255,0.85)' : '1px solid rgba(255,255,255,0.20)',
-                                                borderRadius: '3px',
-                                                cursor: 'pointer',
-                                                whiteSpace: 'nowrap',
-                                                fontWeight: props.chartRange === key ? '600' : '400',
-                                                transition: 'all 0.15s',
-                                            }}
-                                        >
-                                            {label}
-                                        </span>
-                                    </Tippy>
-                                ))
-                            }
-
+                            {/* Owner 2026-12-17: the 3M/6M/1Y/2Y range buttons left the title bar; the
+                                range stays in Settings > Price Chart > Chart Range. The projection
+                                control below took their place. */}
                             {showCurrentLineChart && !rdd.isMobile &&
                                 <Tippy placement={'top'} content={
                                     <div theme="tw">Switch between Daily and Weekly chart</div>
@@ -979,25 +952,18 @@ const StockLineChart = (props) => {
 
                             {projectionCapable && !rdd.isMobile && props.consolidatedSeasonalData && props.consolidatedSeasonalData.length > 0 &&
                                 <Tippy disabled={!props.tooltipSW} placement={'top'} content={
-                                    <div theme="tw">{selectedProjectionLabel}</div>
+                                    <div theme="tw">{selectedProjectionLabel}: how far ahead to draw it, or Off</div>
                                 }>
-                                    <span
-                                        onClick={() => props.SetShowProjection(!props.showProjection)}
-                                        style={{
-                                            marginLeft: '10px',
-                                            padding: '1px 8px',
-                                            fontSize: linechartDescFontSize,
-                                            color: props.showProjection ? '#1a1a1a' : 'rgba(255,255,255,0.7)',
-                                            backgroundColor: props.showProjection ? '#e8a838' : 'rgba(255,255,255,0.10)',
-                                            border: props.showProjection ? '1px solid #e8a838' : '1px solid rgba(255,255,255,0.25)',
-                                            borderRadius: '4px',
-                                            cursor: 'pointer',
-                                            whiteSpace: 'nowrap',
-                                            fontWeight: props.showProjection ? '600' : '400',
-                                            transition: 'all 0.15s',
-                                        }}
-                                    >
-                                        Proj
+                                    <span style={{ display: 'inline-flex' }}>
+                                        <ProjectionButton
+                                            show={props.showProjection}
+                                            period={props.projectionPeriod}
+                                            fontSize={linechartDescFontSize}
+                                            onChange={({ show, period }) => {
+                                                if (period) props.SetProjectionPeriod(period)
+                                                props.SetShowProjection(show)
+                                            }}
+                                        />
                                     </span>
                                 </Tippy>
                             }

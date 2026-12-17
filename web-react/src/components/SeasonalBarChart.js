@@ -8,6 +8,7 @@ import TextBoxInc from './TextBoxInc'
 import CheckBox from './CheckBox'
 import BarChart from './BarChart'
 import { buildBarChartSeries } from './barChartSeries'
+import { visibleBarRows } from './barChartRows'
 import Tippy from '@tippyjs/react'
 import { monthsAndQtrs, monthsAndQtrsMenu, analysisActionsMenu, maxDaysOut, minDaysOut } from './Common'
 import { redirectBackFromSeasonals } from './Common'
@@ -2683,6 +2684,10 @@ const SeasonalBarChart = (props) => {
   //---------------------------------------
   // dynamic styles for mobile
   //---------------------------------------
+  // Rows the bar chart draws (Settings > Bar Chart > Show current year bar).
+  const barRows = useMemo(
+    () => visibleBarRows(props.seasonalBarChartData, props.showCurrentYearBar),
+    [props.seasonalBarChartData, props.showCurrentYearBar])
   const isPhone = !!(rdd.isMobile && !rdd.isTablet)
   const showToolbarTitles = props.showToolbarTitles && !rdd.isMobile
   let barchartHeight = "92%"
@@ -4230,9 +4235,9 @@ const SeasonalBarChart = (props) => {
             <button type="button" className="phone-bar-readout__close" aria-label="Close" onClick={() => setPhoneBarReadout(null)}><BsX aria-hidden="true" size={20} /></button>
           </div>
         )}
-        {props.seasonalBarChartData.length > 0 && (
+        {barRows.length > 0 && (
           <BarChart
-            seasonalBarChartData={props.seasonalBarChartData}
+            seasonalBarChartData={barRows}
             showMFE={props.showMFE}
             showMAE={props.showMAE}
             barClicked={barClicked}
