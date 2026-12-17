@@ -14,7 +14,7 @@ test('Off turns the line off; a length turns it on with that length', () => {
   const onChange = jest.fn()
   render(<ProjectionButton show={true} period="30" onChange={onChange} />)
   fireEvent.click(screen.getByRole('button', { name: /Price chart projection/ }))
-  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Off' }))
+  fireEvent.click(screen.getByRole('menuitemradio', { name: /^Off/ }))
   expect(onChange).toHaveBeenLastCalledWith({ show: false })
   fireEvent.click(screen.getByRole('button', { name: /Price chart projection/ }))
   fireEvent.click(screen.getByRole('menuitemradio', { name: /Year end/ }))

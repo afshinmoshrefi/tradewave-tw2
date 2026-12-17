@@ -21,7 +21,7 @@ import {
 } from './projectionLabels'
 
 import annotationPlugin from "chartjs-plugin-annotation";
-import { projectionFutureDates } from './projectionPeriod';
+import { projectionFutureDates, projectionZoomRange } from './projectionPeriod';
 // import datalabelsPlugin from "chartjs-plugin-datalabels";
 
 
@@ -717,6 +717,15 @@ const LineChart = ({ showCurrentLineChart, lineChartData, smaSeedData = EMPTY_AR
         paddedBbDatasets,
     } = projectionLayout;
 
+    // Projection zoom (owner 2026-12-17): when a projection is drawn, the x axis shows
+    // only the projection plus the same span of recent history, like the Trend chart zoom.
+    const zoomRange = useMemo(() => (
+        showCurrentLineChart && projectionCapable
+            ? projectionZoomRange(labels.length, Math.max(projCount, maxProjCount),
+                { minHistory: priceChartTimeframe === 'weekly' ? 4 : 10 })
+            : null
+    ), [showCurrentLineChart, projectionCapable, labels.length, projCount, maxProjCount, priceChartTimeframe]);
+
     const isLineChart = priceChartType === 'line';
     // For candle/ohlc: compute y-axis bounds from OHLC range so wicks are fully visible
     const { ohlcMin, ohlcMax } = useMemo(() => {
@@ -726,7 +735,9 @@ const LineChart = ({ showCurrentLineChart, lineChartData, smaSeedData = EMPTY_AR
 
         let min = Infinity;
         let max = -Infinity;
-        for (const bar of ohlcData) {
+        const firstVisible = zoomRange ? zoomRange.min : 0;
+        for (let i = firstVisible; i < ohlcData.length; i++) {
+            const bar = ohlcData[i];
             if (bar == null) continue;
             min = Math.min(min, bar.low);
             max = Math.max(max, bar.high);
@@ -749,7 +760,7 @@ const LineChart = ({ showCurrentLineChart, lineChartData, smaSeedData = EMPTY_AR
 
         const pad = (max - min) * 0.02 || 1;
         return { ohlcMin: min - pad, ohlcMax: max + pad };
-    }, [isLineChart, ohlcData, projectionResult, maxProjectionResult]);
+    }, [isLineChart, ohlcData, projectionResult, maxProjectionResult, zoomRange]);
 
     const data = useMemo(() => ({
         labels: extendedLabels,
@@ -894,6 +905,7 @@ const LineChart = ({ showCurrentLineChart, lineChartData, smaSeedData = EMPTY_AR
         _squareGridColor: UITheme === 'dark' ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)',
         scales: {
             x: {
+                ...(zoomRange ? { min: zoomRange.min, max: zoomRange.max } : {}),
                 grid: {
                     display: false,
                 },
@@ -902,7 +914,9 @@ const LineChart = ({ showCurrentLineChart, lineChartData, smaSeedData = EMPTY_AR
                     font: { size: axisFontSize },
                     maxRotation: 0,
                     autoSkip: false,
-                    callback: function (val, index) {
+                    callback: function (val) {
+                        // val is the data index (with the projection zoom the first tick is not index 0).
+                        const index = val;
                         const labels = this.chart.data.labels;
                         const label = labels[index];
                         if (!label || label.length < 10) return null;
@@ -926,6 +940,13 @@ const LineChart = ({ showCurrentLineChart, lineChartData, smaSeedData = EMPTY_AR
                         // other ("Jul 07-15 Aug 08-15"); tablets and desktop have the room.
                         if (!isPhone && dd >= 15 && prevDD !== null && prevDD < 15) {
                             return mm + '-15';
+                        }
+                        // Zoomed in close (a few weeks): also label each new week (mm-dd).
+                        if (zoomRange && zoomRange.max - zoomRange.min <= (isPhone ? 30 : 70) && prev && prev.length >= 10) {
+                            const day = new Date(label).getUTCDay();
+                            const prevDay = new Date(prev).getUTCDay();
+                            const gap = (Date.parse(label) - Date.parse(prev)) / 86400000;
+                            if (day < prevDay || gap >= 7) return isMobile ? String(dd) : mm + '-' + label.substring(8, 10);
                         }
                         return null;
                     },
@@ -988,6 +1009,7 @@ const LineChart = ({ showCurrentLineChart, lineChartData, smaSeedData = EMPTY_AR
         isMobile,
         isMobilePortrait,
         isPhone,
+        zoomRange,
         ohlcMin,
         ohlcMax,
         showVolume,
@@ -1141,6 +1163,9 @@ const LineChart = ({ showCurrentLineChart, lineChartData, smaSeedData = EMPTY_AR
             const upColor = '#26a69a';
             const downColor = '#ef5350';
             ctx.save();
+            // Price chart zoom: bars left of the visible range get x pixels outside the plot.
+            const plot = chart.chartArea;
+            if (plot) { ctx.beginPath(); ctx.rect(plot.left, plot.top, plot.right - plot.left, plot.bottom - plot.top); ctx.clip(); }
             bars.forEach((bar, i) => {
                 if (!bar) return;
                 const pt = meta.data[i];

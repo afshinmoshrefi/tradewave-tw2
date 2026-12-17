@@ -81,3 +81,15 @@ export const projectionFutureDates = (period, fromISO, { weekly = false, todayIS
   }
   return dates
 }
+
+// Price chart zoom (owner 2026-12-17): with a projection drawn, show the projection plus
+// the same number of recent bars (at least `minHistory`), as an index range on a chart of
+// `historyLength` price bars followed by `projectionCount` projection points. null = full chart.
+export const projectionZoomRange = (historyLength, projectionCount, { minHistory = 10 } = {}) => {
+  const history = Number(historyLength) || 0
+  const ahead = Number(projectionCount) || 0
+  if (history < 2 || ahead < 1) return null
+  const back = Math.max(ahead, minHistory)
+  const min = Math.max(0, history - 1 - back)
+  return { min, max: history - 1 + ahead }
+}

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import ReactDOM from 'react-dom'
-import { BsCheck, BsChevronDown } from 'react-icons/bs'
+import { BsCheck, BsChevronDown, BsZoomIn } from 'react-icons/bs'
 import { PROJECTION_OPTIONS, projectionOption } from './projectionPeriod'
 import './styles/SeasonalChart.css'
 
@@ -16,7 +16,7 @@ const ProjectionButton = ({ show, period, onChange, fontSize, phone = false }) =
   const buttonRef = useRef(null)
   const menuRef = useRef(null)
   const current = show ? projectionOption(period) : null
-  const items = [{ value: OFF, label: 'Off' }, ...PROJECTION_OPTIONS]
+  const items = [{ value: OFF, label: 'Off (full chart)' }, ...PROJECTION_OPTIONS]
 
   const toggle = () => {
     if (open) { setOpen(false); return }
@@ -90,12 +90,13 @@ const ProjectionButton = ({ show, period, onChange, fontSize, phone = false }) =
           gap: '3px',
         }}
       >
-        Proj {current ? current.short : 'Off'}
+        <BsZoomIn size={13} aria-hidden="true" />
+        {current ? current.short : 'Off'}
         <BsChevronDown size={9} aria-hidden="true" />
       </button>
       {open && spot && ReactDOM.createPortal(
         <div ref={menuRef} className={'tw-trend-zoom-menu' + (phone ? ' tw-projection-menu--phone' : '')} role="menu" aria-label="Price chart projection" style={spot}>
-          <div className="tw-trend-zoom-head">Projection</div>
+          <div className="tw-trend-zoom-head">Zoom projection</div>
           {items.map(option => (
             <button
               key={option.value}

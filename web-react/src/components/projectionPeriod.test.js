@@ -65,3 +65,21 @@ describe('projectionFutureDates', () => {
     expect(projectionFutureDates('ye', '2026-12-31', { todayISO: '2026-12-31' })).toEqual([])
   })
 })
+
+describe('projectionZoomRange', () => {
+  const { projectionZoomRange } = require('./projectionPeriod')
+  test('shows the projection plus the same span of history', () => {
+    expect(projectionZoomRange(120, 21)).toEqual({ min: 98, max: 140 })
+  })
+  test('keeps at least minHistory bars of history', () => {
+    expect(projectionZoomRange(120, 5)).toEqual({ min: 109, max: 124 })
+    expect(projectionZoomRange(30, 2, { minHistory: 4 })).toEqual({ min: 25, max: 31 })
+  })
+  test('never starts before the first bar', () => {
+    expect(projectionZoomRange(20, 60)).toEqual({ min: 0, max: 79 })
+  })
+  test('no projection or no data means the full chart', () => {
+    expect(projectionZoomRange(120, 0)).toBeNull()
+    expect(projectionZoomRange(1, 10)).toBeNull()
+  })
+})

@@ -2033,8 +2033,12 @@ already fetched for the same symbol:
   uses the user-selected `sy` cycle in `consolidatedSeasonalData`. Deliberately
   unadorned - the year window lives in the seasonal-years selector, not the
   toggle label.
-  Since 2026-12-17 the pill is `ProjectionButton.js` ("Proj 1M" / "Proj Off"), a
-  menu like the trend zoom: Off, 1 week, 2 weeks, 1 month, 2 months, 3 months,
+  Since 2026-12-17 the pill is `ProjectionButton.js` (magnifier icon + "1M" / "Off"), a
+  ZOOM: any drawn projection sets the price chart x axis to the projection plus the same
+  number of recent bars (min 10 daily / 4 weekly), `projectionPeriod.js:projectionZoomRange`
+  -> LineChart `zoomRange` (x min/max; candle bounds + candle plugin clipped to the visible
+  range; tick callback uses the data index `val`, not the tick index). Off = full Chart Range.
+  The menu is like the trend zoom: Off, 1 week, 2 weeks, 1 month, 2 months, 3 months,
   Year end. Phones get the same control as a 24px tap pill (`phone` prop,
   `.phone-price-proj`, 44px menu rows). It is the ONLY control for the gold line and the length (the Settings
   checkbox + dropdown and the title-bar 3M/6M/1Y/2Y range buttons were removed;
