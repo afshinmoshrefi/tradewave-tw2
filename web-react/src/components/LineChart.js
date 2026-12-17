@@ -717,14 +717,15 @@ const LineChart = ({ showCurrentLineChart, lineChartData, smaSeedData = EMPTY_AR
         paddedBbDatasets,
     } = projectionLayout;
 
-    // Projection zoom (owner 2026-12-17): when a projection is drawn, the x axis shows
+    // Projection zoom (owner 2026-12-17): when the gold projection is drawn, the x axis shows
     // only the projection plus the same span of recent history, like the Trend chart zoom.
+    // Gold Off = the full Chart Range (the purple line alone does not zoom).
     const zoomRange = useMemo(() => (
         showCurrentLineChart && projectionCapable
-            ? projectionZoomRange(labels.length, Math.max(projCount, maxProjCount),
+            ? projectionZoomRange(labels.length, projCount,
                 { minHistory: priceChartTimeframe === 'weekly' ? 4 : 10 })
             : null
-    ), [showCurrentLineChart, projectionCapable, labels.length, projCount, maxProjCount, priceChartTimeframe]);
+    ), [showCurrentLineChart, projectionCapable, labels.length, projCount, priceChartTimeframe]);
 
     const isLineChart = priceChartType === 'line';
     // For candle/ohlc: compute y-axis bounds from OHLC range so wicks are fully visible
@@ -925,6 +926,16 @@ const LineChart = ({ showCurrentLineChart, lineChartData, smaSeedData = EMPTY_AR
                         const prev = index > 0 ? labels[index - 1] : null;
                         const prevMM = prev && prev.length >= 10 ? prev.substring(5, 7) : null;
                         const prevDD = prev && prev.length >= 10 ? parseInt(prev.substring(8, 10), 10) : null;
+                        // Zoomed in close (a few weeks): label the first bar of each week (mm-dd)
+                        // instead of month starts, so labels never collide; Jan 1 week shows the year.
+                        if (zoomRange && zoomRange.max - zoomRange.min <= (isPhone ? 30 : 70)) {
+                            if (!prev || prev.length < 10) return null;
+                            const gap = (Date.parse(label) - Date.parse(prev)) / 86400000;
+                            const newWeek = new Date(label).getUTCDay() < new Date(prev).getUTCDay() || gap >= 7;
+                            if (!newWeek) return null;
+                            if (prevMM && prevMM !== mm && mm === '01') return label.substring(0, 4);
+                            return isMobile ? String(dd) : mm + '-' + label.substring(8, 10);
+                        }
                         // Month changed → this is the first trading day of a new month
                         if (prevMM && prevMM !== mm) {
                             // Year change (Jan) → show year
@@ -940,13 +951,6 @@ const LineChart = ({ showCurrentLineChart, lineChartData, smaSeedData = EMPTY_AR
                         // other ("Jul 07-15 Aug 08-15"); tablets and desktop have the room.
                         if (!isPhone && dd >= 15 && prevDD !== null && prevDD < 15) {
                             return mm + '-15';
-                        }
-                        // Zoomed in close (a few weeks): also label each new week (mm-dd).
-                        if (zoomRange && zoomRange.max - zoomRange.min <= (isPhone ? 30 : 70) && prev && prev.length >= 10) {
-                            const day = new Date(label).getUTCDay();
-                            const prevDay = new Date(prev).getUTCDay();
-                            const gap = (Date.parse(label) - Date.parse(prev)) / 86400000;
-                            if (day < prevDay || gap >= 7) return isMobile ? String(dd) : mm + '-' + label.substring(8, 10);
                         }
                         return null;
                     },
