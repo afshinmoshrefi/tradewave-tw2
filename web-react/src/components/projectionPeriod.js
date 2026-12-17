@@ -1,6 +1,6 @@
 // Price chart projection length (owner 2026-12-17). The control lives in the price
-// chart title bar only (it replaced the Settings checkbox + dropdown and the 3M/6M/1Y/2Y
-// title-bar range buttons). Stored values are stable IDs: a number of CALENDAR days
+// chart title bar only (it replaced the Settings checkbox + dropdown; the history zoom is the separate
+// PriceRangeButton). Stored values are stable IDs: a number of CALENDAR days
 // ('7', '14', '30', '60', '90') or 'ye' (to Dec 31 of the current US/New York year).
 // "Off" is not a period: it is showProjection === false, so the user's last length is
 // kept for the next time the projection is turned back on.
@@ -82,14 +82,3 @@ export const projectionFutureDates = (period, fromISO, { weekly = false, todayIS
   return dates
 }
 
-// Price chart zoom (owner 2026-12-17): with a projection drawn, show the projection plus
-// the same number of recent bars (at least `minHistory`), as an index range on a chart of
-// `historyLength` price bars followed by `projectionCount` projection points. null = full chart.
-export const projectionZoomRange = (historyLength, projectionCount, { minHistory = 10 } = {}) => {
-  const history = Number(historyLength) || 0
-  const ahead = Number(projectionCount) || 0
-  if (history < 2 || ahead < 1) return null
-  const back = Math.max(ahead, minHistory)
-  const min = Math.max(0, history - 1 - back)
-  return { min, max: history - 1 + ahead }
-}

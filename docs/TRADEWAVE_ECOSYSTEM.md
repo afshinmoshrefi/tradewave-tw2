@@ -2033,17 +2033,17 @@ already fetched for the same symbol:
   uses the user-selected `sy` cycle in `consolidatedSeasonalData`. Deliberately
   unadorned - the year window lives in the seasonal-years selector, not the
   toggle label.
-  Since 2026-12-17 the pill is `ProjectionButton.js` (magnifier icon + "1M" / "Off"), a
-  ZOOM: the drawn gold projection sets the price chart x axis to the projection plus the same
-  number of recent bars (min 10 daily / 4 weekly), `projectionPeriod.js:projectionZoomRange`
-  -> LineChart `zoomRange` (x min/max; candle bounds + candle plugin clipped to the visible
-  range; tick callback uses the data index `val`, not the tick index; zoom <= 70 bars (30 phone)
-  labels each week start instead of month starts). Gold Off = full Chart Range (purple alone
-  does not zoom).
+  Since 2026-12-17 the pill is `ProjectionButton.js` ("Proj 1M" / "Proj Off"). It sets ONLY
+  the projection length (owner: history zoom and projection length are independent). The
+  history zoom is `PriceRangeButton.js` (magnifier + "6M" dropdown, desktop current chart only,
+  the old 3M/6M/1Y/2Y title-bar buttons as one menu) on the same `chartRange` state as
+  Settings > Price Chart > Chart Range ('3m'|'6m'|'1y'|'2y'). A short projection on a long
+  range is a small piece at the right edge by design. (A brief ccb4db45 version that zoomed
+  the x axis to the projection was rejected by the owner.)
   The menu is like the trend zoom: Off, 1 week, 2 weeks, 1 month, 2 months, 3 months,
   Year end. Phones get the same control as a 24px tap pill (`phone` prop,
   `.phone-price-proj`, 44px menu rows). It is the ONLY control for the gold line and the length (the Settings
-  checkbox + dropdown and the title-bar 3M/6M/1Y/2Y range buttons were removed;
+  checkbox + dropdown were removed; the title-bar 3M/6M/1Y/2Y buttons became PriceRangeButton;
   Chart Range stays in Settings; the purple line keeps its Settings checkbox).
   State: `showProjection` (Off = false) + `projectionPeriod`, localStorage IDs
   `'7'|'14'|'30'|'60'|'90'|'ye'` cleaned by `projectionPeriod.js:cleanProjectionPeriod`

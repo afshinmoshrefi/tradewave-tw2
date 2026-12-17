@@ -74,7 +74,7 @@ const ProjectionPopup = ({ onClose, iconRect }) => {
 
     const enableSteps = [
         { num: '1', text: 'Load a pattern and look at the current price chart' },
-        { num: '2', text: 'Click the zoom (magnifier) button in the price chart title bar. Each length also zooms the chart in on the projection' },
+        { num: '2', text: 'Click the gold "Proj" button in the price chart title bar and pick a length. It changes only the projection; the magnifier "Zoom" button sets how much price history the chart shows' },
         { num: '3', text: 'Pick how far ahead to draw it: 1 week to 3 months, or Year End. Pick Off to hide it' },
         { num: '4', text: 'The purple full-history line has its own "Proj N-Y" button, and a switch in Settings > Price Chart' },
     ]

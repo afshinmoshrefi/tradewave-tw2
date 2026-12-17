@@ -25,6 +25,7 @@ import {
     shouldShowAllYearsProjectionControl,
 } from './projectionLabels'
 import ProjectionButton from './ProjectionButton'
+import PriceRangeButton from './PriceRangeButton'
 import { projectionPeriodDays } from './projectionPeriod'
 import { isNonCurrentPECycle } from './viewerCycleState'
 import { appendRealtimePriceBar, findRealtimeQuoteForSymbol } from './realtimePriceBar'
@@ -897,9 +898,22 @@ const StockLineChart = (props) => {
                                 {props.tradeActive ? "ACTIVE" : ""}
                             </span>
 
-                            {/* Owner 2026-12-17: the 3M/6M/1Y/2Y range buttons left the title bar; the
-                                range stays in Settings > Price Chart > Chart Range. The projection
-                                control below took their place. */}
+                            {/* Owner 2026-12-17: the 3M/6M/1Y/2Y range buttons became one zoom dropdown
+                                (price history only; Settings > Price Chart > Chart Range is the same
+                                value). The projection length is a separate control below. */}
+                            {showCurrentLineChart && !rdd.isMobile &&
+                                <Tippy disabled={!props.tooltipSW} placement={'top'} content={
+                                    <div theme="tw">Zoom: how much price history to show</div>
+                                }>
+                                    <span style={{ display: 'inline-flex' }}>
+                                        <PriceRangeButton
+                                            value={props.chartRange}
+                                            fontSize={linechartDescFontSize}
+                                            onChange={(range) => props.SetChartRange(range)}
+                                        />
+                                    </span>
+                                </Tippy>
+                            }
                             {showCurrentLineChart && !rdd.isMobile &&
                                 <Tippy placement={'top'} content={
                                     <div theme="tw">Switch between Daily and Weekly chart</div>
@@ -953,7 +967,7 @@ const StockLineChart = (props) => {
                             {/* Owner 2026-12-17 (A1): phones get the same control as a tap pill. */}
                             {projectionCapable && props.consolidatedSeasonalData && props.consolidatedSeasonalData.length > 0 &&
                                 <Tippy disabled={!props.tooltipSW || isPhone} placement={'top'} content={
-                                    <div theme="tw">{selectedProjectionLabel}: how far ahead to draw it, or Off</div>
+                                    <div theme="tw">{selectedProjectionLabel}: how far ahead to draw it, or Off. The chart zoom does not change.</div>
                                 }>
                                     <span style={{ display: 'inline-flex' }}>
                                         <ProjectionButton

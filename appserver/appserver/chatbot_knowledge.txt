@@ -945,7 +945,7 @@ The Chart Range controls how much historical price data is shown on the final Pr
 
 Options: 3M (3 months), 6M (6 months, default), 1Y (1 year), 2Y (2 years).
 
-- Set it in Settings > Price Chart > Chart Range. (Since 2026-12-17 the price chart title bar no longer has 3M/6M/1Y/2Y buttons; that spot holds the projection zoom button (magnifier icon) instead.)
+- Set it in Settings > Price Chart > Chart Range. (Since 2026-12-17 the price chart title bar no longer has separate 3M/6M/1Y/2Y buttons; they became one magnifier "Zoom" dropdown in the title bar with the same choices, next to the separate gold "Proj" projection-length button.)
 - Only affects the current price chart. Historical year views are not changed.
 - Desktop only - not shown on mobile.
 - The selected range persists across sessions.
@@ -1006,7 +1006,7 @@ How it works:
 
 How to enable it:
 1) Load a pattern and view the current price chart (or the current year of an ACTIVE pattern).
-2) Click the projection zoom button (magnifier icon) in the price chart title bar. It shows the current length, e.g. "1M", or "Off". Picking a length also zooms the price chart in on the projection: the chart shows the projection plus the same span of recent prices. "Off (full chart)" removes the golden line and shows the full chart range.
+2) Click the gold "Proj" button in the price chart title bar (desktop and phone). It shows the current length, e.g. "Proj 1M", or "Proj Off". It changes ONLY the projection length. The price history shown is a separate control: the magnifier "Zoom" dropdown next to it (3 months, 6 months, 1 year, 2 years; desktop), which is the same value as Settings > Price Chart > Chart Range.
 3) Pick the length: 1 week, 2 weeks, 1 month, 2 months, 3 months, or Year end. Pick Off to hide the golden line. The length applies to both lines.
 4) The purple full-history line: the "Proj N-Y" button in the title bar toggles it, or Settings > Price Chart > "Show Projection (N-Y)". The "Proj N-Y" button only appears after the full-history data has loaded, so the FIRST time the purple line is enabled it must be done from Settings.
 5) Phones have the same "Proj" pill in the price chart title bar (tap it, then pick Off, 1 week, 2 weeks, 1 month, 2 months, 3 months or Year end). The purple full-history line has no phone control; it follows the choice last saved in that browser.
