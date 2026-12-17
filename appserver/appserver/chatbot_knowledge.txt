@@ -1009,7 +1009,7 @@ How to enable it:
 2) Click the "Proj" control in the price chart title bar (desktop). It shows the current length, e.g. "Proj 1M", or "Proj Off".
 3) Pick the length: 1 week, 2 weeks, 1 month, 2 months, 3 months, or Year end. Pick Off to hide the golden line. The length applies to both lines.
 4) The purple full-history line: the "Proj N-Y" button in the title bar toggles it, or Settings > Price Chart > "Show Projection (N-Y)". The "Proj N-Y" button only appears after the full-history data has loaded, so the FIRST time the purple line is enabled it must be done from Settings.
-5) Phones have no projection control; the lines follow the choice last saved in that browser (default: golden line on, 3 months).
+5) Phones have the same "Proj" pill in the price chart title bar (tap it, then pick Off, 1 week, 2 weeks, 1 month, 2 months, 3 months or Year end). The purple full-history line has no phone control; it follows the choice last saved in that browser.
 
 Important notes:
 - The two lines are independent toggles - the user can show either one or both at the same time.

@@ -116,6 +116,7 @@ export const PHONE_HELP = Object.freeze({
     ],
     why: 'It puts the pattern in today\'s context. You see where the price is now, how it got there, and whether an earnings date falls inside your window.',
     how: [
+      'Tap Proj at the top to pick how far ahead the dotted line goes: 1 week, 2 weeks, 1 month, 2 months, 3 months, or to the end of the year. Tap Off to hide it.',
       'Swipe right to go back to the pattern pages.',
     ],
     note: 'The seasonal lines are history laid over today, not a forecast.',

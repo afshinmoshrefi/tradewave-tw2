@@ -2035,7 +2035,8 @@ already fetched for the same symbol:
   toggle label.
   Since 2026-12-17 the pill is `ProjectionButton.js` ("Proj 1M" / "Proj Off"), a
   menu like the trend zoom: Off, 1 week, 2 weeks, 1 month, 2 months, 3 months,
-  Year end. It is the ONLY control for the gold line and the length (the Settings
+  Year end. Phones get the same control as a 24px tap pill (`phone` prop,
+  `.phone-price-proj`, 44px menu rows). It is the ONLY control for the gold line and the length (the Settings
   checkbox + dropdown and the title-bar 3M/6M/1Y/2Y range buttons were removed;
   Chart Range stays in Settings; the purple line keeps its Settings checkbox).
   State: `showProjection` (Off = false) + `projectionPeriod`, localStorage IDs

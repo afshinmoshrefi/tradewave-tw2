@@ -950,8 +950,9 @@ const StockLineChart = (props) => {
                                 </Tippy>
                             }
 
-                            {projectionCapable && !rdd.isMobile && props.consolidatedSeasonalData && props.consolidatedSeasonalData.length > 0 &&
-                                <Tippy disabled={!props.tooltipSW} placement={'top'} content={
+                            {/* Owner 2026-12-17 (A1): phones get the same control as a tap pill. */}
+                            {projectionCapable && props.consolidatedSeasonalData && props.consolidatedSeasonalData.length > 0 &&
+                                <Tippy disabled={!props.tooltipSW || isPhone} placement={'top'} content={
                                     <div theme="tw">{selectedProjectionLabel}: how far ahead to draw it, or Off</div>
                                 }>
                                     <span style={{ display: 'inline-flex' }}>
@@ -959,6 +960,7 @@ const StockLineChart = (props) => {
                                             show={props.showProjection}
                                             period={props.projectionPeriod}
                                             fontSize={linechartDescFontSize}
+                                            phone={isPhone}
                                             onChange={({ show, period }) => {
                                                 if (period) props.SetProjectionPeriod(period)
                                                 props.SetShowProjection(show)

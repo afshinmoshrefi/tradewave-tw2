@@ -84,3 +84,29 @@
     -webkit-tap-highlight-color: transparent;
 }
 .phone-price-current::after { content: ''; position: absolute; left: -4px; right: -4px; top: -10px; bottom: -22px; }
+
+/* Phones: the projection pill (ProjectionButton phone=true) matches the "Current" pill:
+   24px tall, with an invisible 44px tap target. Its menu rows are 44px tall. */
+.phone-price-proj {
+    position: relative;
+    z-index: 6;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    min-width: 44px;
+    height: 24px;
+    padding: 0 10px;
+    border: 1px solid;
+    border-radius: 12px;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+.phone-price-proj::after { content: ''; position: absolute; left: -4px; right: -4px; top: -10px; bottom: -22px; }
+.tw-projection-menu--phone .tw-trend-zoom-item { min-height: 44px; font-size: 15px; }

@@ -9,7 +9,8 @@ import './styles/SeasonalChart.css'
 // It is the only place the gold projection line is turned on/off and sized.
 const OFF = 'off'
 
-const ProjectionButton = ({ show, period, onChange, fontSize }) => {
+// phone: a 24px pill like the phone "Current" button, with a 44px tap target and taller menu rows.
+const ProjectionButton = ({ show, period, onChange, fontSize, phone = false }) => {
   const [open, setOpen] = useState(false)
   const [spot, setSpot] = useState(null)
   const buttonRef = useRef(null)
@@ -20,10 +21,10 @@ const ProjectionButton = ({ show, period, onChange, fontSize }) => {
   const toggle = () => {
     if (open) { setOpen(false); return }
     const box = buttonRef.current.getBoundingClientRect()
-    const menuW = 132
+    const menuW = phone ? 160 : 132
     const left = Math.max(4, Math.min(box.left, window.innerWidth - menuW - 4))
     const below = box.bottom + 4
-    const menuH = items.length * 32 + 30
+    const menuH = items.length * (phone ? 44 : 32) + 30
     const top = below + menuH > window.innerHeight ? Math.max(4, box.top - menuH - 4) : below
     setSpot({ left, top, width: menuW })
     setOpen(true)
@@ -62,12 +63,16 @@ const ProjectionButton = ({ show, period, onChange, fontSize }) => {
       <button
         ref={buttonRef}
         type="button"
-        className="tw-projection-button"
+        className={'tw-projection-button' + (phone ? ' phone-price-proj' : '')}
         aria-label={`Price chart projection: ${current ? current.label : 'Off'}`}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={toggle}
-        style={{
+        style={phone ? {
+          color: current ? '#1a1a1a' : '#ffffff',
+          backgroundColor: current ? '#e8a838' : 'rgba(255,255,255,0.10)',
+          borderColor: current ? '#e8a838' : 'rgba(255,255,255,0.35)',
+        } : {
           marginLeft: '10px',
           padding: '1px 6px 1px 8px',
           fontSize,
@@ -89,7 +94,7 @@ const ProjectionButton = ({ show, period, onChange, fontSize }) => {
         <BsChevronDown size={9} aria-hidden="true" />
       </button>
       {open && spot && ReactDOM.createPortal(
-        <div ref={menuRef} className="tw-trend-zoom-menu" role="menu" aria-label="Price chart projection" style={spot}>
+        <div ref={menuRef} className={'tw-trend-zoom-menu' + (phone ? ' tw-projection-menu--phone' : '')} role="menu" aria-label="Price chart projection" style={spot}>
           <div className="tw-trend-zoom-head">Projection</div>
           {items.map(option => (
             <button
