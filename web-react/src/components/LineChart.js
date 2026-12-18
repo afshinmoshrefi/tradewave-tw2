@@ -1484,6 +1484,13 @@ const LineChart = ({ showCurrentLineChart, lineChartData, smaSeedData = EMPTY_AR
         [squareGridPlugin, candlestickPlugin, earningsPlugin, priceLevelPlugin, watermarkPlugin]
     );
 
+    // The E (earnings markers) toggle only changes earningsRef, and data/options are memoized,
+    // so react-chartjs-2 does not repaint by itself. Repaint so the markers hide/show at once.
+    useEffect(() => {
+        const ch = chartRef.current
+        if (ch && typeof ch.draw === 'function') ch.draw()
+    }, [showEarnings, tradeDetailData])
+
     // Mouse interaction for price levels
     useEffect(() => {
         const chart = chartRef.current
