@@ -1484,12 +1484,14 @@ const LineChart = ({ showCurrentLineChart, lineChartData, smaSeedData = EMPTY_AR
         [squareGridPlugin, candlestickPlugin, earningsPlugin, priceLevelPlugin, watermarkPlugin]
     );
 
-    // The E (earnings markers) toggle only changes earningsRef, and data/options are memoized,
-    // so react-chartjs-2 does not repaint by itself. Repaint so the markers hide/show at once.
+    // Plugins read refs (earningsRef, priceChartTypeRef, wickColorRef, priceLevelsRef, ...), and
+    // data/options are memoized, so a change that only moves a ref does not repaint by itself
+    // (E toggle 2026-12-17; Candle <-> OHLC found 2026-12-18 by tools/release_browser/price_chart_controls.py).
+    // Repaint whenever any plugin-only input changes. Add new plugin-only inputs here.
     useEffect(() => {
         const ch = chartRef.current
         if (ch && typeof ch.draw === 'function') ch.draw()
-    }, [showEarnings, tradeDetailData])
+    }, [showEarnings, tradeDetailData, priceChartType, UITheme, priceLevels, selectedLevelId, drawingMode])
 
     // Mouse interaction for price levels
     useEffect(() => {

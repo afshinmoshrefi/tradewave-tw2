@@ -210,7 +210,10 @@ Every affected staging or production release includes:
 
 Current-date logic must derive US market date from America/New_York. Changing server timezone or weakening the response guard is not a repair. Staging intentionally has only US and INDX data; absent market updater failures are expected and those markets are not release-test inputs.
 
-These broad checks run during staging qualification. The fast dev loop runs the smallest real browser/contract smoke that proves the behavior changed.
+3. Earnings source (`ops/check_earnings_source.py`, run on the APP box with secrets.env sourced): MPWR and AAPL earnings filings > 0 through the same `TW2_EDGAR_SERVICE_URL` the appserver uses. Without it the price chart E pill silently disappears (staging got EDGAR 403 until 2026-12-18 because its URL used the EDGAR box's public address; the EDGAR nginx allows only 10.0.0.x).
+4. Every price-chart control (`tools/release_browser/price_chart_controls.py`): E, every Zoom choice, every Proj choice, D/W, Proj N-Y, chart type Line/OHLC/Candle and Show Volume each change the price-chart canvas and change it back.
+
+These broad checks run during staging qualification. The fast dev loop runs the smallest real browser/contract smoke that proves the behavior changed, with one fixed addition: any change to the price chart (`LineChart.js`, `StockLineChart.js`, `PriceRangeButton.js`, `ProjectionButton.js`, chart plugins or Settings > Price Chart) runs `tools/release_browser/price_chart_controls.py` against the dev build before dev is called done. A focused test of only the new control missed the E regression (2026-12-17) and Candle -> OHLC (2026-12-18).
 
 ## Effective-runtime evidence
 

@@ -2026,6 +2026,21 @@ price levels; `LineChart.js` renders via react-chartjs-2 with candlestick /
 OHLC / line switch, MA + Bollinger overlays, earnings markers, trade box +
 diagonal, and the seasonal-projection overlay.
 
+**Repaint invariant + all-controls test (2026-12-18).** `LineChart` memoizes data/options
+(since 6d94e88a), and its plugins (earnings, candlestick/OHLC, price levels, watermark)
+read refs. A prop that only moves a ref does not repaint, so one `useEffect` calls
+`chart.draw()` on every plugin-only input (`showEarnings`, `tradeDetailData`,
+`priceChartType`, `UITheme`, `priceLevels`, `selectedLevelId`, `drawingMode`); add any
+new plugin-only input there. Any price-chart change runs
+`tools/release_browser/price_chart_controls.py` (presses E, every Zoom and Proj choice,
+D/W, Proj N-Y, Line/OHLC/Candle, Show Volume; checks canvas pixels change and change back)
+before dev is done, and staging runs it as a gate (docs/RELEASE_PROCESS.md).
+Earnings markers need `earnings_filings` from `get_earnings_dates()` ->
+`TW2_EDGAR_SERVICE_URL`, which must be the EDGAR box's PRIVATE address
+`http://10.0.0.30:7670/` on staging/prod (its nginx allows only 10.0.0.x; the public
+address returns 403 and the E pill silently vanishes). `ops/check_earnings_source.py`
+is the gate.
+
 **Seasonal projection lines (LineChart.js:516+).** Up to TWO dashed lines
 forward-projected from the last close, using consolidated-seasonal cycles
 already fetched for the same symbol:
