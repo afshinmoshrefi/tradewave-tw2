@@ -2686,8 +2686,8 @@ const SeasonalBarChart = (props) => {
   //---------------------------------------
   // Rows the bar chart draws (Settings > Bar Chart > Show current year bar).
   const barRows = useMemo(
-    () => visibleBarRows(props.seasonalBarChartData, props.showCurrentYearBar),
-    [props.seasonalBarChartData, props.showCurrentYearBar])
+    () => visibleBarRows(props.seasonalBarChartData, props.showCurrentYearBar, getTodayDate().slice(0, 4)),
+    [props.seasonalBarChartData, props.showCurrentYearBar]) // a year switch reloads the rows
   const isPhone = !!(rdd.isMobile && !rdd.isTablet)
   const showToolbarTitles = props.showToolbarTitles && !rdd.isMobile
   let barchartHeight = "92%"

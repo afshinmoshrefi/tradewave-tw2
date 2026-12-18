@@ -133,11 +133,11 @@ mode is decided from both markets.
 
 Bar chart "Show current year bar" (owner 2026-12-17, Settings > Bar Chart, localStorage
 `showCurrentYearBar`, default on): when off, `barChartRows.js:visibleBarRows` drops the
-trailing `completed === false` row(s) (in-progress year or the 0,0,0 placeholder) from what
-`BarChart` draws only. ChartData4 is NOT re-requested with `report_completed_years` on
+trailing `completed === false` row(s) (in-progress year or the 0,0,0 placeholder) and, since
+2026-12-18, any trailing row whose year >= the analytics year (a finished current-year window
+too) from what `BarChart` draws only. ChartData4 is NOT re-requested with `report_completed_years` on
 purpose: the newest row drives `lineChartYear`, the "Current" price chart and the
-active-trade projection, and stats are already completed-years-only. A finished
-current-year window is a completed row and stays. The desktop Cumulative Return heading
+active-trade projection, and stats are already completed-years-only. The desktop Cumulative Return heading
 has an "i" (`cumulativeReturnInfo.js`) that describes `Common.cumulativeReturn` and the
 SPX Jan-1 full-year comparison.
 

@@ -16,7 +16,17 @@ describe('visibleBarRows', () => {
     const rows = [done(2024), done(2025), { year: 2026, pct: '3.1,4,-1', completed: false }]
     expect(visibleBarRows(rows, false).map(r => r.year)).toEqual([2024, 2025])
   })
-  test('off: a finished current-year window stays', () => {
+  test('off: a finished current-year window is hidden too (owner 2026-12-18)', () => {
+    const rows = [done(2024), done(2025), done(2026)]
+    expect(visibleBarRows(rows, false, 2026).map(r => r.year)).toEqual([2024, 2025])
+    expect(visibleBarRows(rows, false, '2026').map(r => r.year)).toEqual([2024, 2025])
+    expect(visibleBarRows(rows, true, 2026)).toBe(rows)
+  })
+  test('off: past years stay when the newest bar is an earlier year', () => {
+    const rows = [done(2023), done(2024), done(2025)]
+    expect(visibleBarRows(rows, false, 2026)).toBe(rows)
+  })
+  test('off without a current year: only unfinished bars hide', () => {
     const rows = [done(2024), done(2025), done(2026)]
     expect(visibleBarRows(rows, false)).toBe(rows)
   })
