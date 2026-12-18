@@ -2,7 +2,7 @@ import {
   parseNamedPeriodLink, namedPeriodLinkSearch, searchWithoutNamedPeriod, splitYearsSpec, yearsSpec,
   planEnterNamedPeriod, planExitNamedPeriod, namedPeriodStatusText, namedPeriodSourceText,
   namedSeasonLabel, namedPeriodPriceWindow, namedPeriodStatsWindow, namedTrendLabels, namedTrendSeries,
-  namedResponseMatches,
+  namedResponseMatches, isSameNamedView,
 } from './namedPeriod';
 import { parseViewerPatternLink } from './viewerPatternLink';
 import { searchAfterReload } from './refreshReset';
@@ -417,5 +417,24 @@ describe('lead month (owner 2026-12-11: a condition on another whole month)', ()
     const echo = { period_id: 'santa_claus_rally', market: '5', symbol: 'SPX', lead_in: 'down', lead_month: 11 };
     expect(namedResponseMatches(request, { request: echo })).toBe(true);
     expect(namedResponseMatches(request, { request: { ...echo, lead_month: undefined } })).toBe(false);
+  });
+});
+
+describe('same named view picked again', () => {
+  const cur = { namedPeriod: { id: 'santa_claus_rally' }, market: '6', symbol: 'SPX', seasonalYears: '10', PEselected: 'cons' };
+  const plan = (req) => planEnterNamedPeriod(req, cur);
+  test('Santa picked twice on the same symbol is the same view', () => {
+    expect(isSameNamedView(plan({ id: 'santa_claus_rally', market: '6', symbol: 'SPX' }), cur)).toBe(true);
+    expect(isSameNamedView(plan({ id: 'santa_claus_rally', market: '6', symbol: 'spx', years: '10' }), cur)).toBe(true);
+  });
+  test('any change to period, lead-in, symbol, market or years is a new view', () => {
+    expect(isSameNamedView(plan({ id: 'best_six_months', market: '6', symbol: 'SPX' }), cur)).toBe(false);
+    expect(isSameNamedView(plan({ id: 'santa_claus_rally', market: '6', symbol: 'SPX', leadIn: 'down' }), cur)).toBe(false);
+    expect(isSameNamedView(plan({ id: 'santa_claus_rally', market: '6', symbol: 'AAPL' }), cur)).toBe(false);
+    expect(isSameNamedView(plan({ id: 'santa_claus_rally', market: '5', symbol: 'SPX' }), cur)).toBe(false);
+    expect(isSameNamedView(plan({ id: 'santa_claus_rally', market: '6', symbol: 'SPX', years: '20' }), cur)).toBe(false);
+  });
+  test('not in named mode yet is never the same view', () => {
+    expect(isSameNamedView(plan({ id: 'santa_claus_rally', market: '6', symbol: 'SPX' }), { ...cur, namedPeriod: null })).toBe(false);
   });
 });

@@ -14,6 +14,7 @@ import {
   NAMED_PERIOD_PARAM, parseNamedPeriodLink, namedPeriodLinkSearch, searchWithoutNamedPeriod,
   planEnterNamedPeriod, planExitNamedPeriod, yearsSpec,
   planTaraNamedPeriodAction, namedViewSnapshot, isCalendarNamedPeriod, calendarPeriodWindow,
+  isSameNamedView,
 } from './namedPeriod'
 import { monthsOptionsList, DarkBGColor, LightBGColor } from './Common'
 import * as rdd from 'react-device-detect';
@@ -1162,6 +1163,9 @@ const App = () => {
     if (!plan) return false;
     const marketName = resourceObj[plan.view.market];
     if (!marketName) return false;
+    // The same named view picked again: nothing to load. Clearing the charts here left
+    // them blank with "Loading..." because no fetch key changes (owner 2026-12-18).
+    if (isSameNamedView(plan, { namedPeriod, market: currentMarket, symbol, seasonalYears, PEselected })) return true;
     // A calendar period ("sell in May") is an ordinary date range (owner 2026-12-11): no
     // named mode, no banner, and nothing disappears when the user moves on. A lead-in
     // condition still needs named mode because it filters the seasons.

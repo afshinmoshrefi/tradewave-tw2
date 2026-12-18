@@ -205,6 +205,26 @@ export function planEnterNamedPeriod(request, current = {}) {
   };
 }
 
+// True when entering `plan` would show exactly the named view already on screen (same
+// period, lead-in, market, symbol and years). The /NamedPeriod fetch only re-runs when one
+// of those changes, so App must not clear the charts for a repeat pick: the bar chart,
+// price chart, trend and stats would wait forever (owner 2026-12-18, Santa picked twice).
+export function isSameNamedView(plan, current = {}) {
+  const now = current.namedPeriod;
+  if (!plan || !plan.namedPeriod || !now || !now.id) return false;
+  const next = plan.namedPeriod;
+  if (String(next.id) !== String(now.id)) return false;
+  if ((next.leadIn || null) !== (now.leadIn || null)) return false;
+  if ((next.leadMonth ?? null) !== (now.leadMonth ?? null)) return false;
+  if (String(plan.view.market) !== String(current.market)) return false;
+  if (String(plan.view.symbol) !== String(current.symbol)) return false;
+  if (plan.view.years !== null && plan.view.years !== undefined) {
+    if (String(plan.view.years) !== String(current.seasonalYears)) return false;
+    if (String(plan.view.pe || 'cons') !== String(current.PEselected || 'cons')) return false;
+  }
+  return true;
+}
+
 // Tara's validated named-period view action (phase 3). `requested` is the normalized spec
 // { named_period, market, symbol[, years][, lead_in] }; years missing = the viewer's
 // current years.
